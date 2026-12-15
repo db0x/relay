@@ -5,7 +5,7 @@
 // page does not flash in the wrong colours.
 (() => {
   const KEY = 'circle-theme';
-  const COLORS = { light: '#f8f9fa', dark: '#141d22' };    // the browser bar, as --bs-tertiary-bg
+  const COLORS = { light: '#fbf9f5', dark: '#1a1917' };    // the browser bar, as --bs-body-bg
   const system = matchMedia('(prefers-color-scheme: dark)');
   const chosen = () => {
     try { const v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : 'auto'; } catch { return 'auto'; }

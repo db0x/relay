@@ -9,6 +9,7 @@ import { emojify } from '../../shared/emoji.js';
 const box = $('#messages');
 const input = $('#in-text');
 const composer = $('#composer');
+const inScroll = input.parentElement;
 const RUN_MS = 5 * 60 * 1000;           // messages closer than this form one run
 let lastTypingSent = 0;
 let stickToBottom = true;
@@ -36,6 +37,10 @@ export function initChat({ openInfo, back }) {
   $('#btn-back').onclick = back;
   const emoji = bindEmoji(input, $('#btn-emoji'));
   composer.onsubmit = (e) => { e.preventDefault(); emoji.close(); submit(); };
+  // A click on the box around the field (not on its scrollbar) is a click in the field.
+  $('.in-wrap').addEventListener('click', (e) => {
+    if (e.target !== input && !e.target.closest('.os-scrollbar, button') && !input.disabled) input.focus();
+  });
   input.addEventListener('keydown', (e) => {
     // On a keyboard Enter sends, Shift+Enter breaks the line; on a touch
     // screen Enter is a line break and the button sends.
@@ -78,8 +83,11 @@ function atBottom() {
 function autosize() {
   // Measured while hidden, the field would come out zero high.
   if (!input.offsetParent) { input.style.height = ''; return; }
+  // The field is always as high as its text; the box around it stops at
+  // five lines (CSS) and scrolls. Typing at the end keeps the end in view.
   input.style.height = 'auto';
-  input.style.height = Math.min(input.scrollHeight, 180) + 'px';
+  input.style.height = input.scrollHeight + 'px';
+  if (input.selectionEnd === input.value.length) inScroll.scrollTop = inScroll.scrollHeight;
 }
 
 function counter() {
@@ -157,9 +165,13 @@ function render() {
 function paintHeader(chat) {
   const title = chatTitle(chat);
   const partner = chat.kind === 'direct' ? member(partnerOf(chat)) : null;
+  // A person: their picture with the status ring. A group: up to three of
+  // the others' faces, overlapping, at the right.
+  const others = chat.members.filter(x => x !== state.me.handle);
   $('#chat-avatar').replaceChildren(chat.kind === 'group'
-    ? avatar(title, chat.id, { group: true })
+    ? h('span.faces', ...others.slice(0, 3).map(x => avatar(nameOf(x), x, { size: 'tiny' })))
     : avatar(title, partner?.handle || chat.id));
+  $('#chat-title').classList.toggle('group', chat.kind === 'group');
   $('#chat-name').textContent = title;
   let sub;
   if (chat.kind === 'direct') sub = statusText(partner);

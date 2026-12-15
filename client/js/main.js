@@ -8,6 +8,7 @@ import { $, toast, avatar, avatarSource } from './ui/dom.js';
 import { initList } from './ui/list.js';
 import { initPresence, sendPresence } from './presence.js';
 import { scrollArea } from './scroll.js';
+import { initWorker, syncPush } from './push.js';
 import { initChat, showChat, hideChat, markRead } from './ui/chat.js';
 import { newChatDialog, chatInfoDialog, settingsDialog, refreshDialog, closeDialog, logoutAsk } from './ui/dialogs.js';
 import { incoming, paintBadge } from './ui/notify.js';
@@ -42,10 +43,13 @@ function back() {
 }
 
 addEventListener('hashchange', route);
+// The service worker (notifications while closed); a tap on one opens its chat.
+initWorker((id) => { location.hash = `#/c/${id}`; });
 
 initList(openChat);
 scrollArea($('#chat-list'));
 scrollArea($('#messages'));
+scrollArea($('#in-text').parentElement);
 initChat({ openInfo: chatInfoDialog, back });
 initPresence();
 $('#btn-new').onclick = newChatDialog;
@@ -71,6 +75,7 @@ net.on('hello', async (msg) => {
   const first = !state.me;
   state.me = msg.me;
   state.version = msg.version;
+  state.pushKey = msg.push || null;
   $('#app-version').textContent = `circle v${msg.version}`;
   state.limits = { textMax: msg.textMax, groupMax: msg.groupMax, keepDays: msg.keepDays };
   setMembers(msg.members);
@@ -94,6 +99,7 @@ net.on('hello', async (msg) => {
     for (const p of state.pending.values()) if (p.at < lostAt) { p.failed = true; emit('log', p.chat); }
   }
   $('#conn').classList.add('hidden');
+  syncPush();
 });
 
 net.on('close', () => { lostAt = Date.now(); $('#conn').classList.remove('hidden'); });
@@ -272,5 +278,5 @@ function paintMe() {
   dnd.setAttribute('aria-label', dnd.title);
 }
 
-onLocaleChange(() => { paintBadge(); if (state.me) paintMe(); if (!state.key && state.me) showUnlock(); });
+onLocaleChange(() => { paintBadge(); if (state.me) { paintMe(); syncPush(); } if (!state.key && state.me) showUnlock(); });
 on('chats', () => { markRead(); });

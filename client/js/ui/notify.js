@@ -3,6 +3,7 @@
 // tab title and on the app icon.
 import { state, chatTitle, nameOf, totalUnread } from '../state.js';
 import { t, appName } from '../i18n.js';
+import { pushOn } from '../push.js';
 
 const PREFS_KEY = 'circle-prefs';
 const defaults = { sound: true, notify: false, preview: true };
@@ -67,6 +68,9 @@ export function incoming(chat, entry, text) {
   const looking = state.open === chat.id && !document.hidden && document.hasFocus();
   // "Do not disturb": counted and marked, but no sound and no notification.
   if (looking || state.me?.dnd) return;
+  // In the background with Web Push on: the service worker shows it (with its
+  // sound) - the page keeps quiet, so nothing comes twice.
+  if (pushOn && document.hidden) return;
   chime();
   const p = prefs();
   if (!p.notify || !document.hidden || !canNotify() || Notification.permission !== 'granted') return;

@@ -7,7 +7,7 @@
 Ein Messenger für den inneren Kreis – Familie, enge Freunde, die paar Leute, mit
 denen man wirklich schreibt. Selbst betrieben, im Browser, Ende-zu-Ende-verschlüsselt.
 
-![circle am Rechner: Chatliste links, ein Chat zu zweit rechts](doc/screenshots/desktop-de.png)
+![circle am Rechner: Chatliste links, ein Gruppenchat rechts](doc/screenshots/desktop-de.png)
 
 - **Ein Kreis pro Server.** Konten legt nur an, wer den Server betreibt – mit
   `docker exec` auf dem Server.
@@ -31,20 +31,29 @@ denen man wirklich schreibt. Selbst betrieben, im Browser, Ende-zu-Ende-verschl�
   Benachrichtigungen ab.
 - **Was man erwartet:** ungelesene Nachrichten, „gesehen“, wer gerade schreibt,
   eigene Nachrichten für alle löschen, Links, Ton und Benachrichtigungen.
+- **Benachrichtigungen, auch wenn circle zu ist:** per Web Push, wie bei anderen
+  Messengern – auf Android, am Rechner und auf dem iPhone (dort, wenn circle zum
+  Home-Bildschirm hinzugefügt ist). Der Text bleibt Ende-zu-Ende-verschlüsselt:
+  Der Server schickt nur „Nachricht von Oma in Familie“, das Gerät holt die
+  verschlüsselte Nachricht und öffnet sie selbst. Wer gerade in circle ist oder
+  „nicht stören“ gewählt hat, bekommt keine.
 - **Emoji:** eine Palette neben dem Eingabefeld, `:)` und `:heart:` werden beim
   Tippen zu 🙂 und ❤️, ein Emoji allein wird groß.
 - **Fürs Telefon gebaut:** die Oberfläche ist zuerst für den kleinen Bildschirm
-  gemacht, zum Startbildschirm hinzufügbar; am Rechner kommt die Chatliste daneben.
-- **Hell und dunkel:** im Bootstrap-Stil, nach Systemeinstellung – oder direkt
-  umgeschaltet mit Sonne/Mond, auf der Anmeldeseite und in der App. Farben und
-  Logo kommen aus dem circle-Icon.
+  gemacht und als App installierbar (Chrome: „App installieren“, iPhone: „Zum
+  Home-Bildschirm“); am Rechner kommt die Chatliste daneben.
+- **Ruhig wie Papier:** warmes Weiß statt Grau, kräftige Schrift (Manrope) statt
+  Flächen, feine Linien zwischen den Chats, Filter „Alle / Ungelesen / Gruppen“.
+  Hell und dunkel nach Systemeinstellung – oder direkt umgeschaltet mit
+  Sonne/Mond, auf der Anmeldeseite und in der App.
 - **Kein Build-Schritt, kaum Abhängigkeiten:** reines HTML, CSS und JavaScript im
   Browser, der Ton wird im Browser erzeugt. Abhängigkeiten: `ws` für den Server,
   `@noble/post-quantum` für ML-KEM, das die Browser noch nicht eingebaut haben,
-  das Stylesheet von Bootstrap (ohne dessen Skripte) und OverlayScrollbars für
-  schmale, überall gleiche Scrollbalken.
+  das Stylesheet von Bootstrap (ohne dessen Skripte), OverlayScrollbars für
+  schmale, überall gleiche Scrollbalken und die Schrift Manrope – alles liefert
+  circle selbst aus, nichts kommt von fremden Servern.
 
-<p align="center"><img src="doc/screenshots/phone-de.png" width="300" alt="circle auf dem Telefon im dunklen Modus: ein Chat zu zweit mit Emoji"></p>
+<p align="center"><img src="doc/screenshots/phone-de.png" width="300" alt="circle auf dem Telefon im dunklen Modus: ein Gruppenchat"></p>
 
 ## Schnellstart
 

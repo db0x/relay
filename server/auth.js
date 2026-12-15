@@ -46,7 +46,9 @@ const attempts = new Map();
 // display. Everything else - client, WebSocket - stays closed.
 const PUBLIC_EXACT = new Set([
   '/login.html', '/js/login.js', '/js/theme.js', '/js/select.js', '/js/scroll.js', '/js/e2e.js', '/js/i18n.js', '/shared/i18n.js', '/shared/password.js', '/favicon.ico',
-  '/manifest.webmanifest'
+  '/manifest.webmanifest',
+  // The service worker - it has to load without asking (sw.js; its imports are public anyway).
+  '/sw.js'
 ]);
 const PUBLIC_PREFIX = ['/css/', '/img/', '/i18n/', '/vendor/'];
 

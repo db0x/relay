@@ -56,7 +56,7 @@ for (const file of files) {
   for (const m of src.matchAll(/data-i18n(?:-html)?="([^"]+)"/g)) used.add(m[1]);
   for (const m of src.matchAll(/data-i18n-attr="([^"]+)"/g)) for (const pair of m[1].split(';')) used.add(pair.split(':')[1]);
   // Error keys thrown or sent by the server and the store.
-  for (const m of src.matchAll(/'((?:auth|chat|profile)\.(?:err|cli)\.[A-Za-z]+)'/g)) used.add(m[1]);
+  for (const m of src.matchAll(/'((?:auth|chat|profile|push)\.(?:err|cli)\.[A-Za-z]+)'/g)) used.add(m[1]);
   for (const m of src.matchAll(/key: '([a-z]+\.[A-Za-z.]+)'/g)) used.add(m[1]);
 }
 // Only real keys (with a dot) - the docs in i18n.js show the syntax with placeholders.

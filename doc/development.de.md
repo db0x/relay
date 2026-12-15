@@ -16,7 +16,7 @@
 
 - **Kein Build-Schritt.** Der Browser lädt die Dateien, wie sie im Repo liegen
   (ES-Module). Was in `shared/` liegt, läuft im Browser und in Node.
-- **Vier Abhängigkeiten:** `ws` auf dem Server und `@noble/post-quantum` (ML-KEM,
+- **Fünf Abhängigkeiten:** `ws` auf dem Server und `@noble/post-quantum` (ML-KEM,
   reines JavaScript, MIT, Version fest auf 0.8.0) im Browser – WebCrypto kann ML-KEM
   noch nicht. Die Bibliothek ist bisher nur von ihren Autoren selbst geprüft, nicht
   unabhängig; dank des hybriden Aufbaus schützt X25519 trotzdem, falls in ihr ein
@@ -41,8 +41,25 @@
   jeder Scrollbereich das einzige Kind einer eigenen Hülle sein (`.list-host`,
   `.msg-host`, `.dlg-scroll`, `.list-scroll` …). `scrollTop`, Scroll-Ereignisse
   und `replaceChildren()` am Element funktionieren dadurch wie vorher. Nur das
-  Eingabefeld behält die Scrollbar des Browsers (schmal eingefärbt) – Textfelder
-  kann die Bibliothek nicht.
+  Eingabefeld ist ein Sonderfall, weil die Bibliothek keine Textfelder kann: Das
+  `textarea` wächst immer auf volle Höhe, die Hülle `.in-scroll` darum ist höchstens
+  fünf Zeilen hoch und scrollt.
+- **Manrope** (`@fontsource-variable/manrope`, Version fest auf 5.3.2, OFL): die
+  Schrift, als variable WOFF2-Dateien für Latin und Latin-Ext
+  (`/vendor/manrope/…`). `style.css` meldet sie mit `@font-face` an; die CSP bleibt
+  bei `'self'`, kein Schriftdienst.
+- **Service Worker und Web Push.** `client/sw.js` ist ein Modul-Worker auf
+  oberster Ebene (Scope `/`), öffentlich wie seine Importe. Worker kennen keine
+  Import-Map: Darum liefert der Server jedes Modul mit den `@noble/…`-Importen als
+  relative Pfade aus (`withBareImports()` in `server/index.js`); auf der Platte
+  bleiben die nackten Namen, damit Node in den Tests sie selbst auflöst. Der Worker
+  bekommt vom Server nur eine Notiz (Chat, Nummer, Absender), holt die Nachricht
+  über `GET api/push/msg` und öffnet sie mit `loadKey()`/`decrypt()` aus `e2e.js`.
+  `server/push.js` verschlüsselt die Notiz nach RFC 8291 (`aes128gcm`) und
+  signiert nach RFC 8292 (VAPID, ES256) – nur mit `node:crypto` – und schickt nur
+  an die Push-Dienste der Browser. `js/push.js` meldet das Gerät an und ab, je
+  nach Einstellung; mit Push im Hintergrund schweigt die Seite selbst, damit nichts
+  doppelt kommt. CSP: `worker-src 'self'`.
 - **Keine Sätze im Code.** Server und Client reden in Schlüsseln (`chat.err.tooMany`),
   die Kataloge in `client/i18n/` machen Text daraus.
 - **Strenge CSP:** kein Inline-Skript außer der Import-Map (erlaubt über ihren
@@ -55,13 +72,16 @@
   `style.setProperty` gesetzt.
 - **Zuerst das Telefon.** `style.css` beschreibt den kleinen Bildschirm; erst
   `@media (min-width: 761px)` stellt Liste und Chat nebeneinander.
-- **Aussehen = Bootstrap + Icon.** Hell und dunkel sind Bootstraps eigene Modi
+- **Aussehen „Papier“ auf Bootstrap.** Hell und dunkel sind Bootstraps eigene Modi
   (`data-bs-theme` auf `<html>`). `js/theme.js` setzt ihn vor dem ersten Zeichnen –
   nach System oder nach der Wahl mit dem Sonne/Mond-Knopf (`data-theme-toggle`)
-  bzw. in den Einstellungen (`localStorage` `circle-theme`). `style.css` setzt oben nur Bootstrap-Variablen: Primärfarbe ist
-  das Blau des Rings (`#0084c8`), der dunkle Modus ist zum Schiefer der Scheibe
-  (`#364e59`) hin getönt. Bootstrap backt sein Blau in Buttons, Fokusrahmen und
-  Schalter ein; diese Stellen überschreibt `style.css` gleich darunter. Das Logo
+  bzw. in den Einstellungen (`localStorage` `circle-theme`). `style.css` setzt oben
+  Bootstrap-Variablen: warmes Weiß (`#fbf9f5`) und Tinte (`#1d1f22`) statt Grau, im
+  Dunkeln warme Grautöne; Akzent ist ein dunkleres Blau (`#0a6ea8`, `--circle-accent`)
+  für Kontrast auf Papier, das Blau des Rings (`#0084c8`) bleibt dem Logo.
+  Bootstrap backt sein Blau in Buttons, Fokusrahmen und Schalter ein; diese Stellen
+  überschreibt `style.css` gleich darunter. Eigene Flächen stehen als
+  `--circle-…`-Variablen daneben (Textfeld, Linien, Blasen, Senden-Knopf). Das Logo
   steht als Inline-SVG in den Seiten, damit es dem gewählten Modus folgt:
   `img/circle-light.svg` (dunkle Scheibe) im hellen, `img/circle.svg` (helle
   Scheibe) im dunklen Modus; `img/favicon.svg` wechselt selbst. Die PNGs fürs
@@ -78,6 +98,7 @@ server/
   chats.js      chats.json und messages/*.jsonl: Chats, Nachrichten, Ablauf
   hub.js        WebSocket: wer ist da, Nachrichten verteilen, Ratenbremse
   avatars.js    Profilbilder: prüfen, ablegen, ausliefern (/api/avatar/<handle>?v=…)
+  push.js       Web Push: VAPID, Geräte, Verschlüsselung (RFC 8291), Senden
   instance.js   Name der Instanz (data/instance.json); index.js setzt ihn für __INSTANCE__ ein
 shared/
   i18n.js       Übersetzen, Mehrzahl, Datumsformate
@@ -92,7 +113,9 @@ client/
   js/theme.js   hell/dunkel, läuft vor allem anderen
   js/select.js  eigene Auswahlbox (Anmeldeseite und App)
   js/presence.js aktiv/abwesend an den Server melden (Hintergrund, 5 min Ruhe)
-  css/style.css was Bootstrap nicht hat: Farben aus dem Icon, Chat, Blasen, Avatare
+  js/push.js    Gerät für Web Push an- und abmelden, Service Worker registrieren
+  sw.js         Service Worker: Push-Notiz → Nachricht holen, entschlüsseln, zeigen
+  css/style.css was Bootstrap nicht hat: Papier-Farben, Schrift, Chat, Blasen, Avatare
   img/          Icons (aus circle.svg und circle_light.svg im Wurzelverzeichnis),
                 status.svg: der Statusring, per CSS-Maske eingefärbt
   i18n/         de.json, en.json
@@ -200,7 +223,8 @@ CIRCLE_VERBOSE=1 npm run test:chat   # mit Serverausgabe
 Die Tests starten echte Server auf zufälligen Ports mit eigenem Datenverzeichnis und
 reden über HTTP und WebSocket mit ihnen; `test/e2e.js` prüft die Verschlüsselung in
 Node – auch, dass ein gebrochenes X25519 allein oder ein gebrochenes ML-KEM allein
-nichts öffnet. Die CI (`.github/workflows/ci.yml`) läuft auf Node 24 (LTS) und dem jeweils neuesten Node.
+nichts öffnet. `test/push.js` spielt selbst den Push-Dienst: Es entschlüsselt die
+Notizen wie ein Browser, prüft die VAPID-Signatur und wer wann eine bekommt. Die CI (`.github/workflows/ci.yml`) läuft auf Node 24 (LTS) und dem jeweils neuesten Node.
 
 ## Was bewusst fehlt
 

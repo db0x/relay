@@ -6,6 +6,7 @@ import { $, h, avatar, statusText, toast } from './dom.js';
 import { safetyCode, rewrapKey, dropKey } from '../e2e.js';
 import { passwordProblem, MIN_PASSWORD } from '../../shared/password.js';
 import { prefs, setPref, askPermission, canNotify } from './notify.js';
+import { syncPush, stopPush, canPush } from '../push.js';
 import { selectBox } from '../select.js';
 import { pickPicture } from './picture.js';
 import { scrollArea } from '../scroll.js';
@@ -76,7 +77,7 @@ async function api(route, data) {
  */
 function picker(exclude, onChange) {
   const chosen = new Set();
-  const search = h('input.form-control.rounded-pill', { type: 'search', placeholder: t('picker.search'), 'aria-label': t('picker.search') });
+  const search = h('input.form-control', { type: 'search', placeholder: t('picker.search'), 'aria-label': t('picker.search') });
   const list = h('ul.pick-list', { 'data-scroll': '' });
   const people = [...state.members.values()].filter(m => m.handle !== state.me.handle && !exclude.includes(m.handle));
   const paint = () => {
@@ -249,6 +250,7 @@ function settingsBody() {
     box.onchange = async () => {
       if (box.checked && before && !await before()) { box.checked = false; toast(t('settings.notifyDenied'), true); return; }
       setPref(name, box.checked);
+      if (name === 'notify' || name === 'preview') syncPush();
     };
     return h('div.form-check.form-switch.toggle', box,
       h('label.form-check-label', { for: id }, h('strong', label), hint ? h('small.muted', hint) : null));
@@ -273,7 +275,7 @@ function settingsBody() {
       h('div.field', h('span', t('settings.language')), lang.el),
       h('div.field', h('span', t('settings.theme')), theme),
       toggle('sound', t('settings.sound'), t('settings.soundHint')),
-      canNotify() ? toggle('notify', t('settings.notify'), t('settings.notifyHint'), askPermission) : null,
+      canNotify() ? toggle('notify', t('settings.notify'), t(canPush() ? 'settings.notifyHintPush' : 'settings.notifyHint'), askPermission) : null,
       toggle('preview', t('settings.preview'), t('settings.previewHint'))),
     h('section.block', h('h3', t('settings.security')),
       h('p.hint', t('settings.e2e')),
@@ -338,6 +340,7 @@ export async function logoutAsk() {
 }
 
 async function logout() {
+  await stopPush();
   await api('logout', {}).catch(() => {});
   await dropKey(state.me.handle);
   location.replace('login.html');
@@ -352,6 +355,7 @@ function deleteAccount() {
       e.preventDefault();
       const a = await api('delete', { password: pw.value }).catch(() => ({ ok: false, error: 'auth.err.network' }));
       if (!a.ok) { msg.textContent = t(a.error || 'auth.err.server', a.params); return; }
+      await stopPush();
       await dropKey(state.me.handle);
       location.replace('login.html?deleted=1');
     } }, h('p', t('settings.deleteText')), h('label.field', h('span', t('auth.password')), pw), msg,

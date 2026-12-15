@@ -7,6 +7,10 @@ import { systemText } from './chat.js';
 
 const list = $('#chat-list');
 const filter = $('#filter');
+const chips = $('#chips');
+// Which chats are shown: 'all', 'unread' or 'groups'.
+let show = 'all';
+const SHOW = { all: () => true, unread: c => c.unread > 0, groups: c => c.kind === 'group' };
 
 export function initList(openChat) {
   list.onclick = (e) => {
@@ -14,6 +18,13 @@ export function initList(openChat) {
     if (li) openChat(li.dataset.chat);
   };
   filter.oninput = render;
+  chips.onclick = (e) => {
+    const chip = e.target.closest('[data-show]');
+    if (!chip) return;
+    show = chip.dataset.show;
+    for (const c of chips.querySelectorAll('[data-show]')) c.setAttribute('aria-pressed', String(c === chip));
+    render();
+  };
   for (const type of ['chats', 'members', 'key', 'open', 'typing']) on(type, render);
   onLocaleChange(render);
   render();
@@ -43,7 +54,9 @@ function render() {
   const q = filter.value.trim().toLowerCase();
   const chats = [...state.chats.values()]
     .sort((a, b) => (b.at || 0) - (a.at || 0))
-    .filter(c => !q || chatTitle(c).toLowerCase().includes(q));
+    .filter(c => SHOW[show](c) && (!q || chatTitle(c).toLowerCase().includes(q)));
+  const unread = [...state.chats.values()].filter(c => c.unread > 0).length;
+  chips.querySelector('.chip-count').textContent = unread ? ` · ${unread}` : '';
   list.replaceChildren(...chats.map(chat => {
     const partner = chat.kind === 'direct' ? member(partnerOf(chat)) : null;
     const title = chatTitle(chat);
@@ -57,5 +70,8 @@ function render() {
           chat.unread ? h('span.badge.rounded-pill.text-bg-primary', { 'aria-label': t('list.unread', { count: chat.unread }) }, String(chat.unread > 99 ? '99+' : chat.unread)) : null))));
   }));
   $('#list-empty').classList.toggle('hidden', state.chats.size > 0);
-  $('#list-nomatch').classList.toggle('hidden', !(state.chats.size && !chats.length));
+  chips.classList.toggle('hidden', state.chats.size === 0);
+  const nomatch = $('#list-nomatch');
+  nomatch.classList.toggle('hidden', !(state.chats.size && !chats.length));
+  nomatch.textContent = show === 'unread' && !q ? t('list.allRead') : t('list.noMatch');
 }

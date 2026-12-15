@@ -23,6 +23,8 @@ services:
       # Language of the account tool (docker exec circle users ...): de or en.
       # Accounts are only managed that way - there is no admin page.
       CIRCLE_LANG: ${CIRCLE_LANG:-de}
+      # Who the push services can turn to (Web Push, VAPID "sub"), e.g. mailto:you@example.org
+      CIRCLE_PUSH_CONTACT: ${CIRCLE_PUSH_CONTACT:-https://github.com/db0x/circle}
     # Otherwise node runs as PID 1 and ignores SIGTERM -> slow shutdown.
     init: true
     healthcheck:

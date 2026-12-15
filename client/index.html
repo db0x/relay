@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>__INSTANCE__</title>
 <!-- Light or dark before the first paint (js/theme.js). -->
-<meta name="theme-color" content="#f8f9fa">
+<meta name="theme-color" content="#fbf9f5">
 <script src="js/theme.js"></script>
 <link rel="stylesheet" href="vendor/bootstrap/bootstrap.min.css">
 <link rel="stylesheet" href="vendor/overlayscrollbars/overlayscrollbars.min.css">
@@ -32,20 +32,21 @@
   <!-- The chats. On a phone this is the first screen; a chat slides over it. -->
   <aside class="side">
     <header class="side-head">
-      <button id="btn-me" class="me-btn" type="button"></button>
-      <button class="icon-btn theme-toggle" type="button" data-theme-toggle data-i18n-attr="title:settings.themeToggle;aria-label:settings.themeToggle">
-        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8 8 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-      </button>
-      <button id="btn-dnd" class="icon-btn" type="button" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path class="strike" d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-      <button id="btn-logout" class="icon-btn" type="button" data-i18n-attr="title:settings.logout;aria-label:settings.logout">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5H7.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button id="btn-new" class="btn btn-primary icon-btn" type="button" data-i18n-attr="title:list.new;aria-label:list.new">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
-      </button>
+      <!-- The name of this circle (users instance), "circle" if none is set. -->
+      <h1 id="side-title" class="side-title">__INSTANCE__</h1>
+      <div class="side-tools">
+        <button class="icon-btn theme-toggle" type="button" data-theme-toggle data-i18n-attr="title:settings.themeToggle;aria-label:settings.themeToggle">
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8 8 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="btn-dnd" class="icon-btn" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path class="strike" d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button id="btn-logout" class="icon-btn" type="button" data-i18n-attr="title:settings.logout;aria-label:settings.logout">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5H7.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="btn-me" class="me-btn" type="button"></button>
+      </div>
     </header>
 
     <p id="insecure" class="banner alert alert-danger hidden" data-i18n="app.insecure"></p>
@@ -63,7 +64,13 @@
     </section>
 
     <div class="search-wrap">
-      <input id="filter" class="form-control rounded-pill" type="search" autocomplete="off" data-i18n-attr="placeholder:list.search;aria-label:list.search">
+      <input id="filter" class="form-control" type="search" autocomplete="off" data-i18n-attr="placeholder:list.search;aria-label:list.search">
+    </div>
+    <!-- Which chats: all, the unread ones, the groups. -->
+    <div id="chips" class="chips" role="group" data-i18n-attr="aria-label:list.show">
+      <button type="button" class="chip" data-show="all" aria-pressed="true" data-i18n="list.showAll"></button>
+      <button type="button" class="chip" data-show="unread" aria-pressed="false"><span data-i18n="list.showUnread"></span><span class="chip-count"></span></button>
+      <button type="button" class="chip" data-show="groups" aria-pressed="false" data-i18n="list.showGroups"></button>
     </div>
     <div class="list-host"><ul id="chat-list" class="chat-list"></ul></div>
     <div id="list-empty" class="empty hidden">
@@ -71,6 +78,10 @@
       <button id="btn-first" class="btn btn-primary" type="button" data-i18n="list.startFirst"></button>
     </div>
     <p id="list-nomatch" class="empty muted hidden" data-i18n="list.noMatch"></p>
+    <button id="btn-new" class="btn btn-primary fab" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
+      <span data-i18n="list.new"></span>
+    </button>
     <footer class="side-foot"><span id="app-version"></span></footer>
   </aside>
 
@@ -101,12 +112,17 @@
       <div class="msg-host"><div id="messages" class="messages" role="log" aria-live="polite"></div></div>
       <div id="typing" class="typing" aria-live="polite"></div>
       <form id="composer" class="composer">
-        <button id="btn-emoji" class="icon-btn emoji-btn" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8.2 14.2c.9 1.5 2.2 2.3 3.8 2.3s2.9-.8 3.8-2.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        </button>
-        <textarea id="in-text" class="form-control" rows="1" autocomplete="off" enterkeyhint="enter" data-i18n-attr="aria-label:chat.placeholder"></textarea>
+        <!-- The field: a pill with the emoji button in it. The field grows to its
+             full height; the box around it stops at five lines and scrolls with
+             the overlay scrollbars. -->
+        <div class="in-wrap">
+          <button id="btn-emoji" class="icon-btn emoji-btn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8.2 14.2c.9 1.5 2.2 2.3 3.8 2.3s2.9-.8 3.8-2.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <div class="in-box"><div class="in-scroll"><textarea id="in-text" rows="1" autocomplete="off" enterkeyhint="enter" data-i18n-attr="aria-label:chat.placeholder"></textarea></div></div>
+        </div>
         <span id="counter" class="counter"></span>
-        <button id="btn-send" class="btn btn-primary send" type="submit" data-i18n-attr="title:chat.send;aria-label:chat.send">
+        <button id="btn-send" class="send" type="submit" data-i18n-attr="title:chat.send;aria-label:chat.send">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/></svg>
         </button>
       </form>

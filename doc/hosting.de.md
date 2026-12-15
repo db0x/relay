@@ -135,8 +135,31 @@ Der Port gehört dann nur an den Proxy: `HOST_BIND=127.0.0.1` in die `.env`.
 | `CIRCLE_USERS_FILE` | `data/users.json` | Kontendatei; Chats und Profilbilder liegen daneben |
 | `CIRCLE_SECURE_COOKIES` | automatisch | `1`/`0` erzwingt das Secure-Flag bzw. schaltet es ab |
 | `CIRCLE_LANG` | `de` (Docker), sonst `LANG` | Sprache des Kontenwerkzeugs |
+| `CIRCLE_PUSH_CONTACT` | `https://github.com/db0x/circle` | Kontakt, den der Server den Push-Diensten nennt (VAPID `sub`), z. B. `mailto:admin@example.org` – damit sie sich bei Problemen melden können |
+| `CIRCLE_PUSH_HOSTS` | – | weitere erlaubte Push-Dienste, durch Kommas getrennt (nur nötig für ungewöhnliche Browser) |
 
 Für Docker gibt es zusätzlich `HOST_PORT` und `HOST_BIND` (siehe oben).
+
+## Benachrichtigungen (Web Push)
+
+Schaltet jemand in den Einstellungen Benachrichtigungen ein, meldet sich das Gerät
+beim Push-Dienst seines Browsers an und nennt circle die Adresse. Kommt dann eine
+Nachricht, während die Person nicht in circle ist, schickt der Server dorthin eine
+kleine Notiz – verschlüsselt fürs Gerät, mit dem Server-Schlüssel signiert (VAPID).
+Das Gerät holt sich daraufhin die Nachricht, öffnet sie mit seinem Schlüssel und
+zeigt die Mitteilung.
+
+- **Der Server muss nach außen dürfen** (HTTPS, Port 443) – zu den Push-Diensten der
+  Browser: Google (`fcm.googleapis.com`, Chrome und Android), Mozilla (Firefox),
+  Apple (Safari, iPhone), Microsoft (Edge unter Windows). Andere Ziele nimmt er
+  nicht an.
+- **Was die Push-Dienste sehen:** dass und wann ein Gerät etwas bekommt – nicht
+  was. Die Notiz enthält Chat, Absender und Gruppennamen und ist fürs Gerät
+  verschlüsselt; der Nachrichtentext steht gar nicht drin.
+- **HTTPS ist Pflicht** – ohne gibt es im Browser weder Service Worker noch Push.
+- Die Schlüssel (VAPID) entstehen beim ersten Mal und liegen in `data/push.json`.
+  Geht die Datei verloren, melden sich die Geräte beim nächsten Öffnen von selbst
+  neu an.
 
 ## Daten
 
@@ -148,6 +171,7 @@ den Server:
 | `users.json` | Konten: Name, Handle, E-Mail, Passwort-Hash, öffentliche Schlüssel (X25519, ML-KEM-768) und die mit dem Passwort verschlüsselten privaten |
 | `chats.json` | Chats: Mitglieder, Name, bis wohin wer gelesen hat |
 | `messages/<id>.jsonl` | Nachrichten – nur verschlüsselt, mit Absender und Zeit |
+| `push.json` | Web Push: das Schlüsselpaar des Servers (VAPID) und pro Konto die Push-Adressen seiner Geräte (höchstens 10). Abgemeldete Geräte fallen von selbst heraus |
 | `avatars/<konto>.<webp\|jpeg\|png>` | Profilbilder, 128 px, höchstens 64 kB. Wie die Namen **nicht** Ende-zu-Ende-verschlüsselt: Alle im Kreis sehen sie, ausgeliefert nur an Angemeldete. Ein gelöschtes Konto nimmt sein Bild mit |
 | `instance.json` | Name der Instanz, gesetzt mit `users instance <Name>`; fehlt die Datei, heißt sie „circle“ |
 

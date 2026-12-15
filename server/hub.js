@@ -10,6 +10,7 @@ import { sessionAlive } from './auth.js';
 import * as chats from './chats.js';
 import { getUser, keyByHandle, listUsers, displayName, publicKey, kemKey, setNick, setDnd, load } from './userstore.js';
 import { parseAvatar, putAvatar, avatarUrl } from './avatars.js';
+import * as push from './push.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -54,6 +55,29 @@ function statusOf(key, user) {
   if (!mine.length) return 'offline';
   if (user?.dnd) return 'dnd';
   return mine.some(c => !c.idle) ? 'active' : 'idle';
+}
+
+/**
+ * A note by Web Push for every other member who is not at circle right now -
+ * no connection, or all of theirs in the background - and has not chosen
+ * "do not disturb". Who is looking at circle gets the message the usual way.
+ */
+function notifyAway(chat, entry, from) {
+  const sender = getUser(from);
+  for (const key of chat.members) {
+    if (key === from) continue;
+    const user = getUser(key);
+    if (!user || user.dnd) continue;
+    if ([...conns.values()].some(x => x.key === key && !x.idle)) continue;
+    push.notify(key, {
+      c: chat.id, s: entry.seq, h: user.handle,
+      f: displayName(from, sender), fh: sender?.handle || '',
+      // A group without a name is called after the others in it, as in the app.
+      g: chat.kind === 'group'
+        ? (chat.name || chat.members.filter(k => k !== key).map(k => displayName(k, getUser(k))).join(', '))
+        : null
+    });
+  }
 }
 
 /** Everyone in the circle, as every member sees them. */
@@ -151,6 +175,12 @@ const HANDLERS = new Map(Object.entries({
     const { chat, entry } = chats.addMessage(c.key, msg.chat, msg.env);
     // The sending tab learns which of its pending messages this was.
     pushEntry(chat, entry, x => (x.ws === ws && msg.ref ? { ref: String(msg.ref).slice(0, 40) } : {}));
+    notifyAway(chat, entry, c.key);
+  },
+  // This device wants notes while circle is closed (Web Push) - or no longer.
+  push({ c }, msg) {
+    if (msg.off) push.unsubscribe(c.key, String(msg.off));
+    else push.subscribe(c.key, msg.sub, { lang: String(msg.lang || ''), preview: msg.preview !== false });
   },
   read({ c }, msg) {
     if (chats.markRead(c.key, msg.chat, msg.seq)) pushChat(chats.getChat(msg.chat));
@@ -224,6 +254,7 @@ export function attach(wss) {
         handle: user?.handle, name: displayName(c.key, user), nick: user?.nick || '',
         key: publicKey(c.key), kem: kemKey(c.key), email: user?.email || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd
       },
+      push: push.vapidPublicKey(),
       members: membersView(),
       chats: chats.chatsOf(c.key).map(ch => chatView(ch, c.key))
     });

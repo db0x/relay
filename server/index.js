@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { handleAuth, gate, checkUpgrade } from './auth.js';
 import { handleAvatar } from './avatars.js';
+import { handlePushApi, prune as prunePush } from './push.js';
 import { displayInstanceName } from './instance.js';
 import { attach, startTimers, boot, VERSION } from './hub.js';
 import { flush } from './chats.js';
@@ -27,7 +28,12 @@ const VENDOR_FILES = new Map([
   ['/vendor/bootstrap/bootstrap.min.css', path.join(ROOT, 'node_modules', 'bootstrap', 'dist', 'css', 'bootstrap.min.css')],
   // Scrollbars that look the same everywhere and lie over the content.
   ['/vendor/overlayscrollbars/overlayscrollbars.mjs', path.join(OS_DIR, 'overlayscrollbars.mjs')],
-  ['/vendor/overlayscrollbars/overlayscrollbars.min.css', path.join(OS_DIR, 'styles', 'overlayscrollbars.min.css')]
+  ['/vendor/overlayscrollbars/overlayscrollbars.min.css', path.join(OS_DIR, 'styles', 'overlayscrollbars.min.css')],
+  // The typeface, Manrope (OFL), served from here: no font service, and the
+  // CSP stays at 'self'. Latin covers German and English, latin-ext the rest
+  // of Europe; style.css declares both with their unicode ranges.
+  ...['latin', 'latin-ext'].map(sub => [`/vendor/manrope/manrope-${sub}-wght-normal.woff2`,
+    path.join(ROOT, 'node_modules', '@fontsource-variable', 'manrope', 'files', `manrope-${sub}-wght-normal.woff2`)])
 ]);
 
 /**
@@ -67,8 +73,23 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
-  '.webmanifest': 'application/manifest+json'
+  '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2'
 };
+
+// Bare imports ('@noble/post-quantum/ml-kem.js') work in the pages through
+// the import map - but a service worker has no import map. So every module
+// is delivered with them turned into relative paths to /vendor/@noble/: the
+// same files, found from the pages and from the worker alike. On disk the
+// sources keep the bare names - Node (the tests) resolves them itself.
+const BARE_RE = /((?:\bfrom|\bimport)\s*\(?\s*)(['"])@noble\//g;
+function withBareImports(data, ext, rel) {
+  if (ext !== '.js' && ext !== '.mjs') return data;
+  const text = typeof data === 'string' ? data : data.toString('utf8');
+  if (!text.includes('@noble/')) return data;
+  const up = path.posix.relative(path.posix.dirname(rel), '/vendor/@noble') || '.';
+  return text.replace(BARE_RE, (_, pre, q) => `${pre}${q}${up}/`);
+}
 
 // The pages carry __INSTANCE__ where the name of this instance goes (window
 // title, sign-in page, home screen) - "circle" unless one was set with
@@ -86,7 +107,7 @@ function withInstanceName(data, ext) {
 // The page talks to its own server and nothing else; no frames, no foreign
 // scripts. A messenger is where an injected script would hurt the most.
 const SECURITY = {
-  'content-security-policy': `default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' ${overlayStyleHash()}; script-src 'self' ${importMapHashes()}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`,
+  'content-security-policy': `default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' ${overlayStyleHash()}; script-src 'self' ${importMapHashes()}; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`,
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'x-frame-options': 'DENY'
@@ -107,6 +128,7 @@ export function createServer() {
     if (handleAuth(req, res, rel)) return;
     if (!gate(req, res, rel)) return;
     if (handleAvatar(req, res, rel)) return;
+    if (handlePushApi(req, res, rel)) return;
     // /shared/* comes from the shared directory, /vendor/* from node_modules,
     // everything else from /client
     let base, file;
@@ -128,7 +150,7 @@ export function createServer() {
       if (err) { res.writeHead(404, { 'content-type': 'text/plain' }).end('404'); return; }
       const ext = path.extname(file);
       res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': 'no-cache' });
-      res.end(withInstanceName(data, ext));
+      res.end(withBareImports(withInstanceName(data, ext), ext, rel));
     });
   });
 
@@ -170,6 +192,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`circle ${VERSION} running on http://localhost:${PORT}`);
     try {
       const { accounts, expired } = boot();
+      prunePush();
       console.log(`Access: sign-in active, accounts: ${accounts} (${userFile()})`);
       if (!accounts) console.warn('No account yet. Create one with: docker exec circle users add <name>  (without Docker: node server/users.js add <name>)');
       if (expired) console.log(`Chats: ${expired} expired message(s) deleted`);
