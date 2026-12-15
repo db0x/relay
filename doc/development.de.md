@@ -1,6 +1,6 @@
 # Entwicklung
 
-[← Übersicht](../readme.de.md)
+[← Übersicht](../readme.md)
 
 - [Grundsätze](#grundsätze)
 - [Aufbau](#aufbau)

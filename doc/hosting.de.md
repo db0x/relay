@@ -1,6 +1,6 @@
 # Betrieb
 
-[← Übersicht](../readme.de.md)
+[← Übersicht](../readme.md)
 
 - [Mit Docker](#mit-docker)
 - [Mit Node starten](#mit-node-starten)
