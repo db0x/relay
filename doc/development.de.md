@@ -1,0 +1,213 @@
+# Entwicklung
+
+[← Übersicht](../readme.de.md)
+
+- [Grundsätze](#grundsätze)
+- [Aufbau](#aufbau)
+- [Verschlüsselung im Detail](#verschlüsselung-im-detail)
+- [Das Protokoll](#das-protokoll)
+- [Sprachen](#sprachen)
+- [Tests](#tests)
+- [Was bewusst fehlt](#was-bewusst-fehlt)
+
+## Grundsätze
+
+Übernommen aus Ho!!:
+
+- **Kein Build-Schritt.** Der Browser lädt die Dateien, wie sie im Repo liegen
+  (ES-Module). Was in `shared/` liegt, läuft im Browser und in Node.
+- **Vier Abhängigkeiten:** `ws` auf dem Server und `@noble/post-quantum` (ML-KEM,
+  reines JavaScript, MIT, Version fest auf 0.8.0) im Browser – WebCrypto kann ML-KEM
+  noch nicht. Die Bibliothek ist bisher nur von ihren Autoren selbst geprüft, nicht
+  unabhängig; dank des hybriden Aufbaus schützt X25519 trotzdem, falls in ihr ein
+  Fehler steckt. Alles
+  andere – übrige Krypto, Ton, Zeichen – kommt aus der Plattform. Die Bibliothek
+  liefert der Server so aus, wie sie in `node_modules` liegt (`/vendor/…`, nur
+  die beiden `@noble`-Pakete); eine Import-Map in der HTML-Seite sagt dem Browser,
+  wo `@noble/…` zu finden ist.
+- **Bootstrap, nur das Stylesheet** (Version fest auf 5.3.9): `bootstrap.min.css`
+  kommt ebenso aus `node_modules` (`/vendor/bootstrap/bootstrap.min.css`, sonst
+  nichts aus dem Paket). Bootstraps Skripte werden nicht gebraucht – der Dialog ist
+  ein natives `<dialog>` im Kleid eines Bootstrap-Modals, Auswahlboxen sind eigene
+  (`js/select.js`, mit Maus, Touch und Tastatur wie die eingebauten), das
+  Erscheinungsbild wählen drei Knöpfe nebeneinander. `npm` legt Popper als
+  Begleitpaket mit ab; es wird nie ausgeliefert.
+- **OverlayScrollbars** (Version fest auf 2.17.1, MIT, ohne eigene
+  Abhängigkeiten) für jeden Scrollbereich: Chatliste, Nachrichten, Dialoge, die
+  Listen darin, Auswahlbox, Emoji-Palette, die Anmeldeseite. Ausgeliefert werden
+  nur `overlayscrollbars.mjs` und `overlayscrollbars.min.css`; die Import-Map
+  nennt das Modul. `js/scroll.js` macht aus dem Element, das schon scrollt, den
+  *Viewport* der Bibliothek und aus seinem Elternelement den *Host* – darum muss
+  jeder Scrollbereich das einzige Kind einer eigenen Hülle sein (`.list-host`,
+  `.msg-host`, `.dlg-scroll`, `.list-scroll` …). `scrollTop`, Scroll-Ereignisse
+  und `replaceChildren()` am Element funktionieren dadurch wie vorher. Nur das
+  Eingabefeld behält die Scrollbar des Browsers (schmal eingefärbt) – Textfelder
+  kann die Bibliothek nicht.
+- **Keine Sätze im Code.** Server und Client reden in Schlüsseln (`chat.err.tooMany`),
+  die Kataloge in `client/i18n/` machen Text daraus.
+- **Strenge CSP:** kein Inline-Skript außer der Import-Map (erlaubt über ihren
+  SHA-256-Hash, den der Server beim Start aus den Seiten berechnet), keine
+  `style`-Attribute, keine `on…`-Attribute im HTML. Einzige Inline-Stilregel ist
+  das feste `<style>`, mit dem OverlayScrollbars einmal die Scrollbalken des
+  Browsers vermisst; auch sie ist per Hash erlaubt, den der Server beim Start aus
+  der ausgelieferten Bibliothek berechnet – findet er die Stelle nach einem Update
+  nicht mehr, startet er nicht (`overlayStyleHash()` in `server/index.js`). Stile werden über Klassen oder
+  `style.setProperty` gesetzt.
+- **Zuerst das Telefon.** `style.css` beschreibt den kleinen Bildschirm; erst
+  `@media (min-width: 761px)` stellt Liste und Chat nebeneinander.
+- **Aussehen = Bootstrap + Icon.** Hell und dunkel sind Bootstraps eigene Modi
+  (`data-bs-theme` auf `<html>`). `js/theme.js` setzt ihn vor dem ersten Zeichnen –
+  nach System oder nach der Wahl mit dem Sonne/Mond-Knopf (`data-theme-toggle`)
+  bzw. in den Einstellungen (`localStorage` `circle-theme`). `style.css` setzt oben nur Bootstrap-Variablen: Primärfarbe ist
+  das Blau des Rings (`#0084c8`), der dunkle Modus ist zum Schiefer der Scheibe
+  (`#364e59`) hin getönt. Bootstrap backt sein Blau in Buttons, Fokusrahmen und
+  Schalter ein; diese Stellen überschreibt `style.css` gleich darunter. Das Logo
+  steht als Inline-SVG in den Seiten, damit es dem gewählten Modus folgt:
+  `img/circle-light.svg` (dunkle Scheibe) im hellen, `img/circle.svg` (helle
+  Scheibe) im dunklen Modus; `img/favicon.svg` wechselt selbst. Die PNGs fürs
+  Home-Icon sind daraus mit `rsvg-convert` gerendert.
+
+## Aufbau
+
+```
+server/
+  index.js      HTTP-Server, Sicherheitsheader, statische Dateien, Start
+  auth.js       Anmeldung, Sitzungen, Bremse, Schlüssel-Ablage (/api/auth/…)
+  userstore.js  users.json: Konten, Hashes, Handles, Schlüssel
+  users.js      Kontenwerkzeug – der einzige Weg zu Konten (docker exec circle users …)
+  chats.js      chats.json und messages/*.jsonl: Chats, Nachrichten, Ablauf
+  hub.js        WebSocket: wer ist da, Nachrichten verteilen, Ratenbremse
+  avatars.js    Profilbilder: prüfen, ablegen, ausliefern (/api/avatar/<handle>?v=…)
+  instance.js   Name der Instanz (data/instance.json); index.js setzt ihn für __INSTANCE__ ein
+shared/
+  i18n.js       Übersetzen, Mehrzahl, Datumsformate
+  emoji.js      :codes: und Smileys → Emoji
+  password.js   die Passwortregel – prüft Server und Browser gleich
+client/
+  index.html    die App          login.html   Anmeldung
+  js/e2e.js     Verschlüsselung  js/net.js    Verbindung mit Wiederanlauf
+  js/state.js   Zustand          js/main.js   Ablauf, Routing (#/c/<id>)
+  js/ui/        Liste, Chat, Dialoge, Emoji-Palette, Benachrichtigungen,
+                picture.js (Profilbild wählen, im Browser auf 128 px verkleinern)
+  js/theme.js   hell/dunkel, läuft vor allem anderen
+  js/select.js  eigene Auswahlbox (Anmeldeseite und App)
+  js/presence.js aktiv/abwesend an den Server melden (Hintergrund, 5 min Ruhe)
+  css/style.css was Bootstrap nicht hat: Farben aus dem Icon, Chat, Blasen, Avatare
+  img/          Icons (aus circle.svg und circle_light.svg im Wurzelverzeichnis),
+                status.svg: der Statusring, per CSS-Maske eingefärbt
+  i18n/         de.json, en.json
+test/           ein Skript je Bereich, echte Server auf zufälligen Ports
+```
+
+## Verschlüsselung im Detail
+
+In `client/js/e2e.js`. Gebaut wie Signals PQXDH: ein klassischer Schlüsseltausch
+auf elliptischen Kurven und eine Post-Quanten-Schlüsselkapselung nebeneinander,
+beide Geheimnisse gehen in eine Schlüsselableitung. Wer mitlesen will, muss beide
+brechen – auch, wer heute Daten sammelt, um sie mit einem künftigen Quantenrechner
+zu öffnen.
+
+**Schlüssel je Konto.** Zwei Schlüsselpaare:
+
+| | Verfahren | öffentlicher Schlüssel |
+|---|---|---|
+| klassisch | X25519 (WebCrypto) | 32 Bytes |
+| Post-Quanten | ML-KEM-768 (FIPS 203, `@noble/post-quantum`) | 1184 Bytes |
+
+Die privaten Hälften (der X25519-Schlüssel und der 64-Byte-Seed, aus dem ML-KEM
+seinen Schlüssel macht) werden zusammen mit einem Schlüssel aus dem Passwort
+verpackt (PBKDF2-SHA-256, 600 000 Runden, eigenes Salz; AES-GCM, gebunden an beide
+öffentlichen Schlüssel) und so auf dem Server abgelegt. Nach der Anmeldung packt der
+Browser sie aus: X25519 als *nicht exportierbaren* Schlüssel in IndexedDB, den
+ML-KEM-Seed daneben, versiegelt mit einem zweiten nicht exportierbaren Schlüssel.
+Beim Passwortwechsel wird neu verpackt; beim Zurücksetzen mit dem Kontenwerkzeug
+gehen die Schlüssel verloren (der Server kennt das Passwort nicht), es gibt neue.
+
+**Je Nachricht.** Ein frischer AES-256-GCM-Schlüssel verschlüsselt den Text. Er wird
+für jedes Mitglied – auch für den Absender selbst – einzeln verpackt:
+
+```
+dh  = X25519(privat Absender, öffentlich Mitglied)
+c, ss = ML-KEM-768.Encaps(öffentlich Mitglied)      frisch je Nachricht und Mitglied
+key = HKDF-SHA-256(0xFF×32 ‖ dh ‖ ss, info = "circle-e2e-v2|" + beide X25519-Schlüssel sortiert)
+```
+
+Die 32 Bytes `0xFF` vorne stammen aus PQXDH und trennen die Eingabe von der eines
+reinen X25519-Protokolls. Beide Verschlüsselungen tragen als Zusatzdaten
+`circle-msg-v2|<chat>|<Absenderschlüssel>`: Der Server kann eine Nachricht weder in
+einen anderen Chat schieben noch einem anderen in den Mund legen. Ein gefälschter
+ML-KEM-Chiffretext liefert beim Empfänger ein zufälliges Geheimnis (implizite
+Ablehnung), AES-GCM weist ihn dann ab.
+
+```json
+{ "v": 2, "a": "<X25519 des Absenders>", "iv": "…", "ct": "…",
+  "k": { "<X25519 des Mitglieds>": { "c": "<ML-KEM-Chiffretext>", "iv": "…", "k": "<verpackter Nachrichtenschlüssel>" } } }
+```
+
+Eine Nachricht zu zweit ist so etwa 3,3 kB groß, ein langer Text an eine volle
+Gruppe (32) etwa 61 kB – `test/e2e.js` misst das. Der Server prüft nur die Form:
+Version, Absenderschlüssel stimmt, jeder Empfänger ist Mitglied, der Absender hat
+eine Kopie, Größen im Rahmen.
+
+**Sicherheitscode.** 12 Ziffern aus SHA-256 über Handle und *beide* öffentlichen
+Schlüssel beider Seiten. Zeigen zwei Telefone denselben Code, hat der Server weder
+den klassischen noch den Post-Quanten-Schlüssel ausgetauscht.
+
+**Das Passwort.** Wer eine Kopie der Server-Daten hat, kann die verpackten
+Schlüssel offline mit geratenen Passwörtern angreifen. Deshalb gilt überall –
+Anmeldeseite, Einstellungen, Server – dieselbe Regel aus `shared/password.js`:
+mindestens 12 Zeichen, Klein- und Großbuchstaben, Ziffer, Sonderzeichen, nicht der
+Anmeldename. Auch das gewürfelte erste Passwort erfüllt sie.
+
+**Grenzen.** Wer den Server betreibt, liefert den Code der Seite aus und sieht das
+Passwort bei der Anmeldung. Gegen einen bösartigen Betreiber hilft
+Browser-Verschlüsselung nicht – gegen eine gestohlene Kopie der Daten schon. Es
+gibt keine Forward Secrecy (siehe unten). Wer einer Gruppe später beitritt, kann
+ältere Nachrichten nicht lesen; sie waren nicht für ihn verpackt.
+
+## Das Protokoll
+
+Eine WebSocket je Tab, JSON-Nachrichten mit `t` als Art. Auf der Leitung stehen nur
+Handles, nie Anmeldenamen.
+
+| Client → Server | Server → Client |
+|---|---|
+| `open`, `more` (ältere Seite), `read`, `typing` | `hello` (ich, Mitglieder, Chats, Grenzen) |
+| `send` (mit `ref`), `del` | `msg`, `deleted`, `history`, `typing` |
+| `newChat`, `rename`, `addMembers`, `leave` | `chat`, `chats`, `opened`, `chatGone` |
+| `profile` | `members`, `profile`, `error` (mit `ref`, wenn es eine Nachricht betrifft) |
+
+Eine Ratenbremse (Token-Bucket: 40 auf einmal, 15 je Sekunde) verwirft zu viel; eine
+verworfene Nachricht kommt als `err.slowDown` zurück und erscheint im Chat als
+„nicht gesendet – antippen für neuen Versuch“. Wer weiter flutet, wird getrennt.
+
+## Sprachen
+
+Deutsch und Englisch, in `client/i18n/*.json`. Mehrzahl über `schlüssel#one` und
+`schlüssel#other`, Platzhalter als `{name}`. Eine neue Sprache: Katalog anlegen, in
+`client/js/i18n.js` (`LANGUAGES`) und `shared/i18n.js` (`TAGS`) eintragen.
+`test/i18n.js` prüft, dass jeder benutzte Schlüssel in jedem Katalog steht und
+keiner übrig ist.
+
+## Tests
+
+```
+npm test               # alles
+npm run test:chat      # einzeln: test:i18n, test:e2e, test:auth, test:users, test:chat
+CIRCLE_VERBOSE=1 npm run test:chat   # mit Serverausgabe
+```
+
+Die Tests starten echte Server auf zufälligen Ports mit eigenem Datenverzeichnis und
+reden über HTTP und WebSocket mit ihnen; `test/e2e.js` prüft die Verschlüsselung in
+Node – auch, dass ein gebrochenes X25519 allein oder ein gebrochenes ML-KEM allein
+nichts öffnet. Die CI (`.github/workflows/ci.yml`) läuft auf Node 24 (LTS) und dem jeweils neuesten Node.
+
+## Was bewusst fehlt
+
+- **Registrierung.** Konten gibt es nur über das Kontenwerkzeug auf dem Server.
+- **Verwaltungsseite.** Bewusst (vorerst) weggelassen – alles geht mit `docker exec`.
+- **Anhänge, Bilder, Sprachnachrichten.** Nur Text und Emoji.
+- **Push über Google/Apple.** Benachrichtigungen kommen, solange ein Tab offen ist.
+- **Forward Secrecy.** Ein Schlüssel je Konto, kein Ratchet: Wer Passwort und Daten
+  hat, liest alles, was noch auf dem Server liegt. Deshalb verfallen Nachrichten
+  (`CIRCLE_KEEP_DAYS`).

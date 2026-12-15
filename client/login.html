@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de" data-bs-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>__INSTANCE__</title>
+<!-- Light or dark before the first paint (js/theme.js). -->
+<meta name="theme-color" content="#f8f9fa">
+<script src="js/theme.js"></script>
+<link rel="stylesheet" href="vendor/bootstrap/bootstrap.min.css">
+<link rel="stylesheet" href="vendor/overlayscrollbars/overlayscrollbars.min.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<!-- Added to the home screen, circle starts like an app: Android via the
+     manifest, iOS via the apple-* tags. -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="application-name" content="__INSTANCE__">
+<meta name="apple-mobile-web-app-title" content="__INSTANCE__">
+<!-- Where the bare imports live - '@noble/...' of js/e2e.js and
+     'overlayscrollbars' of js/scroll.js (served by the server from
+     node_modules). The CSP allows this one inline script by hash. -->
+<script type="importmap">{"imports": {"@noble/post-quantum/": "./vendor/@noble/post-quantum/", "@noble/hashes/": "./vendor/@noble/hashes/", "overlayscrollbars": "./vendor/overlayscrollbars/overlayscrollbars.mjs"}}</script>
+</head>
+<body class="gate">
+
+<!-- In front of the messenger: without a session the server does not hand
+     out the client, but it does hand out this page. That is why it only
+     needs the stylesheets, the language catalogs, the key code and itself. -->
+<main class="gate-box card shadow">
+  <div class="card-body">
+    <h1 class="gate-brand">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+        <circle class="logo-shade" cx="32" cy="33" r="28"/>
+        <circle class="logo-disc" cx="32" cy="32" r="28"/>
+        <path class="logo-shine" d="M32 4A28 28 0 0 0 4 32a28 28 0 0 0 .018.492A28 28 0 0 1 32 5a28 28 0 0 1 27.975 27.492A28 28 0 0 0 60 32 28 28 0 0 0 32 4z"/>
+        <path class="logo-back" d="M32 12.074a19.16 19.16 0 1 0 0 38.32 19.16 19.16 0 0 0 0-38.32zm0 5.474a13.686 13.686 0 1 1 0 27.371 13.686 13.686 0 0 1 0-27.371z" transform="translate(0 1.238)"/>
+        <path class="logo-ring" d="M32 12.074a19.16 19.16 0 1 0 0 38.32 19.16 19.16 0 0 0 0-38.32zm0 5.474a13.686 13.686 0 1 1 0 27.371 13.686 13.686 0 0 1 0-27.371z"/>
+      </svg>
+      <span>__INSTANCE__</span>
+    </h1>
+
+    <form id="form-login" class="hidden">
+      <div>
+        <label class="form-label" for="in-user" data-i18n="auth.user"></label>
+        <input id="in-user" class="form-control" name="username" autocomplete="username" autocapitalize="none"
+               spellcheck="false" maxlength="24">
+      </div>
+      <div>
+        <label class="form-label" for="in-pass" data-i18n="auth.password"></label>
+        <input id="in-pass" class="form-control" name="password" type="password" autocomplete="current-password" maxlength="200">
+      </div>
+      <button class="btn btn-primary w-100" type="submit" data-i18n="auth.login"></button>
+    </form>
+
+    <form id="form-change" class="hidden">
+      <h2 class="h5" data-i18n="auth.change.title"></h2>
+      <p class="tagline" id="change-intro"></p>
+      <div>
+        <label class="form-label" for="in-old" data-i18n="auth.change.current"></label>
+        <input id="in-old" class="form-control" type="password" autocomplete="current-password" maxlength="200">
+      </div>
+      <div>
+        <label class="form-label" for="in-new" data-i18n="auth.change.new"></label>
+        <input id="in-new" class="form-control" type="password" autocomplete="new-password" maxlength="200" aria-describedby="pw-rule">
+        <div class="form-text" id="pw-rule"></div>
+      </div>
+      <div>
+        <label class="form-label" for="in-new2" data-i18n="auth.change.repeat"></label>
+        <input id="in-new2" class="form-control" type="password" autocomplete="new-password" maxlength="200">
+      </div>
+      <button class="btn btn-primary w-100" type="submit" data-i18n="auth.change.save"></button>
+    </form>
+
+    <p id="login-error" class="error" role="alert"></p>
+
+    <footer class="gate-foot">
+      <div id="lang-box"></div>
+      <button class="icon-btn theme-toggle" type="button" data-theme-toggle data-i18n-attr="title:settings.themeToggle;aria-label:settings.themeToggle">
+        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8 8 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </button>
+    </footer>
+  </div>
+</main>
+
+<script type="module" src="js/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de" data-bs-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex, nofollow">
+<title>__INSTANCE__</title>
+<!-- Light or dark before the first paint (js/theme.js). -->
+<meta name="theme-color" content="#f8f9fa">
+<script src="js/theme.js"></script>
+<link rel="stylesheet" href="vendor/bootstrap/bootstrap.min.css">
+<link rel="stylesheet" href="vendor/overlayscrollbars/overlayscrollbars.min.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<!-- Added to the home screen, circle starts like an app: Android via the
+     manifest, iOS via the apple-* tags. -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="application-name" content="__INSTANCE__">
+<meta name="apple-mobile-web-app-title" content="__INSTANCE__">
+<!-- Where the bare imports live - '@noble/...' of js/e2e.js and
+     'overlayscrollbars' of js/scroll.js (served by the server from
+     node_modules). The CSP allows this one inline script by hash. -->
+<script type="importmap">{"imports": {"@noble/post-quantum/": "./vendor/@noble/post-quantum/", "@noble/hashes/": "./vendor/@noble/hashes/", "overlayscrollbars": "./vendor/overlayscrollbars/overlayscrollbars.mjs"}}</script>
+</head>
+<body>
+
+<div class="shell">
+  <!-- The chats. On a phone this is the first screen; a chat slides over it. -->
+  <aside class="side">
+    <header class="side-head">
+      <button id="btn-me" class="me-btn" type="button"></button>
+      <button class="icon-btn theme-toggle" type="button" data-theme-toggle data-i18n-attr="title:settings.themeToggle;aria-label:settings.themeToggle">
+        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8 8 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-dnd" class="icon-btn" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path class="strike" d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button id="btn-logout" class="icon-btn" type="button" data-i18n-attr="title:settings.logout;aria-label:settings.logout">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5H7.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-new" class="btn btn-primary icon-btn" type="button" data-i18n-attr="title:list.new;aria-label:list.new">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </header>
+
+    <p id="insecure" class="banner alert alert-danger hidden" data-i18n="app.insecure"></p>
+    <p id="conn" class="banner alert alert-warning hidden" data-i18n="app.reconnecting"></p>
+
+    <!-- The key is not in this browser (new device, data cleared): the
+         password opens it again. Everything else works meanwhile. -->
+    <section id="unlock" class="unlock alert alert-primary hidden">
+      <p id="unlock-text"></p>
+      <form id="unlock-form" class="input-group">
+        <input id="in-unlock" class="form-control" type="password" autocomplete="current-password" maxlength="200" data-i18n-attr="placeholder:auth.password;aria-label:auth.password">
+        <button id="btn-unlock" class="btn btn-primary" type="submit" data-i18n="unlock.go"></button>
+      </form>
+      <p id="unlock-error" class="error"></p>
+    </section>
+
+    <div class="search-wrap">
+      <input id="filter" class="form-control rounded-pill" type="search" autocomplete="off" data-i18n-attr="placeholder:list.search;aria-label:list.search">
+    </div>
+    <div class="list-host"><ul id="chat-list" class="chat-list"></ul></div>
+    <div id="list-empty" class="empty hidden">
+      <p data-i18n="list.none"></p>
+      <button id="btn-first" class="btn btn-primary" type="button" data-i18n="list.startFirst"></button>
+    </div>
+    <p id="list-nomatch" class="empty muted hidden" data-i18n="list.noMatch"></p>
+    <footer class="side-foot"><span id="app-version"></span></footer>
+  </aside>
+
+  <main class="main">
+    <div id="no-chat" class="no-chat">
+      <svg class="logo big" viewBox="0 0 64 64" aria-hidden="true">
+        <circle class="logo-shade" cx="32" cy="33" r="28"/>
+        <circle class="logo-disc" cx="32" cy="32" r="28"/>
+        <path class="logo-shine" d="M32 4A28 28 0 0 0 4 32a28 28 0 0 0 .018.492A28 28 0 0 1 32 5a28 28 0 0 1 27.975 27.492A28 28 0 0 0 60 32 28 28 0 0 0 32 4z"/>
+        <path class="logo-back" d="M32 12.074a19.16 19.16 0 1 0 0 38.32 19.16 19.16 0 0 0 0-38.32zm0 5.474a13.686 13.686 0 1 1 0 27.371 13.686 13.686 0 0 1 0-27.371z" transform="translate(0 1.238)"/>
+        <path class="logo-ring" d="M32 12.074a19.16 19.16 0 1 0 0 38.32 19.16 19.16 0 0 0 0-38.32zm0 5.474a13.686 13.686 0 1 1 0 27.371 13.686 13.686 0 0 1 0-27.371z"/>
+      </svg>
+      <p data-i18n="app.pick"></p>
+      <p class="muted small" data-i18n="app.e2e"></p>
+    </div>
+
+    <section id="chat" class="chat hidden">
+      <header class="chat-head">
+        <button id="btn-back" class="icon-btn back" type="button" data-i18n-attr="title:word.back;aria-label:word.back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        </button>
+        <button id="chat-title" class="chat-title" type="button" data-i18n-attr="title:chat.info">
+          <span id="chat-avatar"></span>
+          <span class="chat-title-text"><strong id="chat-name"></strong><small id="chat-sub"></small></span>
+        </button>
+      </header>
+      <p id="chat-notice" class="banner alert alert-warning hidden"></p>
+      <div class="msg-host"><div id="messages" class="messages" role="log" aria-live="polite"></div></div>
+      <div id="typing" class="typing" aria-live="polite"></div>
+      <form id="composer" class="composer">
+        <button id="btn-emoji" class="icon-btn emoji-btn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8.2 14.2c.9 1.5 2.2 2.3 3.8 2.3s2.9-.8 3.8-2.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <textarea id="in-text" class="form-control" rows="1" autocomplete="off" enterkeyhint="enter" data-i18n-attr="aria-label:chat.placeholder"></textarea>
+        <span id="counter" class="counter"></span>
+        <button id="btn-send" class="btn btn-primary send" type="submit" data-i18n-attr="title:chat.send;aria-label:chat.send">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/></svg>
+        </button>
+      </form>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg" class="dlg"></dialog>
+<div id="toast" class="snack" role="status"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
