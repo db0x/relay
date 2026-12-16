@@ -1,0 +1,681 @@
+/* ========================================================================
+   circle - user interface on top of Bootstrap 5.3 (its stylesheet only,
+   loaded before this one). Light and dark are Bootstrap's own, switched by
+   data-bs-theme on <html> (js/theme.js).
+
+   The look is "paper": warm off-white instead of grey, type instead of
+   surfaces - Manrope, strong headings, fine lines between the chats.
+   Messages from the others are white with a thin edge, one's own a light
+   blue with dark ink. The dark mode is the same paper at night: warm
+   greys, not blue ones. The blue of the icon's ring stays the accent.
+
+   Mobile first: the rules are written for a phone - one screen at a time,
+   the chat sliding over the list, windows as sheets from below. From
+   761px on the list and the chat stand side by side.
+   ===================================================================== */
+
+/* --------------------------------------------------------------- Typeface */
+/* Manrope (OFL), variable weight, served by circle itself (/vendor/manrope). */
+@font-face {
+  font-family: Manrope; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url(../vendor/manrope/manrope-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: Manrope; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url(../vendor/manrope/manrope-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* ------------------------------------------------------- Colours, both modes */
+:root, [data-bs-theme=light] {
+  --circle-blue: #0084c8;          /* the ring of the icon */
+  --circle-accent: #0a6ea8;        /* buttons, links, badges - darker, for contrast on paper */
+  --circle-slate: #364e59;
+  --bs-body-font-family: Manrope, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bs-body-bg: #fbf9f5;
+  --bs-body-bg-rgb: 251, 249, 245;
+  --bs-body-color: #1d1f22;
+  --bs-body-color-rgb: 29, 31, 34;
+  --bs-emphasis-color: #1d1f22;
+  --bs-emphasis-color-rgb: 29, 31, 34;
+  --bs-secondary-color: #5f6368;
+  --bs-secondary-bg: #f1ede6;
+  --bs-secondary-bg-rgb: 241, 237, 230;
+  --bs-tertiary-bg: #f6f3ee;
+  --bs-tertiary-bg-rgb: 246, 243, 238;
+  --bs-border-color: #e6e0d5;
+  --bs-border-color-translucent: rgba(60, 45, 20, 0.12);
+  --bs-primary: var(--circle-accent);
+  --bs-primary-rgb: 10, 110, 168;
+  --bs-primary-text-emphasis: #0b3550;
+  --bs-primary-bg-subtle: #dbeefa;
+  --bs-primary-border-subtle: #a9d3ef;
+  --bs-link-color: #0a6ea8;
+  --bs-link-color-rgb: 10, 110, 168;
+  --bs-link-hover-color: #08557f;
+  --bs-link-hover-color-rgb: 8, 85, 127;
+  --bs-focus-ring-color: rgba(10, 110, 168, 0.25);
+  /* Text fields in focus: a quiet edge and a faint glow, no thick halo. */
+  --circle-focus-edge: rgba(10, 110, 168, 0.45);
+  --circle-focus-glow: rgba(10, 110, 168, 0.08);
+  --bs-box-shadow: 0 0.5rem 1.5rem rgba(60, 45, 20, 0.12);
+  --bs-box-shadow-sm: 0 0.125rem 0.25rem rgba(60, 45, 20, 0.08);
+  --bs-box-shadow-lg: 0 1rem 3rem rgba(60, 45, 20, 0.18);
+  /* Surfaces of the app */
+  --circle-side: var(--bs-body-bg);
+  --circle-field: #fff;            /* text fields, the others' messages */
+  --circle-line: #ece6db;          /* the fine lines between chats */
+  --circle-theirs: #fff;
+  --circle-theirs-edge: #e6e0d5;
+  --circle-mine: #dbeefa;
+  --circle-mine-ink: #0b3550;
+  --circle-mine-meta: #3d6a86;
+  --circle-ink-btn: #1d1f22;       /* the send button: ink on paper */
+  --circle-ink-btn-text: #fbf9f5;
+  --circle-good: #1f9d55;
+  --side: 360px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+}
+
+[data-bs-theme=dark] {
+  color-scheme: dark;
+  /* The same paper at night: warm greys. */
+  --bs-body-bg: #1a1917;
+  --bs-body-bg-rgb: 26, 25, 23;
+  --bs-body-color: #ece8e1;
+  --bs-body-color-rgb: 236, 232, 225;
+  --bs-emphasis-color: #f4f1ec;
+  --bs-emphasis-color-rgb: 244, 241, 236;
+  --bs-secondary-color: #a7a199;
+  --bs-secondary-bg: #2a2825;
+  --bs-secondary-bg-rgb: 42, 40, 37;
+  --bs-tertiary-bg: #211f1d;
+  --bs-tertiary-bg-rgb: 33, 31, 29;
+  --bs-border-color: #3a3631;
+  --bs-border-color-translucent: rgba(255, 245, 230, 0.1);
+  --bs-primary-text-emphasis: #8ccbf0;
+  --bs-primary-bg-subtle: #15364b;
+  --bs-primary-border-subtle: #1f5577;
+  --bs-link-color: #5db4e6;
+  --bs-link-color-rgb: 93, 180, 230;
+  --bs-link-hover-color: #8ccbf0;
+  --bs-link-hover-color-rgb: 140, 203, 240;
+  --bs-box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.4);
+  --bs-box-shadow-lg: 0 1rem 3rem rgba(0, 0, 0, 0.5);
+  --circle-field: #24221f;
+  --circle-line: #2f2c28;
+  --circle-theirs: #24221f;
+  --circle-theirs-edge: #37342f;
+  --circle-mine: #1b3d54;
+  --circle-mine-ink: #e3f1fb;
+  --circle-mine-meta: #9cc6e2;
+  --circle-ink-btn: #ece8e1;
+  --circle-ink-btn-text: #1a1917;
+  --circle-good: #4fd18b;
+  --circle-focus-edge: rgba(93, 180, 230, 0.5);
+  --circle-focus-glow: rgba(93, 180, 230, 0.1);
+}
+
+/* Bootstrap compiles its blue into these; here they get the accent. */
+.btn-primary {
+  --bs-btn-bg: var(--circle-accent);
+  --bs-btn-border-color: var(--circle-accent);
+  --bs-btn-hover-bg: #095d8f;
+  --bs-btn-hover-border-color: #095d8f;
+  --bs-btn-active-bg: #08537f;
+  --bs-btn-active-border-color: #08537f;
+  --bs-btn-disabled-bg: var(--circle-accent);
+  --bs-btn-disabled-border-color: var(--circle-accent);
+  --bs-btn-focus-shadow-rgb: 10, 110, 168;
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--bs-link-color);
+  --bs-btn-border-color: var(--circle-accent);
+  --bs-btn-hover-bg: var(--circle-accent);
+  --bs-btn-hover-border-color: var(--circle-accent);
+  --bs-btn-active-bg: #08537f;
+  --bs-btn-active-border-color: #08537f;
+  --bs-btn-disabled-color: var(--circle-accent);
+  --bs-btn-disabled-border-color: var(--circle-accent);
+  --bs-btn-focus-shadow-rgb: 10, 110, 168;
+}
+.btn { font-weight: 600; border-radius: 999px; padding-inline: 1.1rem; }
+.form-control { background-color: var(--circle-field); }
+.form-control:focus { background-color: var(--circle-field); }
+.form-control:focus, .form-check-input:focus {
+  border-color: var(--circle-focus-edge);
+  box-shadow: 0 0 0 3px var(--circle-focus-glow);
+}
+.form-check-input:checked { background-color: var(--circle-accent); border-color: var(--circle-accent); }
+.form-switch .form-check-input:focus:not(:checked) {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%2384b5d3'/%3e%3c/svg%3e");
+}
+.badge.text-bg-primary { background-color: var(--circle-accent) !important; }
+
+/* ------------------------------------------------------------------- Logo */
+.logo-shade { fill: #666; opacity: 0.2; }
+.logo-disc { fill: var(--circle-slate); }
+.logo-shine { fill: #fff; opacity: 0.2; }
+.logo-back { fill: #666; }
+.logo-ring { fill: var(--circle-blue); }
+[data-bs-theme=dark] .logo-shade { fill: #000; }
+[data-bs-theme=dark] .logo-disc { fill: #e4e4e4; }
+[data-bs-theme=dark] .logo-back { fill: #ccc; }
+.logo { width: 32px; height: 32px; flex: none; }
+.logo.big { width: 88px; height: 88px; }
+
+/* ------------------------------------------------------------------ Base */
+html, body { height: 100%; }
+body { overflow: hidden; -webkit-tap-highlight-color: transparent; }
+.hidden { display: none !important; }
+.muted { color: var(--bs-secondary-color); }
+.center { text-align: center; }
+.pad { padding: 12px; }
+svg { display: block; }
+h3 {
+  font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--bs-secondary-color); margin: 0;
+}
+
+/* Buttons that are not Bootstrap buttons: icons, rows, the avatar. */
+button:not(.btn):not(.btn-close) {
+  border: 0; background: transparent; color: inherit; padding: 0; border-radius: var(--bs-border-radius);
+}
+button:not(.btn):not(.btn-close):focus-visible { outline: 2px solid var(--circle-accent); outline-offset: 2px; }
+.icon-btn {
+  width: 42px; height: 42px; padding: 0; display: grid; place-items: center; flex: none;
+  border-radius: 50% !important;
+}
+.icon-btn:not(.btn):hover:not(:disabled) { background: var(--bs-secondary-bg); }
+.icon-btn svg { width: 22px; height: 22px; }
+
+.field { display: grid; gap: 0.375rem; }
+.field > span { font-size: 0.875rem; font-weight: 500; color: var(--bs-secondary-color); }
+.stack { display: grid; gap: 0.875rem; }
+.stack > .btn:not(.w-100) { justify-self: start; }
+.actions { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; margin-top: 0.375rem; }
+.actions.left { justify-content: flex-start; }
+.hint { font-size: 0.875em; color: var(--bs-secondary-color); margin: 0; }
+.error { color: var(--bs-danger-text-emphasis); font-size: 0.9rem; margin: 0.375rem 0 0; }
+.error:empty { display: none; }
+.error.ok { color: var(--bs-success-text-emphasis); }
+
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { padding-right: 2.75rem; }
+.pw-eye {
+  position: absolute !important; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; padding: 6px !important; color: var(--bs-secondary-color) !important;
+  display: grid; place-items: center;
+}
+.pw-eye svg { width: 22px; height: 22px; }
+
+/* -------------------------------------------------------------- Sign-in page */
+body.gate {
+  display: grid; place-items: center; min-height: 100%; padding: 24px 16px;
+  background: var(--bs-tertiary-bg);
+}
+.gate-box { width: min(400px, 100%); border-radius: 1.25rem; }
+.gate-box .card-body { padding: 2rem 1.75rem 1.25rem; }
+.gate-box form { display: grid; gap: 0.875rem; }
+.gate-brand {
+  display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+  margin: 0 0 1.25rem; font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em;
+  text-align: center; line-height: 1.2; overflow-wrap: anywhere; text-wrap: balance;
+}
+.gate-brand .logo { width: 72px; height: 72px; }
+.tagline { margin: 0 0 0.25rem; color: var(--bs-secondary-color); text-align: center; }
+.gate-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 1.5rem; font-size: 0.8rem; }
+
+/* --------------------------------------------------------------- App shell */
+.shell { height: 100dvh; display: grid; grid-template-columns: 1fr; }
+.side {
+  background: var(--circle-side);
+  display: flex; flex-direction: column;
+  min-height: 0;
+  padding-top: var(--safe-t);
+}
+body.chat-open .side { display: none; }
+.side { position: relative; }
+.side-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 12px; }
+/* The name of the circle, big - it may take two lines. */
+.side-title {
+  flex: 1; min-width: 0; margin: 2px 0 0; font-size: 1.75rem; font-weight: 800; letter-spacing: -0.03em;
+  line-height: 1.1; overflow-wrap: anywhere; text-wrap: balance;
+}
+.side-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+.me-btn { border-radius: 50% !important; margin-left: 6px; }
+.side-foot {
+  margin-top: auto; padding: 6px 18px calc(8px + var(--safe-b)); text-align: left;
+  font-size: 0.72rem; color: var(--bs-secondary-color); opacity: 0.8;
+}
+.search-wrap { padding: 0 18px 10px; }
+.search-wrap .form-control { border-color: var(--bs-border-color); }
+/* Which chats: pills, the chosen one in ink. */
+.chips { display: flex; gap: 8px; padding: 0 18px 8px; flex-wrap: wrap; }
+.chip {
+  height: 36px; padding: 0 16px !important; border-radius: 999px !important;
+  border: 1px solid var(--bs-border-color) !important; color: var(--bs-secondary-color) !important;
+  font-size: 0.875rem; font-weight: 600; white-space: nowrap;
+}
+.chip:hover { color: var(--bs-body-color) !important; }
+.chip[aria-pressed=true] { background: var(--circle-ink-btn) !important; border-color: var(--circle-ink-btn) !important; color: var(--circle-ink-btn-text) !important; }
+/* Scroll areas (js/scroll.js): the padding belongs on the host - the
+   library hands it on to the scrolling part and would overwrite it there.
+   Room at the bottom for the "New chat" button. */
+.list-host { flex: 1; min-height: 0; position: relative; padding: 0 10px 84px; }
+.list-host:has(.chat-list:empty) { flex: 0; padding: 0; }
+.chat-list { list-style: none; margin: 0; padding: 0; height: 100%; }
+/* Chats: fine lines between them instead of boxes. */
+.chat-list li { position: relative; }
+.chat-list li + li::before {
+  content: ""; position: absolute; top: 0; left: 8px; right: 8px; height: 1px; background: var(--circle-line);
+}
+.chat-list li:has(.chat-row:hover)::before, .chat-list li:has(.active)::before,
+.chat-list li:has(.chat-row:hover) + li::before, .chat-list li:has(.active) + li::before { opacity: 0; }
+.chat-row {
+  width: 100%; display: flex; gap: 14px; align-items: center; text-align: left;
+  padding: 13px 8px !important; border-radius: 16px !important;
+}
+.chat-row:hover { background: var(--bs-secondary-bg) !important; }
+.chat-row.active { background: var(--bs-primary-bg-subtle) !important; }
+.chat-row .avatar { --size: 50px; }
+.row-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.row-top, .row-bottom { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.row-title { flex: 1; font-size: 1rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-time { font-size: 0.75rem; font-weight: 600; color: var(--bs-secondary-color); flex: none; }
+.row-preview { flex: 1; color: var(--bs-secondary-color); font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-preview.muted { font-style: italic; }
+.row-preview.is-typing { color: var(--bs-link-color); font-style: italic; }
+.chat-row.unread .row-title { font-weight: 800; }
+.chat-row.unread .row-preview { color: var(--bs-body-color); }
+.chat-row.unread .row-time { color: var(--bs-link-color); }
+.chat-row .badge { align-self: center; font-weight: 700; }
+.empty { text-align: center; padding: 30px 24px; color: var(--bs-secondary-color); }
+.empty p { margin: 0 0 14px; }
+/* "New chat": a pill at the bottom right, where the thumb is. */
+.fab {
+  position: absolute; right: 18px; bottom: calc(34px + var(--safe-b)); z-index: 2;
+  height: 54px; display: flex; align-items: center; gap: 8px; padding: 0 22px 0 18px !important;
+  font-size: 0.95rem; font-weight: 700; box-shadow: 0 10px 24px rgba(10, 110, 168, 0.3);
+}
+.fab svg { width: 20px; height: 20px; }
+
+.banner { margin: 6px 18px; padding: 0.5rem 0.875rem; font-size: 0.875rem; border-radius: 14px; }
+.unlock { margin: 6px 18px 10px; }
+.unlock p { margin: 0 0 10px; font-size: 0.9rem; }
+
+/* ------------------------------------------------------------------ Avatar */
+/* Two layers: the ring with the status behind (img/status.svg as a mask,
+   coloured by the status), the face in front - picture or initials. The
+   face covers the inner part of the ring; a thin edge in the colour of the
+   surface (--avatar-bg) keeps a gap between them. */
+.avatar {
+  --hue: 200;
+  --size: 46px;
+  --gap: 2px;
+  --thick: max(2.5px, calc(var(--size) * 0.065));
+  position: relative; flex: none; display: block;
+  width: var(--size); height: var(--size);
+  font-weight: 700; font-size: calc(var(--size) * 0.36); letter-spacing: 0.02em;
+  user-select: none;
+}
+.avatar.small { --size: 34px; }
+.avatar.tiny { --size: 30px; font-size: 12px; }
+.avatar.large { --size: 64px; }
+.avatar .face {
+  position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center;
+  color: #fff;
+  background: hsl(var(--hue) 42% 46%);
+}
+[data-bs-theme=dark] .avatar .face {
+  color: hsl(var(--hue) 70% 94%);
+  background: hsl(var(--hue) 32% 38%);
+}
+.avatar.pic .face { background: var(--bs-secondary-bg); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar.group svg { width: 60%; height: 60%; fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.avatar.group svg path { fill: none; }
+
+/* The ring of status.svg has its outer edge at 7/16 of the image: the image
+   is sized so that edge lies gap + thickness outside the face. */
+.avatar .ring {
+  position: absolute; left: 50%; top: 50%;
+  width: calc((var(--size) / 2 + var(--gap) + var(--thick)) / 0.4375);
+  height: calc((var(--size) / 2 + var(--gap) + var(--thick)) / 0.4375);
+  transform: translate(-50%, -50%);
+  background: var(--status);
+  -webkit-mask: url(../img/status.svg) center / 100% 100% no-repeat;
+  mask: url(../img/status.svg) center / 100% 100% no-repeat;
+  transition: background-color 0.3s;
+}
+.avatar .ring + .face { box-shadow: 0 0 0 var(--gap) var(--avatar-bg, var(--bs-body-bg)); }
+.ring.offline { --status: #bdb6aa; }
+.ring.active { --status: #1f9d55; }
+.ring.idle { --status: #d98a0b; }
+.ring.dnd { --status: #cf3a3a; }
+[data-bs-theme=dark] .ring.offline { --status: #5f5a52; }
+[data-bs-theme=dark] .ring.active { --status: #40c057; }
+[data-bs-theme=dark] .ring.idle { --status: #fab005; }
+[data-bs-theme=dark] .ring.dnd { --status: #fa5252; }
+
+/* The surface behind an avatar, for the gap around the face. */
+.side { --avatar-bg: var(--circle-side); }
+.chat-row:hover, .chat-title:hover, .pick-row:hover { --avatar-bg: var(--bs-secondary-bg); }
+.chat-row.active { --avatar-bg: var(--bs-primary-bg-subtle); }
+.chat-head { --avatar-bg: var(--bs-body-bg); }
+.dlg { --avatar-bg: var(--bs-body-bg); }
+
+/* -------------------------------------------------------------------- Chat */
+.main { min-width: 0; min-height: 0; display: none; position: relative; background: var(--bs-body-bg); }
+body.chat-open .main { display: flex; }
+.no-chat { display: none; margin: auto; text-align: center; max-width: 340px; padding: 24px; color: var(--bs-secondary-color); }
+.no-chat .logo { margin: 0 auto 18px; }
+.no-chat p { margin: 0 0 8px; }
+.chat { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.chat-head {
+  display: flex; align-items: center; gap: 6px;
+  padding: calc(10px + var(--safe-t)) 14px 10px;
+  border-bottom: 1px solid var(--circle-line);
+  background: var(--bs-body-bg);
+}
+.chat-head .back { display: grid; width: 44px; height: 44px; }
+.chat-title { flex: 1; display: flex; align-items: center; gap: 12px; padding: 4px 10px 4px 4px !important; border-radius: 16px !important; min-width: 0; text-align: left; }
+.chat-title:hover { background: var(--bs-secondary-bg) !important; }
+.chat-title .avatar { --size: 42px; }
+.chat-title-text { display: grid; min-width: 0; flex: 1; }
+.chat-title-text strong { font-size: 1.125rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-title-text small { color: var(--bs-secondary-color); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A group: the faces of the others, overlapping, at the right. */
+.chat-title.group #chat-avatar { order: 2; }
+.faces { display: flex; padding-left: 8px; }
+.faces .avatar { margin-left: -8px; }
+.faces .avatar .ring { display: none; }
+.faces .avatar .face { box-shadow: 0 0 0 2px var(--avatar-bg); }
+#chat-notice { margin: 8px 16px 0; }
+
+.msg-host { flex: 1; min-height: 0; position: relative; padding: 12px clamp(12px, 4vw, 48px) 8px; }
+.messages { height: 100%; overscroll-behavior: contain; }
+.chat-start, .more { text-align: center; color: var(--bs-secondary-color); font-size: 0.82rem; padding: 18px 20px 6px; max-width: 420px; margin: 0 auto; }
+.chat-start .lock { display: block; font-size: 1.2rem; margin-bottom: 4px; }
+.day { text-align: center; margin: 18px 0 10px; position: sticky; top: 0; z-index: 1; pointer-events: none; }
+.day span {
+  display: inline-block; padding: 4px 12px; border-radius: 999px;
+  background: var(--bs-body-bg); color: var(--bs-secondary-color);
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.sys { text-align: center; color: var(--bs-secondary-color); font-size: 0.83rem; margin: 10px auto; max-width: 480px; }
+
+.msg { display: flex; flex-direction: column; align-items: flex-start; margin-top: 2px; }
+.msg.first { margin-top: 10px; }
+.msg.mine { align-items: flex-end; }
+.sender { --hue: 200; font-size: 0.75rem; font-weight: 700; margin: 0 0 3px 16px; color: hsl(var(--hue) 50% 34%); }
+[data-bs-theme=dark] .sender { color: hsl(var(--hue) 65% 72%); }
+/* Same shape as the text field: round on every corner, one line as high
+   (line height 1.4, 11px above and below = 44px like the field with its border). */
+.bubble {
+  max-width: min(560px, 86%);
+  padding: 10px calc(1rem - 1px);
+  line-height: 1.4;
+  border-radius: 1.4rem;
+  background: var(--circle-theirs);
+  border: 1px solid var(--circle-theirs-edge);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  position: relative;
+  cursor: default;
+}
+.msg.mine .bubble { background: var(--circle-mine); color: var(--circle-mine-ink); border-color: var(--circle-mine); }
+.msg.mine .meta { color: var(--circle-mine-meta); opacity: 1; }
+.msg.mine .bubble a { color: inherit; }
+.bubble.big { background: transparent !important; color: inherit !important; border-color: transparent !important; font-size: 2.4rem; line-height: 1.15; padding: 2px 4px; }
+.bubble.big .meta { font-size: 0.7rem; }
+.meta { float: right; margin: 4px 0 -4px 12px; font-size: 0.7rem; font-weight: 600; opacity: 0.75; white-space: nowrap; user-select: none; }
+.note { opacity: 0.75; }
+.msg.pending .bubble { opacity: 0.7; }
+.msg.failed .bubble { opacity: 1; box-shadow: inset 0 0 0 1.5px var(--bs-danger); cursor: pointer; }
+.msg.failed .status { color: var(--bs-danger-text-emphasis); }
+.msg.mine.failed .status { color: inherit; font-weight: 700; }
+.msg.selected .bubble { box-shadow: 0 0 0 0.2rem var(--bs-focus-ring-color); }
+.seen { font-size: 0.72rem; color: var(--bs-secondary-color); margin: 3px 6px 0; }
+.msg-actions { display: flex; gap: 6px; margin: 6px 4px 2px; }
+
+.typing { min-height: 22px; padding: 0 clamp(16px, 4vw, 52px); font-size: 0.8rem; color: var(--bs-link-color); font-style: italic; }
+.composer {
+  display: flex; align-items: flex-end; gap: 8px;
+  padding: 6px clamp(12px, 3vw, 40px) calc(14px + var(--safe-b));
+  position: relative;
+}
+/* The field: white, with the emoji button in it, the corners of every text
+   field (as on the sign-in page), 44px like a message
+   of one line. The textarea inside is bare and as high as its text; the
+   .in-box stops at five lines and its .in-scroll scrolls - with the overlay
+   scrollbars. */
+.in-wrap {
+  flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 0;
+  background: var(--circle-field); border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius);
+  padding-left: 2px; cursor: text; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.in-wrap:focus-within { border-color: var(--circle-focus-edge); box-shadow: 0 0 0 3px var(--circle-focus-glow); }
+.in-wrap:has(textarea:disabled) { background-color: var(--bs-secondary-bg); cursor: default; }
+.in-box { flex: 1; min-width: 0; position: relative; }
+.in-scroll { max-height: calc(5 * 1.4em + 1.25rem); scroll-padding-block: 0.625rem; }
+/* Keep the bar clear of the round corners. */
+.in-box > .os-scrollbar-vertical { --os-padding-axis: 6px; --os-padding-perpendicular: 4px; }
+.in-box textarea {
+  display: block; width: 100%; margin: 0; border: 0; outline: 0; background: transparent; color: inherit;
+  font: inherit; line-height: 1.4; padding: 0.625rem 1rem 0.625rem 0.25rem; resize: none; overflow: hidden;
+}
+.in-box textarea::placeholder { color: var(--bs-secondary-color); }
+.counter { position: absolute; right: calc(clamp(12px, 3vw, 40px) + 60px); bottom: calc(20px + var(--safe-b)); font-size: 0.72rem; color: var(--bs-secondary-color); pointer-events: none; }
+.counter.bad { color: var(--bs-danger-text-emphasis); font-weight: 700; }
+/* Send: ink on paper. */
+.send {
+  width: 44px; height: 44px; padding: 0 !important; display: grid; place-items: center; flex: none;
+  border-radius: 50% !important; background: var(--circle-ink-btn) !important; color: var(--circle-ink-btn-text) !important;
+  transition: transform 0.1s, opacity 0.15s;
+}
+.send:active:not(:disabled) { transform: scale(0.94); }
+.send:disabled { opacity: 0.4; }
+.send svg { width: 20px; height: 20px; margin-left: 2px; }
+.btn.icon-btn { padding: 0; }
+
+/* ------------------------------------------------------------------ Dialog */
+/* A native <dialog> in the clothes of a Bootstrap modal. */
+.dlg {
+  /* On the phone a sheet from below. */
+  width: 100vw; max-width: 100vw; max-height: 92dvh;
+  margin: auto 0 0;
+  padding: 0 0 var(--safe-b);
+  border: var(--bs-border-width) solid var(--bs-border-color-translucent); border-bottom: 0;
+  border-radius: var(--bs-border-radius-xl) var(--bs-border-radius-xl) 0 0;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  box-shadow: var(--bs-box-shadow-lg);
+  overflow: hidden;
+}
+.dlg[open] { display: flex; flex-direction: column; animation: sheet 0.22s ease-out; }
+@keyframes sheet { from { transform: translateY(40px); opacity: 0.4; } }
+.dlg::backdrop { background: rgba(0, 0, 0, 0.5); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+.dlg-head {
+  display: flex; align-items: center; gap: 8px; padding: 1rem 1.25rem;
+  border-bottom: var(--bs-border-width) solid var(--bs-border-color);
+}
+.dlg-head h2 { flex: 1; margin: 0; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dlg-scroll { flex: 1 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; padding: 1rem 1.25rem 1.25rem; }
+.dlg-body { display: grid; gap: 4px; max-height: 100%; }
+.dlg-body > p { margin: 0 0 8px; }
+.block { padding: 14px 0; border-top: var(--bs-border-width) solid var(--bs-border-color); display: grid; gap: 10px; }
+.block:first-child { border-top: 0; padding-top: 4px; }
+.block > .btn:not(.w-100) { justify-self: start; }
+.profile-head { display: flex; align-items: center; gap: 14px; }
+.profile-head > div { display: grid; min-width: 0; }
+/* The own picture in the settings: tap it to pick another. */
+.picture-btn { position: relative; flex: none; border-radius: 50% !important; }
+.picture-badge {
+  position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--circle-accent); color: #fff;
+  border: 2px solid var(--bs-body-bg); transition: transform 0.15s;
+}
+.picture-badge svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.picture-btn:hover .picture-badge { transform: scale(1.1); }
+.safety-code { font: 600 1.35rem/1.2 var(--bs-font-monospace); letter-spacing: 0.06em; margin: 0; color: var(--bs-primary-text-emphasis); }
+
+.picker { display: grid; gap: 8px; }
+.list-scroll { position: relative; max-height: 300px; display: flex; flex-direction: column; }
+.pick-list, .member-list { list-style: none; margin: 0; padding: 0; max-height: 300px; }
+.pick-row { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-radius: var(--bs-border-radius-lg); cursor: pointer; }
+.pick-row:hover { background: var(--bs-secondary-bg); }
+.pick-row .form-check-input { margin: 0; flex: none; }
+.pick-name { flex: 1; min-width: 0; }
+.member-list li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.member-list li > span:not(.avatar) { flex: 1; min-width: 0; }
+.toggle { margin: 0; }
+.toggle .form-check-label { display: grid; gap: 1px; cursor: pointer; }
+.pw-change summary { cursor: pointer; font-weight: 600; padding: 6px 0; color: var(--bs-secondary-color); }
+.pw-change form { padding-top: 10px; }
+
+/* ---------------------------------------------------------- Light / dark */
+/* The button shows where it leads: the sun in the dark, the moon in the light. */
+.theme-toggle, #btn-logout, #btn-dnd { color: var(--bs-secondary-color); }
+.theme-toggle:hover, #btn-logout:hover, #btn-dnd:hover { color: var(--bs-body-color); }
+/* Do not disturb: the bell struck through and red while it is on. */
+#btn-dnd .strike { display: none; }
+#btn-dnd[aria-pressed=true] { color: #e03131; background: rgba(224, 49, 49, 0.12); }
+[data-bs-theme=dark] #btn-dnd[aria-pressed=true] { color: #fa5252; background: rgba(250, 82, 82, 0.15); }
+#btn-dnd[aria-pressed=true] .strike { display: inline; }
+.theme-toggle .sun, [data-bs-theme=dark] .theme-toggle .moon { display: none; }
+[data-bs-theme=dark] .theme-toggle .sun { display: block; }
+
+/* Three choices side by side (radio buttons underneath). */
+.seg {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px;
+  background: var(--bs-secondary-bg); border-radius: var(--bs-border-radius-lg);
+}
+.seg label {
+  text-align: center; padding: 0.4rem 0.5rem; border-radius: var(--bs-border-radius);
+  font-size: 0.9rem; font-weight: 500; color: var(--bs-secondary-color); cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.seg label:hover { color: var(--bs-body-color); }
+.seg label:has(input:checked) { background: var(--bs-body-bg); color: var(--bs-body-color); box-shadow: var(--bs-box-shadow-sm); }
+[data-bs-theme=dark] .seg label:has(input:checked) { background: var(--bs-body-bg); color: var(--bs-body-color); }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--circle-accent); outline-offset: 1px; }
+
+/* ------------------------------------------------------- Selection box */
+/* Our own instead of the browser's (js/select.js). */
+.cselect { position: relative; }
+.cselect-btn {
+  width: 100%; display: flex !important; align-items: center; gap: 0.5rem;
+  padding: 0.5rem 0.75rem !important; text-align: left;
+  background: var(--bs-body-bg) !important; color: var(--bs-body-color) !important;
+  border: var(--bs-border-width) solid var(--bs-border-color) !important;
+  border-radius: var(--bs-border-radius-lg) !important;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.cselect-btn:hover { border-color: var(--circle-accent) !important; }
+.cselect-btn:focus-visible, .cselect.open .cselect-btn {
+  outline: 0 !important; border-color: var(--circle-focus-edge) !important; box-shadow: 0 0 0 3px var(--circle-focus-glow);
+}
+.cselect-value { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cselect-btn svg { width: 16px; height: 16px; flex: none; color: var(--circle-accent); transition: transform 0.15s; }
+.cselect.open .cselect-btn svg { transform: rotate(180deg); }
+.cselect.small { display: inline-block; }
+.cselect.small .cselect-btn { padding: 0.25rem 0.6rem !important; font-size: 0.875rem; border-radius: var(--bs-border-radius-pill) !important; }
+.cselect-pop {
+  position: fixed; z-index: 1085; max-height: 260px; display: flex; flex-direction: column;
+  background: var(--bs-body-bg); border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-lg); box-shadow: var(--bs-box-shadow); overflow: hidden;
+  animation: drop 0.12s ease-out;
+}
+.cselect-pop[hidden] { display: none; }
+.cselect.up .cselect-pop { animation-name: lift; }
+.cselect-pop { padding: 4px; }
+.cselect-list { margin: 0; padding: 0; list-style: none; max-height: 250px; outline: 0; }
+@keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes lift { from { opacity: 0; transform: translateY(4px); } }
+.cselect-list [role=option] {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0.65rem;
+  border-radius: var(--bs-border-radius); cursor: pointer; white-space: nowrap;
+}
+.cselect-list [role=option] span { flex: 1; }
+.cselect-list [role=option] svg { width: 16px; height: 16px; color: var(--circle-accent); visibility: hidden; }
+.cselect-list [role=option][aria-selected=true] { font-weight: 600; }
+.cselect-list [role=option][aria-selected=true] svg { visibility: visible; }
+.cselect-list [role=option].active { background: var(--bs-primary-bg-subtle); }
+
+/* ------------------------------------------------------------- Scrollbars */
+/* OverlayScrollbars (js/scroll.js): over the content, in the colours of the
+   mode; blue while dragged. */
+.os-theme-circle {
+  /* Sizes as in the library's own themes (os-theme-dark/-light): the handle
+     uses the full width of the bar; only the colours are circle's. */
+  --os-size: 10px;
+  --os-padding-perpendicular: 2px;
+  --os-padding-axis: 2px;
+  --os-track-border-radius: 10px;
+  --os-track-bg: transparent;
+  --os-track-bg-hover: transparent;
+  --os-track-bg-active: rgba(var(--bs-emphasis-color-rgb), 0.06);
+  --os-handle-border-radius: 10px;
+  --os-handle-bg: rgba(var(--bs-emphasis-color-rgb), 0.38);
+  --os-handle-bg-hover: rgba(var(--bs-emphasis-color-rgb), 0.5);
+  --os-handle-bg-active: rgba(10, 110, 168, 0.85);
+  --os-handle-min-size: 32px;
+  --os-handle-max-size: none;
+  --os-handle-perpendicular-size: 100%;
+  --os-handle-perpendicular-size-hover: 100%;
+  --os-handle-perpendicular-size-active: 100%;
+  --os-handle-interactive-area-offset: 4px;
+}
+/* ------------------------------------------------------------- Short note */
+.snack {
+  position: fixed; left: 50%; bottom: calc(24px + var(--safe-b)); transform: translate(-50%, 20px);
+  background: var(--bs-emphasis-color); color: var(--bs-body-bg); padding: 10px 18px; border-radius: 1.25rem; text-align: center;
+  font-size: 0.9rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+  width: max-content; max-width: min(420px, calc(100vw - 32px)); z-index: 1090; box-shadow: var(--bs-box-shadow);
+}
+.snack.show { opacity: 1; transform: translate(-50%, 0); }
+.snack.bad { background: var(--bs-danger); color: #fff; }
+
+/* -------------------------------------------------------------- Emoji */
+.emoji-btn { color: var(--bs-secondary-color); width: 40px !important; height: 42px !important; }
+.emoji-btn svg { width: 23px; height: 23px; }
+.emoji-btn:hover:not(:disabled) { background: transparent !important; color: var(--bs-body-color); }
+.emoji-pop {
+  position: fixed; z-index: 1080; width: min(336px, calc(100vw - 16px)); max-height: 260px;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bs-body-bg); border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-lg); box-shadow: var(--bs-box-shadow);
+}
+.emoji-pop { padding: 8px; }
+.emoji-palette {
+  max-height: 242px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 2px;
+}
+.emoji-palette button { padding: 4px 0 !important; font-size: 22px; line-height: 1.25; border-radius: var(--bs-border-radius) !important; }
+.emoji-palette button:hover, .emoji-palette button:focus-visible { background: var(--bs-primary-bg-subtle) !important; }
+
+/* ------------------------------------------------- Wider screens: two panes */
+@media (min-width: 761px) {
+  .shell { grid-template-columns: var(--side) 1fr; }
+  .side, body.chat-open .side { display: flex; border-right: var(--bs-border-width) solid var(--bs-border-color); }
+  .main { display: flex; }
+  .no-chat { display: block; }
+  .chat-head .back { display: none; }
+  .bubble { max-width: min(560px, 82%); }
+  .dlg {
+    width: min(500px, calc(100vw - 24px)); max-height: min(86dvh, 760px);
+    margin: auto; padding: 0; border-bottom: var(--bs-border-width) solid var(--bs-border-color-translucent);
+    border-radius: var(--bs-border-radius-xl);
+  }
+  .dlg[open] { animation: rise 0.18s ease-out; }
+  .dlg.wide { width: min(560px, calc(100vw - 24px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
