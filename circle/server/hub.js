@@ -6,15 +6,15 @@
 // their handle (userstore.js), chats by a random id.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { sessionAlive } from './auth.js';
 import * as chats from './chats.js';
-import { getUser, keyByHandle, listUsers, displayName, publicKey, kemKey, setNick, setDnd, load } from './userstore.js';
-import { parseAvatar, putAvatar, avatarUrl } from './avatars.js';
+import { getUser, keyByHandle, listUsers, displayName, publicKey, kemKey, setDnd, load, tidy, onNewKey } from './userstore.js';
+import { avatarUrl } from './avatars.js';
+import { directoryReady, onDirectory } from './directory.js';
 import * as push from './push.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
-/** connId -> {ws, key, sid, idle} - idle: the page is in the background or untouched for a while */
+/** connId -> {ws, key, idle} - idle: the page is in the background or untouched for a while */
 const conns = new Map();
 /** Account key -> when its last connection closed. Memory only. */
 const lastSeen = new Map();
@@ -130,22 +130,25 @@ function pushEntry(chat, entry, extra = {}) {
   pushChat(chat);
 }
 
-// The member list goes out when it changes: someone comes online, picks a
-// name, makes their key - or an account comes or goes on the command line.
+// The member list goes out when it changes: someone comes online, makes their
+// key - or an account comes, goes or is renamed in Relay.
 let membersSig = '';
 let accountsSig = '';
 function checkMembers(force = false) {
   let users;
   try { users = load().users; } catch (e) { console.error(e.message); return; }
   const keys = Object.keys(users).sort().join(',');
-  if (keys !== accountsSig) {
+  // Without a list from Relay nothing is cleaned up: an empty list would read
+  // as "everybody has gone" and take every chat along.
+  if (keys !== accountsSig && directoryReady()) {
     const first = !accountsSig;
     const lost = !first && accountsSig.split(',').some(k => !users[k]);
     accountsSig = keys;
-    // Accounts deleted on the command line take their chats along. Whoever
-    // went - there or in the browser - the others get their chat list anew:
-    // a direct chat with them is gone, a group has one member less.
+    // Accounts deleted in Relay take their chats along. The others get their
+    // chat list anew: a direct chat with them is gone, a group has one
+    // member less.
     chats.purge(Object.keys(users));
+    tidy();
     if (lost) {
       for (const c of conns.values()) send(c.ws, { t: 'chats', chats: chats.chatsOf(c.key).map(ch => chatView(ch, c.key)) });
     }
@@ -220,14 +223,12 @@ const HANDLERS = new Map(Object.entries({
     toAccount(c.key, { t: 'chatGone', chat: id });
     if (entry) pushEntry(chats.getChat(id), entry, () => ({}));
   },
-  // The name, the picture or both; what is not in the message stays.
-  profile({ c, ws }, msg) {
-    if (msg.avatar !== undefined) putAvatar(c.key, msg.avatar === null ? null : parseAvatar(msg.avatar));
-    if (msg.name !== undefined) setNick(c.key, msg.name);
+  // "Do not disturb". Name and picture are Relay's ("Mein Konto" there).
+  profile({ c }, msg) {
     if (msg.dnd !== undefined) setDnd(c.key, msg.dnd === true);
     const user = getUser(c.key);
     // To every device of the account: "do not disturb" holds on all of them.
-    toAccount(c.key, { t: 'profile', name: displayName(c.key, user), nick: user?.nick || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd });
+    toAccount(c.key, { t: 'profile', name: displayName(c.key, user), avatar: avatarUrl(c.key), dnd: !!user?.dnd });
     checkMembers();
   },
   // This page is in front and in use - or not. Sent by the page when it changes.
@@ -245,13 +246,13 @@ export const MESSAGE_TYPES = [...HANDLERS.keys()];
 export function attach(wss) {
   wss.on('connection', (ws, req, session) => {
     const connId = crypto.randomUUID();
-    const c = { ws, key: session.user, sid: session.token, idle: false };
+    const c = { ws, key: session.user, idle: false };
     conns.set(connId, c);
     const user = getUser(c.key);
     send(ws, {
       t: 'hello', version: VERSION, keepDays: chats.KEEP_DAYS, textMax: chats.TEXT_MAX, groupMax: chats.GROUP_MAX,
       me: {
-        handle: user?.handle, name: displayName(c.key, user), nick: user?.nick || '',
+        handle: user?.handle, name: displayName(c.key, user),
         key: publicKey(c.key), kem: kemKey(c.key), email: user?.email || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd
       },
       push: push.vapidPublicKey(),
@@ -297,13 +298,21 @@ export function attach(wss) {
   });
 }
 
+// A new list from Relay, or somebody's first key: send it on right away,
+// not with the next tick.
+onDirectory(() => checkMembers());
+onNewKey(() => checkMembers());
+
 export function startTimers() {
   let tick = 0;
   setInterval(() => {
     tick++;
-    // Sessions that ended (password reset, account deleted, signed out
-    // elsewhere) lose their socket within a second.
-    for (const c of conns.values()) if (!sessionAlive(c.sid)) c.ws.close(4001, 'session');
+    // Accounts Relay deleted or locked lose their socket within a second.
+    // (Signing out and locking close it in Relay already - this is the net.)
+    for (const c of conns.values()) {
+      const u = getUser(c.key);
+      if (directoryReady() && (!u || u.locked)) c.ws.close(4001, 'session');
+    }
     if (tick % 3 === 0) checkMembers();
     // Once an hour, old messages leave for good.
     if (tick % 3600 === 0) {

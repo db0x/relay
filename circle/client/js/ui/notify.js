@@ -4,6 +4,7 @@
 import { state, chatTitle, nameOf, totalUnread } from '../state.js';
 import { t, appName } from '../i18n.js';
 import { pushOn } from '../push.js';
+import { hidden, reportUnread } from '../host.js';
 
 const PREFS_KEY = 'circle-prefs';
 const defaults = { sound: true, notify: false, preview: true };
@@ -65,15 +66,15 @@ export function chime() {
 
 /** A message from someone else arrived in `chat`. */
 export function incoming(chat, entry, text) {
-  const looking = state.open === chat.id && !document.hidden && document.hasFocus();
+  const looking = state.open === chat.id && !hidden() && document.hasFocus();
   // "Do not disturb": counted and marked, but no sound and no notification.
   if (looking || state.me?.dnd) return;
   // In the background with Web Push on: the service worker shows it (with its
   // sound) - the page keeps quiet, so nothing comes twice.
-  if (pushOn && document.hidden) return;
+  if (pushOn && hidden()) return;
   chime();
   const p = prefs();
-  if (!p.notify || !document.hidden || !canNotify() || Notification.permission !== 'granted') return;
+  if (!p.notify || !hidden() || !canNotify() || Notification.permission !== 'granted') return;
   const title = chat.kind === 'group' ? chatTitle(chat) : nameOf(entry.from);
   const who = chat.kind === 'group' ? nameOf(entry.from) + ': ' : '';
   const body = p.preview && typeof text === 'string' ? who + text : t('notify.hidden');
@@ -87,5 +88,6 @@ export function incoming(chat, entry, text) {
 export function paintBadge() {
   const n = totalUnread();
   document.title = n ? `(${n}) ${appName()}` : appName();
+  reportUnread(n); // inside Relay: onto its chat button
   try { if (n) navigator.setAppBadge?.(n); else navigator.clearAppBadge?.(); } catch { /* not supported */ }
 }

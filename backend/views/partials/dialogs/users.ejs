@@ -113,10 +113,10 @@
     <p class="tokhint">Neues Passwort für <strong><%= u.display_name %></strong>.
       Es gilt nur einmal — beim nächsten Anmelden muss ein eigenes gewählt
       werden. Offene Sitzungen enden sofort.</p>
-    <input class="field" name="pw1" type="password" required minlength="8"
-           placeholder="Neues Passwort (min. 8 Zeichen)"
+    <input class="field" name="pw1" type="password" required minlength="12"
+           placeholder="Neues Passwort (min. 12 Zeichen, Aa1!)"
            autocomplete="new-password" aria-label="Neues Passwort">
-    <input class="field" name="pw2" type="password" required minlength="8"
+    <input class="field" name="pw2" type="password" required minlength="12"
            placeholder="Neues Passwort (wiederholen)"
            autocomplete="new-password" aria-label="Neues Passwort wiederholen">
     <label class="dialog-label" for="pw-code-<%= i %>">Dein Code aus der Authenticator-App</label>
@@ -239,7 +239,7 @@
         <input class="field grow" name="display" placeholder="Anzeigename (optional)"
                aria-label="Anzeigename (optional)">
         <input class="field grow" name="password" type="password"
-               placeholder="Startpasswort (min. 8 Zeichen)" required minlength="8"
+               placeholder="Startpasswort (min. 12 Zeichen, Aa1!)" required minlength="12"
                autocomplete="new-password" aria-label="Startpasswort">
       </div>
       <div class="user-create-foot">

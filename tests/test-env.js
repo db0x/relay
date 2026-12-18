@@ -12,6 +12,12 @@ const EXTERNAL = !!process.env.RELAY_TEST_BASE_URL;
 module.exports = {
   CONTAINER: "relay-e2e",
   IMAGE: "relay-e2e",
+  // Der Messenger circle laeuft neben dem Backend, wie in docker-compose.yml:
+  // eigenes Netz, Relay erreicht ihn als "circle", er Relay als "backend".
+  CIRCLE_CONTAINER: "relay-e2e-circle",
+  CIRCLE_IMAGE: "relay-e2e-circle",
+  NETWORK: "relay-e2e",
+  CIRCLE_SECRET: "e2e-circle-secret-e2e-circle-secret",
   PORT,
   EXTERNAL,
   BASE_URL: process.env.RELAY_TEST_BASE_URL || `http://localhost:${PORT}`,

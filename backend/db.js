@@ -133,39 +133,6 @@ function db() {
       PRIMARY KEY (username, folder)
     );
 
-    -- Chat: Schluesselpaar je Nutzer (Ende-zu-Ende, siehe chat.js).
-    -- Der OEFFENTLICHE Schluessel steht im Klartext — er ist zum Verteilen da.
-    -- Der PRIVATE liegt nur UMHUELLT hier: AES-GCM, Schluessel aus dem
-    -- Anmeldepasswort des Nutzers (PBKDF2 im Browser). Der Server sieht ihn
-    -- nie im Klartext und kann darum auch keine Nachricht entschluesseln —
-    -- auch nicht, wer die users.db (Backup!) in die Haende bekommt.
-    CREATE TABLE IF NOT EXISTS chat_keys (
-      username TEXT PRIMARY KEY,
-      pub_jwk  TEXT NOT NULL,   -- oeffentlicher ECDH-Schluessel (P-256) als JWK
-      priv_iv  TEXT NOT NULL,   -- base64, 12 Byte Zufall der Umhuellung
-      priv_ct  TEXT NOT NULL,   -- base64, umhuellter privater Schluessel
-      kdf      TEXT NOT NULL,   -- wie aus dem Passwort abgeleitet wurde
-      created  INTEGER NOT NULL
-    );
-
-    -- Chat-Nachrichten. Der Server speichert NUR den Geheimtext: iv + ct
-    -- kommen fertig verschluesselt aus dem Browser des Absenders. Sichtbar
-    -- bleibt fuer den Server allein, WER wem WANN geschrieben hat (das braucht
-    -- er zum Zustellen) — nicht, was drinsteht.
-    -- read_at gehoert dem EMPFAENGER: NULL = noch nicht gelesen (Glocke).
-    CREATE TABLE IF NOT EXISTS chat_messages (
-      id        INTEGER PRIMARY KEY AUTOINCREMENT,
-      sender    TEXT NOT NULL,
-      recipient TEXT NOT NULL,
-      iv        TEXT NOT NULL,
-      ct        TEXT NOT NULL,
-      created   INTEGER NOT NULL,
-      read_at   INTEGER
-    );
-    -- Verlauf eines Gespraechs: beide Richtungen, aufsteigend nach id
-    CREATE INDEX IF NOT EXISTS chat_by_pair ON chat_messages(sender, recipient, id);
-    CREATE INDEX IF NOT EXISTS chat_by_recipient ON chat_messages(recipient, read_at);
-
     -- Frei verschiebbare UI-Elemente je Nutzer (z.B. key='page' fuer die
     -- Dokumentenliste). notemeta.js: getLayout/setLayout.
     CREATE TABLE IF NOT EXISTS desktop_layout (
@@ -277,7 +244,50 @@ function db() {
   // Groesse aus dem CSS.
   if (!layoutCols.includes("w")) _db.exec("ALTER TABLE desktop_layout ADD COLUMN w REAL");
   if (!layoutCols.includes("h")) _db.exec("ALTER TABLE desktop_layout ADD COLUMN h REAL");
+
+  // Der fruehere Chat (chat_keys/chat_messages) ist mit circle ersatzlos
+  // gegangen — harter Schnitt, der Verlauf war ohnehin nur mit den alten
+  // Schluesseln zu lesen. Seine Glocken-Zeilen gehen mit.
+  _db.exec("DROP TABLE IF EXISTS chat_messages; DROP TABLE IF EXISTS chat_keys;");
+  _db.exec("DELETE FROM notifications WHERE kind='chat'");
+
+  // Handle und key_epoch kamen mit circle (dem Messenger hinter /circle/).
+  //
+  // handle: die Kennung, unter der ein Nutzer im Messenger auftaucht. Auf
+  // dessen Leitung stehen nur Handles, nie Anmeldenamen — wer mitliest oder
+  // eine Nachricht weiterreicht, erfaehrt so nicht, womit man sich anmeldet.
+  // Fest vergeben, nie geaendert: die Schluessel der anderen haengen daran.
+  //
+  // key_epoch: zaehlt hoch, wenn ein Admin das Passwort zuruecksetzt. Der
+  // Chat-Schluessel ist mit dem alten Passwort verpackt und damit fuer
+  // niemanden mehr zu oeffnen — circle sieht die neue Zahl und verwirft ihn.
+  const userCols = _db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
+  if (!userCols.includes("handle"))
+    _db.exec("ALTER TABLE users ADD COLUMN handle TEXT");
+  if (!userCols.includes("key_epoch"))
+    _db.exec("ALTER TABLE users ADD COLUMN key_epoch INTEGER NOT NULL DEFAULT 0");
+  const ohne = _db.prepare("SELECT username FROM users WHERE handle IS NULL OR handle NOT GLOB ?")
+    .all(HANDLE_GLOB);
+  for (const { username } of ohne)
+    _db.prepare("UPDATE users SET handle=? WHERE username=?").run(neuesHandle(_db), username);
+  _db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_handle ON users(handle)");
   return _db;
 }
 
-module.exports = { db };
+// Handle wie in circle (circle/server/userstore.js): sechs Zeichen ohne
+// Verwechsler (0/O, 1/I/L), gross geschrieben. 32^6 ≈ 10^9 — Raten lohnt nicht.
+const HANDLE_ZEICHEN = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const HANDLE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/;
+const HANDLE_GLOB = ("[" + HANDLE_ZEICHEN + "]").repeat(6);
+
+function neuesHandle(d = db()) {
+  const crypto = require("crypto");
+  const frage = d.prepare("SELECT 1 FROM users WHERE handle=?");
+  for (;;) {
+    let h = "";
+    for (let i = 0; i < 6; i++) h += HANDLE_ZEICHEN[crypto.randomInt(HANDLE_ZEICHEN.length)];
+    if (!frage.get(h)) return h;
+  }
+}
+
+module.exports = { db, neuesHandle, HANDLE_RE };

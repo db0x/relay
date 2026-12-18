@@ -1,13 +1,8 @@
-// Benachrichtigungen fuer die Glocke am Avatar. Es gibt zwei Arten, die
-// Spalte `kind` unterscheidet sie:
-//   'share' — "X hat Datei Y fuer dich freigegeben" (der urspruengliche Fall).
-//             owner = wer freigegeben hat, filename = die Datei, perm = Recht.
-//   'chat'  — "X hat dir geschrieben" (chat.js). owner = der Absender,
-//             filename und perm bleiben LEER: es gibt keine Datei dazu, und
-//             der Inhalt ist ende-zu-ende verschluesselt — der Server koennte
-//             ihn gar nicht in die Nachricht schreiben.
-// Je Absender gibt es hoechstens EINE Chat-Zeile; weitere Nachrichten frischen
-// sie auf, statt die Glocke vollaufen zu lassen.
+// Benachrichtigungen fuer die Glocke am Avatar: "X hat Datei Y fuer dich
+// freigegeben". owner = wer freigegeben hat, filename = die Datei, perm = Recht.
+// Die Spalte `kind` ist ein Rest des frueheren Chats (damals 'chat'); heute
+// gibt es nur noch 'share' — Chat-Nachrichten meldet der Messenger circle
+// selbst (Zaehler am Chat-Knopf, Web Push).
 //
 // Bewusst OHNE gelesen-Flag: eine gelesene Nachricht wird sofort geloescht
 // (Nutzerwunsch). Die Tabelle enthaelt damit immer genau die offenen Punkte
@@ -34,18 +29,6 @@ function add(username, owner, filename, perm, kind = "share") {
   db().prepare(
     "INSERT INTO notifications (username, owner, filename, perm, created, kind) VALUES (?,?,?,?,?,?)"
   ).run(username, owner, filename, perm, Date.now(), kind);
-}
-
-// Neue Chat-Nachricht von `from` an `username`. Nutzt dieselbe Auffrisch-
-// Logik wie oben: eine Zeile je Absender, deren Zeitstempel nachrueckt.
-function addChat(username, from) {
-  add(username, from, "", "", "chat");
-}
-
-// Das Gespraech mit `from` wurde geoeffnet -> die Glocke dazu ist erledigt.
-function removeChat(username, from) {
-  db().prepare("DELETE FROM notifications WHERE username=? AND owner=? AND kind='chat'")
-    .run(username, from);
 }
 
 // Offene Nachrichten eines Nutzers, neueste zuerst
@@ -90,6 +73,6 @@ function removeForUser(username) {
 }
 
 module.exports = {
-  add, addChat, listFor, markRead, markAllRead, removeChat,
+  add, listFor, markRead, markAllRead,
   removeForShare, removeForFile, rename, removeForUser,
 };

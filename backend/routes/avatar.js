@@ -6,6 +6,7 @@ const multer = require("multer");
 const sharp = require("sharp");
 
 const avatars = require("../avatars");
+const users = require("../users");
 const { BASE } = require("../config");
 const { loginRequired } = require("./auth");
 
@@ -32,6 +33,20 @@ router.get("/avatar/:user", (req, res) => {
   res.sendFile(p);
 });
 
+// Dasselbe Bild, aber per Handle — fuer den Messenger (circle). Auf dessen
+// Leitung stehen nur Handles, nie Anmeldenamen; mit /avatar/:user muesste er
+// den Namen kennen. Nur mit Sitzung (circle laeuft auf unserer Herkunft, der
+// Browser schickt das Cookie mit). ?v= wechselt mit jedem neuen Bild, darum
+// darf der Browser es lange behalten.
+router.get("/avatar/h/:handle", (req, res) => {
+  if (!req.session.user) return res.sendStatus(403);
+  const row = users.getByHandle(req.params.handle);
+  const p = row && avatars.pathFor(row.username);
+  if (!p || !fs.existsSync(p)) return res.sendStatus(404);
+  res.set("Cache-Control", "private, max-age=31536000, immutable");
+  res.sendFile(p);
+});
+
 router.post("/avatar", loginRequired, (req, res) => {
   // multer manuell aufrufen, damit ein zu grosses Bild als Flash landet
   // statt als nackter 500er
@@ -47,6 +62,7 @@ router.post("/avatar", loginRequired, (req, res) => {
         .png()                                // Format normalisieren
         .toBuffer();
       fs.writeFileSync(avatars.pathFor(req.session.user), buf);
+      require("../circle").verzeichnisGeaendert(); // neues Bild -> neue Version
       req.flash("ok", "Profilbild gespeichert.");
     } catch (e) {
       req.flash("err", "Das Bild konnte nicht verarbeitet werden — bitte PNG, JPEG oder WebP nutzen.");
@@ -57,6 +73,7 @@ router.post("/avatar", loginRequired, (req, res) => {
 
 router.post("/avatar/delete", loginRequired, (req, res) => {
   avatars.remove(req.session.user);
+  require("../circle").verzeichnisGeaendert();
   req.flash("ok", "Profilbild entfernt.");
   res.redirect(`${BASE}/`);
 });

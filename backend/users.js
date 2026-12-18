@@ -7,17 +7,23 @@
 // Denial-of-Service, der kein einziges Passwort erraten muss.
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
-const { db } = require("./db");
+const { db, neuesHandle } = require("./db");
 
 const COST = 12;
+
+// Jede Aenderung, die der Messenger sehen muss (Name, E-Mail, Sperre, Loeschen,
+// Passwort-Reset), meldet sich bei circle. Lazy, damit kein Ladezyklus entsteht
+// (circle.js braucht users.js fuer das Verzeichnis).
+function gemeldet() { require("./circle").verzeichnisGeaendert(); }
 
 // mustChange: der Nutzer kommt nur bis zur Passwort-Seite, bis er ein eigenes
 // Passwort gesetzt hat (routes/auth.js). Gedacht fuer den Bootstrap-Admin.
 async function addUser(username, displayName, password, isAdmin = false, mustChange = false) {
   const hash = await bcrypt.hash(password, COST);
   db().prepare(
-    "INSERT INTO users (username, display_name, pw_hash, is_admin, must_change) VALUES (?,?,?,?,?)"
-  ).run(username, displayName, hash, isAdmin ? 1 : 0, mustChange ? 1 : 0);
+    "INSERT INTO users (username, display_name, pw_hash, is_admin, must_change, handle) VALUES (?,?,?,?,?,?)"
+  ).run(username, displayName, hash, isAdmin ? 1 : 0, mustChange ? 1 : 0, neuesHandle());
+  gemeldet();
 }
 
 // Admin-Rechte geben oder entziehen. Gesperrte Nutzer koennen keine Admins
@@ -40,6 +46,7 @@ function setLocked(username, locked) {
     throw new Error(`'${username}' ist Admin — erst die Admin-Rechte entziehen, dann sperren.`);
   db().prepare("UPDATE users SET locked=? WHERE username=?")
     .run(locked ? 1 : 0, username);
+  gemeldet();
 }
 
 // Nutzerzeile, wenn Name+Passwort stimmen, sonst null.
@@ -56,22 +63,51 @@ function get(username) {
   return db().prepare("SELECT * FROM users WHERE username=?").get(username) || null;
 }
 
+function getByHandle(handle) {
+  return db().prepare("SELECT * FROM users WHERE handle=?").get(String(handle || "")) || null;
+}
+
 // Setzt das Passwort. Ohne zweites Argument faellt damit auch der Zwang, es
 // zu aendern (der Nutzer hat es ja selbst gewaehlt).
 // mustChange=true ist der Admin-Fall: ein von jemand anderem gesetztes Passwort
 // ist ein Einmal-Passwort — der Nutzer muss beim naechsten Anmelden sein
 // eigenes waehlen, sonst kennt der Admin es dauerhaft mit.
+//
+// Im Admin-Fall zaehlt key_epoch hoch: der Chat-Schluessel des Nutzers ist mit
+// dem ALTEN Passwort verpackt, das niemand mehr eingibt. circle verwirft ihn
+// daraufhin; beim naechsten Entsperren entsteht ein neuer.
 async function setPassword(username, password, mustChange = false) {
   const hash = await bcrypt.hash(password, COST);
-  const r = db().prepare("UPDATE users SET pw_hash=?, must_change=? WHERE username=?")
-    .run(hash, mustChange ? 1 : 0, username);
+  const r = db().prepare(
+    "UPDATE users SET pw_hash=?, must_change=?, key_epoch=key_epoch+? WHERE username=?"
+  ).run(hash, mustChange ? 1 : 0, mustChange ? 1 : 0, username);
   if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
+  if (mustChange) gemeldet();
+}
+
+// Der Chat-Schluessel (circle) haengt am alten Passwort und ist nach einem
+// Zuruecksetzen von aussen fuer niemanden mehr zu oeffnen. key_epoch hochzaehlen
+// = circle verwirft ihn, beim naechsten Entsperren entsteht ein neuer.
+// setPassword(..., mustChange=true) tut das selbst; das hier ist fuer
+// manage.js passwd, das ein endgueltiges Passwort setzt.
+function schluesselVerwerfen(username) {
+  db().prepare("UPDATE users SET key_epoch=key_epoch+1 WHERE username=?").run(username);
+  gemeldet();
+}
+
+// Zwang zum Passwortwechsel OHNE neues Passwort — fuer Bestandszugaenge, deren
+// Passwort die (strengere) Regel nicht erfuellt (routes/auth.js beim Login).
+// Der Chat-Schluessel bleibt: der Nutzer kennt sein Passwort ja noch, der
+// Wechsel nimmt den Schluessel mit.
+function setMustChange(username) {
+  db().prepare("UPDATE users SET must_change=1 WHERE username=?").run(username);
 }
 
 function setDisplayName(username, displayName) {
   const r = db().prepare("UPDATE users SET display_name=? WHERE username=?")
     .run(displayName, username);
   if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
+  gemeldet();
 }
 
 // optionale E-Mail-Adresse; null loescht sie wieder
@@ -84,6 +120,7 @@ function setEmail(username, email) {
   const r = db().prepare("UPDATE users SET email=? WHERE username=?")
     .run(email, username);
   if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
+  gemeldet();
 }
 
 function del(username) {
@@ -96,6 +133,7 @@ function del(username) {
   // und die gemerkten Sortierungen seiner Ordner (foldersort.js)
   db().prepare("DELETE FROM folder_sort WHERE username=?").run(username);
   require("./avatars").remove(username); // lazy: vermeidet Zyklus beim Modul-Laden
+  gemeldet();
 }
 
 function listUsers() {
@@ -135,7 +173,8 @@ async function bootstrap() {
 const ready = bootstrap();
 
 module.exports = {
+  schluesselVerwerfen,
   ready,
-  addUser, setAdmin, setLocked, verify, get, setPassword,
+  addUser, setAdmin, setLocked, verify, get, getByHandle, setPassword, setMustChange,
   setDisplayName, setEmail, setDeskNotes, del, listUsers,
 };

@@ -3,6 +3,7 @@ import { state, net, on, emit, chatTitle, partnerOf, member, nameOf, cachedText,
 import { t, onLocaleChange } from '../i18n.js';
 import { $, h, avatar, linkify, emojiOnly, clock, dayLabel, sameDay, statusText, hueOf, copyText } from './dom.js';
 import { confirmBox } from './dialogs.js';
+import { hidden, onVisibility } from '../host.js';
 import { bindEmoji } from './emoji.js';
 import { emojify } from '../../shared/emoji.js';
 
@@ -71,7 +72,7 @@ export function initChat({ openInfo, back }) {
   for (const type of ['log', 'chats', 'members', 'key']) on(type, (id) => { if (!id || id === state.open || type !== 'log') render(); });
   on('typing', paintTyping);
   onLocaleChange(render);
-  document.addEventListener('visibilitychange', markRead);
+  onVisibility(markRead); // tab in front again - or Relay's window unfolded
   addEventListener('focus', markRead);
   setInterval(paintTyping, 1000);
 }
@@ -114,7 +115,7 @@ async function submit() {
 /** Tells the server what has been seen - only if it really is on screen. */
 export function markRead() {
   const chat = state.chats.get(state.open);
-  if (!chat || document.hidden || !document.hasFocus() || !atBottom()) return;
+  if (!chat || hidden() || !document.hasFocus() || !atBottom()) return;
   const mine = chat.read?.[state.me.handle] || 0;
   if (chat.seq > mine || chat.unread) net.send({ t: 'read', chat: chat.id, seq: chat.seq });
 }

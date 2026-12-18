@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http_ from 'node:http';
-import { startServer, http, login, connect, step } from './helpers.js';
+import { startServer, http, login, connect, step, SECRET } from './helpers.js';
 import { createKey, encrypt, decrypt } from '../client/js/e2e.js';
 
 console.log('push');
@@ -62,12 +62,12 @@ function open(dev, body) {
 
 async function member(name) {
   const password = 'Tulpen-Garten-17';
-  await store.addUser(name, password, { mustChange: false });
-  const s = await login(base, name, password);
+  await srv.relay.add(name, password);
+  const s = await login(base, name);
   const made = await createKey(password);
-  await http(base, '/api/auth/key', { method: 'POST', cookie: s.cookie, body: { password, e2e: made.saved } });
-  const ws = await connect(base, s.cookie);
-  return { name, cookie: s.cookie, handle: s.handle, key: made.key, ws };
+  await http(base, '/api/auth/key', { method: 'POST', who: s.who, body: { password, e2e: made.saved } });
+  const ws = await connect(base, s.who);
+  return { name, who: s.who, handle: s.handle, key: made.key, ws };
 }
 const until = async (fn, ms = 3000) => {
   const end = Date.now() + ms;
@@ -131,18 +131,18 @@ try {
   assert.ok(crypto.verify('sha256', Buffer.from(`${h64}.${c64}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(s64, 'base64url')), 'VAPID signature');
   assert.ok(!n1.body.includes(Buffer.from('Sonntag')), 'no text in the clear');
   const note = open(phone, n1.body);
-  assert.deepEqual({ ...note, s: undefined }, { c: dm, s: undefined, h: ben.handle, f: 'anna', fh: anna.handle, g: null, l: 'de', p: true });
+  assert.deepEqual({ ...note, s: undefined }, { c: dm, s: undefined, h: ben.handle, f: 'Anna', fh: anna.handle, g: null, l: 'de', p: true });
   step('the note: encrypted to the device (RFC 8291), signed (VAPID) - chat, message, sender; no text');
 
   // Behind the note: the message, still end-to-end encrypted, for members only.
   const url = `/api/push/msg?c=${dm}&s=${note.s}`;
-  const msg = await http(base, url, { cookie: ben.cookie });
+  const msg = await http(base, url, { who: ben.who });
   assert.equal(msg.status, 200);
   assert.equal(msg.json.from, anna.handle);
   assert.equal(await decrypt(ben.key, dm, msg.json.env), 'Kommst du Sonntag?');
-  assert.equal((await http(base, url, { cookie: cleo.cookie })).status, 404, 'not for outsiders');
+  assert.equal((await http(base, url, { who: cleo.who })).status, 404, 'not for outsiders');
   assert.notEqual((await http(base, url)).status, 200, 'not without a session');
-  assert.equal((await http(base, `/api/push/msg?c=${dm}&s=999`, { cookie: ben.cookie })).status, 404);
+  assert.equal((await http(base, `/api/push/msg?c=${dm}&s=999`, { who: ben.who })).status, 404);
   step('the message behind it: the envelope, for members with a session only');
 
   // Gone from circle entirely: a note too. "Do not disturb": none.
@@ -150,7 +150,7 @@ try {
   await quiet();
   await say('Hallo?');
   await until(() => notes.length === 2);
-  const ben2 = await connect(base, ben.cookie);
+  const ben2 = await connect(base, ben.who);
   ben2.send({ t: 'profile', dnd: true });
   await ben2.next('profile', m => m.dnd === true);
   ben2.send({ t: 'presence', idle: true });
@@ -182,19 +182,29 @@ try {
   assert.equal(notes.length, 4);
   step('turned off: no more notes');
 
-  // The service worker loads without a session and without an import map:
-  // the server hands out the @noble imports as relative paths.
-  const sw = await http(base, '/sw.js');
+  // The service worker comes through Relay like everything else (the browser
+  // sends Relay's cookie with it); without an import map, the server hands
+  // out the @noble imports as relative paths.
+  assert.equal((await http(base, '/sw.js')).status, 401, 'not without Relay');
+  // Browsers fetch a module service worker WITHOUT cookies: Relay then passes
+  // it on with its secret but no account - enough for the worker and its
+  // imports, nothing else.
+  const anon = { name: '', secret: SECRET };
+  for (const f of ['/sw.js', '/js/e2e.js', '/shared/i18n.js', '/vendor/@noble/post-quantum/ml-kem.js', '/i18n/de.json', '/img/icon-192.png'])
+    assert.equal((await http(base, f, { who: anon })).status, 200, f);
+  for (const f of ['/', '/index.html', '/js/main.js', '/api/auth/key', `/api/push/msg?c=${dm}&s=${note.s}`])
+    assert.equal((await http(base, f, { who: anon })).status, 401, f + ' needs an account');
+  const sw = await http(base, '/sw.js', { who: ben.who });
   assert.equal(sw.status, 200);
   assert.match(sw.headers.get('content-type'), /javascript/);
-  const e2eJs = (await http(base, '/js/e2e.js')).text;
+  const e2eJs = (await http(base, '/js/e2e.js', { who: ben.who })).text;
   assert.match(e2eJs, /from '\.\.\/vendor\/@noble\/post-quantum\/ml-kem\.js'/);
   assert.doesNotMatch(e2eJs, /from '@noble\//);
-  const kemJs = (await http(base, '/vendor/@noble/post-quantum/ml-kem.js')).text;
+  const kemJs = (await http(base, '/vendor/@noble/post-quantum/ml-kem.js', { who: ben.who })).text;
   assert.match(kemJs, /from '\.\.\/hashes\/sha3\.js'/);
   assert.doesNotMatch(kemJs, /from '@noble\//);
-  assert.match(sw.headers.get('content-security-policy') || (await http(base, '/login.html')).headers.get('content-security-policy'), /worker-src 'self'/);
-  step('service worker: public, its imports resolve without an import map');
+  assert.match(sw.headers.get('content-security-policy'), /worker-src 'self'/);
+  step('service worker: through Relay, its imports resolve without an import map');
 } finally {
   service.close();
   await srv.close();

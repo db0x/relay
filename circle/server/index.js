@@ -1,21 +1,26 @@
 // The server: static files over HTTP, the WebSocket the messages run over
 // (server/hub.js), and starting it all up.
+//
+// circle runs behind Relay only (backend/circle.js there): Relay signs people
+// in and passes every request on with the account (server/auth.js). Besides
+// that, a second, internal port (CIRCLE_INTERNAL_PORT, 8091) takes Relay's
+// nudges: "the directory changed" and "here is a rewrapped key".
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { handleAuth, gate, checkUpgrade } from './auth.js';
-import { handleAvatar } from './avatars.js';
+import { handleAuth, gate, checkUpgrade, readJson } from './auth.js';
 import { handlePushApi, prune as prunePush } from './push.js';
-import { displayInstanceName } from './instance.js';
 import { attach, startTimers, boot, VERSION } from './hub.js';
 import { flush } from './chats.js';
-import { userFile, dataDir } from './userstore.js';
+import { userFile, dataDir, cleanKey, rewrapKey } from './userstore.js';
+import { startDirectory, refresh, instanceName } from './directory.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 8090;
+const INTERNAL_PORT = Number(process.env.CIRCLE_INTERNAL_PORT) || 8091;
 
 // Libraries the browser loads as they are, straight from node_modules: only
 // these packages, only their top-level .js files. The import map in the HTML
@@ -57,7 +62,7 @@ function overlayStyleHash() {
 const IMPORT_MAP_RE = /<script type="importmap">([\s\S]*?)<\/script>/g;
 function importMapHashes() {
   const hashes = new Set();
-  for (const page of ['index.html', 'login.html']) {
+  for (const page of ['index.html']) {
     const html = fs.readFileSync(path.join(ROOT, 'client', page), 'utf8');
     for (const m of html.matchAll(IMPORT_MAP_RE)) hashes.add(`'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
   }
@@ -92,25 +97,26 @@ function withBareImports(data, ext, rel) {
 }
 
 // The pages carry __INSTANCE__ where the name of this instance goes (window
-// title, sign-in page, home screen) - "circle" unless one was set with
-// `users instance`. Read on every delivery, so a change counts at once.
+// title, home screen) - Relay's instance name, from the directory. Read on
+// every delivery, so a change counts at once.
 const INSTANCE_MARK = /__INSTANCE__/g;
 function withInstanceName(data, ext) {
   if (ext !== '.html' && ext !== '.webmanifest') return data;
-  const name = displayInstanceName();
+  const name = instanceName();
   const safe = ext === '.html'
     ? name.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
     : JSON.stringify(name).slice(1, -1);
   return data.toString('utf8').replace(INSTANCE_MARK, () => safe);
 }
 
-// The page talks to its own server and nothing else; no frames, no foreign
-// scripts. A messenger is where an injected script would hurt the most.
+// The page talks to its own server and nothing else; no foreign scripts. A
+// messenger is where an injected script would hurt the most. Frames: only
+// Relay's own pages may show circle (its chat window) - same origin, so
+// 'self'. Relay's links to circle are same-origin too, hence no referrer.
 const SECURITY = {
-  'content-security-policy': `default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' ${overlayStyleHash()}; script-src 'self' ${importMapHashes()}; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`,
+  'content-security-policy': `default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' ${overlayStyleHash()}; script-src 'self' ${importMapHashes()}; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'`,
   'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer',
-  'x-frame-options': 'DENY'
+  'referrer-policy': 'no-referrer'
 };
 
 export function createServer() {
@@ -127,7 +133,6 @@ export function createServer() {
     // Access control before anything else: first its own endpoints, then the gate.
     if (handleAuth(req, res, rel)) return;
     if (!gate(req, res, rel)) return;
-    if (handleAvatar(req, res, rel)) return;
     if (handlePushApi(req, res, rel)) return;
     // /shared/* comes from the shared directory, /vendor/* from node_modules,
     // everything else from /client
@@ -174,6 +179,37 @@ export function createServer() {
   return server;
 }
 
+/**
+ * The internal port - for Relay only (same Docker network, same secret):
+ *   POST /internal/directory  the accounts changed: fetch the list anew
+ *   POST /internal/key        {user, e2e} - the account's key, rewrapped in
+ *                             the browser for the new password after a
+ *                             password change in Relay. Only the SAME key
+ *                             is taken (userstore.js rewrapKey).
+ */
+export function createInternalServer() {
+  const SECRET = Buffer.from(process.env.CIRCLE_SECRET || '');
+  const ok = (req) => {
+    const got = Buffer.from(String(req.headers['x-circle-secret'] || ''));
+    return SECRET.length > 0 && got.length === SECRET.length && crypto.timingSafeEqual(got, SECRET);
+  };
+  return http.createServer(async (req, res) => {
+    const answer = (code, body) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (!ok(req)) return answer(403, { ok: false });
+    if (req.method === 'POST' && req.url === '/internal/directory') {
+      return answer(200, { ok: await refresh() });
+    }
+    if (req.method === 'POST' && req.url === '/internal/key') {
+      let data;
+      try { data = await readJson(req); } catch { return answer(400, { ok: false }); }
+      const taken = rewrapKey(String(data.user || ''), cleanKey(data.e2e));
+      if (taken) console.log(`Message key rewrapped after a password change: ${data.user}`);
+      return answer(taken ? 200 : 409, { ok: taken });
+    }
+    answer(404, { ok: false });
+  });
+}
+
 // Started directly (not imported by a test): listen and keep house.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // Without write access nothing can be saved - better to say so loudly now
@@ -183,18 +219,23 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     fs.accessSync(dataDir(), fs.constants.W_OK);
   } catch {
     console.error(`circle cannot write to ${dataDir()} (running as uid ${process.getuid?.()}).`);
-    console.error('With Docker: sudo chown 1000:1000 data   (next to docker-compose.yml), then start again.');
+    console.error('Behind Relay the backend prepares STATE_DIR/circle for uid 1000 - is CIRCLE_SECRET set there too?');
+    process.exit(1);
+  }
+  if (!process.env.CIRCLE_SECRET) {
+    console.error('CIRCLE_SECRET is not set - circle only runs behind Relay, with the secret both share.');
     process.exit(1);
   }
   const server = createServer();
   startTimers();
-  server.listen(PORT, () => {
-    console.log(`circle ${VERSION} running on http://localhost:${PORT}`);
+  createInternalServer().listen(INTERNAL_PORT);
+  server.listen(PORT, async () => {
+    console.log(`circle ${VERSION} running on :${PORT} (internal :${INTERNAL_PORT}), accounts from Relay`);
+    await startDirectory();
     try {
       const { accounts, expired } = boot();
       prunePush();
-      console.log(`Access: sign-in active, accounts: ${accounts} (${userFile()})`);
-      if (!accounts) console.warn('No account yet. Create one with: docker exec circle users add <name>  (without Docker: node server/users.js add <name>)');
+      console.log(`Accounts from Relay: ${accounts} (own data: ${userFile()})`);
       if (expired) console.log(`Chats: ${expired} expired message(s) deleted`);
     } catch (e) {
       console.error('Start-up check failed -', e.message);

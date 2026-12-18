@@ -229,7 +229,7 @@ test.describe("Erstinstallation", () => {
     await expect(page.locator("form")).toBeVisible();
 
     // und mit einem richtigen Passwort geht es weiter
-    const neu = "ein-langes-eigenes-passwort";
+    const neu = "Ein-Langes-Eigenes-Passwort-1";
     await page.fill("input[name=new1]", neu);
     await page.fill("input[name=new2]", neu);
     await Promise.all([page.waitForNavigation(), page.click("form button")]);
@@ -301,7 +301,7 @@ test.describe("Admin-Zugaenge nur aus dem Heimnetz", () => {
     async ({ page }) => {
       await loginAsAdmin(page);
       const res = await page.request.post(`${BASE_URL}/users/create`, {
-        form: { username: uniqueName("x"), display: "X", password: "geheim123",
+        form: { username: uniqueName("x"), display: "X", password: "Start-Passwort-42",
                 _csrf: await csrfToken(page) },
         headers: VON_AUSSEN,
         maxRedirects: 0,
@@ -537,7 +537,7 @@ test.describe("Zweite Stufe für Admins (TOTP)", () => {
     await zweiPost(page, { code: await frischerCode() });
 
     // Zielnutzer anlegen
-    const opfer = { username: "opfer", pw: "erstes-passwort" };
+    const opfer = { username: "opfer", pw: "Erstes-Passwort-1" };
     await page.request.post(`${URL}/users/create`, {
       form: {
         username: opfer.username, display: "Opfer", password: opfer.pw,
@@ -561,14 +561,14 @@ test.describe("Zweite Stufe für Admins (TOTP)", () => {
     };
 
     // falscher Code -> nichts passiert
-    await setze({ pw1: "zweites-passwort", pw2: "zweites-passwort", code: "000000" });
+    await setze({ pw1: "Zweites-Passwort-2", pw2: "Zweites-Passwort-2", code: "000000" });
     expect(await kommtRein(opfer.pw), "altes Passwort gilt weiter").toBe("/");
-    expect(await kommtRein("zweites-passwort"), "neues gilt NICHT").toBe("");
+    expect(await kommtRein("Zweites-Passwort-2"), "neues gilt NICHT").toBe("");
 
     // richtiger Code -> gesetzt, und der Nutzer muss es selbst neu waehlen
-    await setze({ pw1: "zweites-passwort", pw2: "zweites-passwort", code: await frischerCode() });
+    await setze({ pw1: "Zweites-Passwort-2", pw2: "Zweites-Passwort-2", code: await frischerCode() });
     expect(await kommtRein(opfer.pw), "altes Passwort ist weg").toBe("");
-    expect(await kommtRein("zweites-passwort"), "Einmal-Passwort fuehrt zum Wechsel")
+    expect(await kommtRein("Zweites-Passwort-2"), "Einmal-Passwort fuehrt zum Wechsel")
       .toBe("/passwort-setzen");
   });
 
@@ -578,11 +578,11 @@ test.describe("Zweite Stufe für Admins (TOTP)", () => {
       await zweiPost(page, { code: await frischerCode() });
       const nachweis = await nachweisVon(page, `${URL}/`);
       await page.request.post(`${URL}/users/create`, {
-        form: { username: "zweiadmin", display: "Zweit", password: "start-passwort", admin: "1", _csrf: nachweis },
+        form: { username: "zweiadmin", display: "Zweit", password: "Start-Passwort-3", admin: "1", _csrf: nachweis },
       });
       const res = await page.request.post(`${URL}/users/password`, {
         form: {
-          target: "zweiadmin", pw1: "neues-passwort", pw2: "neues-passwort",
+          target: "zweiadmin", pw1: "Neues-Passwort-4", pw2: "Neues-Passwort-4",
           code: await frischerCode(), _csrf: await nachweisVon(page, `${URL}/`),
         },
         maxRedirects: 0,
@@ -591,7 +591,7 @@ test.describe("Zweite Stufe für Admins (TOTP)", () => {
       // das alte Passwort gilt weiter
       const ctx = await page.context().browser().newContext();
       const p = await ctx.newPage();
-      const an = await anmelden(p, URL, { username: "zweiadmin", password: "start-passwort" });
+      const an = await anmelden(p, URL, { username: "zweiadmin", password: "Start-Passwort-3" });
       // Admin ohne eigene zweite Stufe landet auf deren Einrichtung — Hauptsache
       // NICHT auf der Anmeldung: das Passwort wurde also nicht veraendert.
       expect(an.headers()["location"]).not.toContain("/login");

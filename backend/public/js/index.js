@@ -23,8 +23,8 @@ import { initLibraryPicker } from "./library-picker.js";
 import { initFolderNav } from "./folder-nav.js";
 import { initScrollbars } from "./core/scrollbars.js";
 import { initSearch } from "./search.js";
-import { initChat, oeffneChatFenster } from "./chat/chat.js";
-import { initChatPasswordHook } from "./chat/password-hook.js";
+import { initChat } from "./chat/chat.js";
+import { initCircleKeyHook } from "./account/circle-key.js";
 
 // Zurueck-Navigation aus dem Editor: der Browser stellt die Seite sonst aus
 // dem bfcache wieder her — eingefroren mit offenem Dialog und veralteter
@@ -78,8 +78,10 @@ createWindow({
 var chatWindow = createWindow({
   el: document.getElementById("chat"),
   toggleBtn: document.getElementById("chat-toggle"),
-  minBtn: "#chat-minimize", key: "chat", baseUrl: BASE_URL,
+  minBtn: "#chat-minimize", maxBtn: "#chat-max", key: "chat", baseUrl: BASE_URL,
   cascade: 2, // drittes Fenster, wieder ein Stueck versetzt
+  // Liste und Verlauf rollen je fuer sich (eigene Leisten in js/chat/)
+  scroll: false, minWidth: 320, minHeight: 360,
 });
 // Editor-Fenster (Euro-Office). scroll:false — sein Inhalt ist ein iframe und
 // rollt selbst; eine Huelle darum waere nur im Weg. maxBtn: "Auf
@@ -109,17 +111,17 @@ initSearch({ baseUrl: BASE_URL, bindNoteOpen: notes && notes.bindNoteOpen });
 // Fenster, um es beim Oeffnen aufzuklappen und beim Schliessen wegzuraeumen.
 initEditorView({ win: editorWindow });
 
-// Chat. MUSS vor initNotifications stehen: eine Chat-Nachricht in der Glocke
-// oeffnet das Gespraech ueber oeffneChatFenster, und dafuer muss das Modul
-// sein Fenster kennen.
-var chatEl = document.getElementById("chat");
+// Chat: Relays Oberflaeche fuer den Messenger circle (js/chat/chat.js).
+// circle selbst ist nur noch Server hinter /circle/; ver- und entschluesselt
+// wird hier im Browser.
 initChat({ chatWindow: chatWindow });
-// Passwortwechsel im Konto-Dialog: den Chat-Schluessel mitnehmen, sonst waere
-// der bisherige Verlauf danach nicht mehr zu oeffnen (js/chat/password-hook.js).
-initChatPasswordHook(chatEl && chatEl.dataset.me);
+// Passwortwechsel im Konto-Dialog: den Schluessel des Messengers (circle)
+// mitnehmen, sonst waere der Verlauf danach nicht mehr zu oeffnen
+// (js/account/circle-key.js).
+initCircleKeyHook();
 
 // Nachrichten (Glocke am Avatar). Braucht das Fenster der Dateiliste, um beim
-// Sprung zu einer Datei ein eingeklapptes Fenster wieder aufzuklappen — und
-// den Chat, weil Chat-Nachrichten dorthin fuehren statt in die Dateiliste.
-initNotifications({ pageWindow: pageWindow, openChat: oeffneChatFenster });
+// Sprung zu einer Datei ein eingeklapptes Fenster wieder aufzuklappen.
+// (Chat-Nachrichten meldet circle selbst — am Chat-Knopf und per Web Push.)
+initNotifications({ pageWindow: pageWindow });
 highlightFromUrl();

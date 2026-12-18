@@ -12,7 +12,10 @@
 const { execFileSync } = require("child_process");
 const path = require("path");
 
-const { CONTAINER, IMAGE, PORT, BASE_URL, EXTERNAL } = require("./test-env");
+const {
+  CONTAINER, IMAGE, PORT, BASE_URL, EXTERNAL,
+  CIRCLE_CONTAINER, CIRCLE_IMAGE, NETWORK, CIRCLE_SECRET,
+} = require("./test-env");
 
 const REPO_ROOT = path.join(__dirname, "..");
 
@@ -49,14 +52,21 @@ module.exports = async () => {
 
   console.log("[e2e] baue Backend-Image …");
   docker(["build", "-t", IMAGE, path.join(REPO_ROOT, "backend")], { stdio: "inherit" });
+  console.log("[e2e] baue circle-Image …");
+  docker(["build", "-t", CIRCLE_IMAGE, path.join(REPO_ROOT, "circle")], { stdio: "inherit" });
 
   // Reste eines abgebrochenen Laufs wegraeumen (rm -f meckert nicht, wenn nichts da ist)
-  try { docker(["rm", "-f", CONTAINER]); } catch (e) { /* war nicht da */ }
+  try { docker(["rm", "-f", "-v", CONTAINER, CIRCLE_CONTAINER]); } catch (e) { /* war nicht da */ }
+  try { docker(["network", "rm", NETWORK]); } catch (e) { /* war nicht da */ }
+  docker(["network", "create", NETWORK]);
 
   console.log(`[e2e] starte Container ${CONTAINER} auf Port ${PORT} …`);
   docker([
     "run", "-d", "--name", CONTAINER,
     "-p", `${PORT}:5000`,
+    "--network", NETWORK, "--network-alias", "backend",
+    // Messenger an (backend/circle.js); ohne das gaebe es kein Chat-Fenster
+    "-e", `CIRCLE_SECRET=${CIRCLE_SECRET}`,
     // Dummy-Secrets: die Suite testet weder JWT-Signaturen noch signierte
     // Datei-Links -- beides gehoert zur Euro-Office-Anbindung.
     "-e", "SERVER_HOST=localhost",
@@ -95,4 +105,38 @@ module.exports = async () => {
     throw new Error(`${e.message}\n--- docker logs ${CONTAINER} ---\n${log}`);
   }
   console.log(`[e2e] Backend bereit unter ${BASE_URL}`);
+
+  // circle erst jetzt: beim Start holt er sich die Nutzerliste von Relays
+  // interner Schnittstelle (:5002) — die muss dann schon antworten.
+  // Ohne Volume: /data ist ein anonymes Volume, das rm -v wieder mitnimmt.
+  console.log(`[e2e] starte circle (${CIRCLE_CONTAINER}) …`);
+  docker([
+    "run", "-d", "--name", CIRCLE_CONTAINER,
+    "--network", NETWORK, "--network-alias", "circle",
+    "-e", `CIRCLE_SECRET=${CIRCLE_SECRET}`,
+    "-e", "CIRCLE_RELAY_URL=http://backend:5002",
+    CIRCLE_IMAGE,
+  ]);
+  try {
+    await waitForCircle();
+  } catch (e) {
+    let log = "";
+    try { log = docker(["logs", CIRCLE_CONTAINER]); } catch (_) { /* egal */ }
+    throw new Error(`${e.message}\n--- docker logs ${CIRCLE_CONTAINER} ---\n${log}`);
+  }
+  console.log("[e2e] circle bereit");
 };
+
+// Bereit ist circle, wenn es seinen Start meldet ("running on :8090"). Nicht
+// ueber eine Datei hinter /circle/ geprueft: circle hat bald keine eigene
+// Oberflaeche mehr, und ohne Anmeldung reicht Relay sonst nichts durch.
+async function waitForCircle(timeoutMs = 60000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    let log = "";
+    try { log = docker(["logs", CIRCLE_CONTAINER]); } catch (_) { /* startet noch */ }
+    if (/running on :\d+/.test(log)) return;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error(`circle meldet sich nicht (${CIRCLE_CONTAINER})`);
+}

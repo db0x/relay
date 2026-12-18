@@ -16,8 +16,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { dataDir, getUser, stampOf } from './userstore.js';
-import { sessionOf } from './auth.js';
+import { dataDir, getUser } from './userstore.js';
+import { identify } from './auth.js';
 import * as chats from './chats.js';
 
 /** At most this many devices per account; the oldest goes first. */
@@ -101,10 +101,15 @@ export function subscribe(key, sub, { lang = 'en', preview = true } = {}) {
   const db = load();
   const list = (db.subs[key] || []).filter(s => s.endpoint !== endpoint);
   list.push({ endpoint, p256dh, auth, lang: /^[a-z]{2}$/.test(lang) ? lang : 'en', preview: preview !== false,
-    stamp: stampOf(user.hash), at: Date.now() });
+    stamp: stampOf(user), at: Date.now() });
   db.subs[key] = list.slice(-MAX_DEVICES);
   save(db);
 }
+
+// A subscription belongs to the account as it was when the device signed up.
+// After a password reset in Relay (keyEpoch goes up) the device could no
+// longer open the messages anyway - its subscription goes with the next note.
+function stampOf(user) { return `e${user.keyEpoch || 0}`; }
 
 /** Forgets one device (it turned notifications off or signed out). */
 export function unsubscribe(key, endpoint) {
@@ -152,7 +157,7 @@ function authorization(endpoint) {
   const claims = b64u(JSON.stringify({
     aud: new URL(endpoint).origin,
     exp: Math.floor(Date.now() / 1000) + 12 * 3600,
-    sub: process.env.CIRCLE_PUSH_CONTACT || 'https://github.com/db0x/circle'
+    sub: process.env.CIRCLE_PUSH_CONTACT || 'https://github.com/db0x/relay'
   }));
   const key = crypto.createPrivateKey({ key: privateKey, format: 'jwk' });
   const sig = crypto.sign('sha256', Buffer.from(`${header}.${claims}`), { key, dsaEncoding: 'ieee-p1363' });
@@ -171,7 +176,7 @@ export async function notify(key, note) {
   const user = getUser(key);
   const list = load().subs[key];
   if (!user || !list?.length) return;
-  const stamp = stampOf(user.hash);
+  const stamp = stampOf(user);
   const gone = [];
   await Promise.all(list.map(async (s) => {
     if (s.stamp !== stamp) { gone.push(s.endpoint); return; }
@@ -216,7 +221,7 @@ export function prune() {
 export function handlePushApi(req, res, urlPath) {
   if (urlPath !== '/api/push/msg') return false;
   const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
-  const s = sessionOf(req);
+  const s = identify(req);
   if (!s) { json(401, { error: 'session' }); return true; }
   if (req.method !== 'GET') { json(405, { error: 'method' }); return true; }
   const url = new URL(req.url, 'http://x');

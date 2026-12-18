@@ -95,6 +95,17 @@ module.exports = {
   // "theme-white" = "Modern Hell" in der Editor-Oberflaeche.
   EDITOR_THEME: process.env.EDITOR_THEME || "theme-white",
 
+  // circle — der Messenger, der hinter /circle/ laeuft (circle.js).
+  // Ohne CIRCLE_SECRET bleibt er aus: kein Proxy, keine interne Schnittstelle.
+  // Das Geheimnis beweist circle, dass eine Anfrage von UNS kommt (und uns,
+  // dass eine Frage an die interne Schnittstelle von circle kommt).
+  CIRCLE_SECRET: process.env.CIRCLE_SECRET || "",
+  CIRCLE_URL: process.env.CIRCLE_URL || "http://circle:8090",                   // Browser-Verkehr
+  CIRCLE_INTERNAL_URL: process.env.CIRCLE_INTERNAL_URL || "http://circle:8091", // "Verzeichnis neu laden"
+  // Port der internen Schnittstelle (internal.js). Wird NICHT nach aussen
+  // veroeffentlicht — nur circle im Docker-Netz erreicht ihn.
+  INTERNAL_PORT: parseInt(process.env.INTERNAL_PORT, 10) || 5002,
+
   // Dateiendung -> Euro-Office-Dokumenttyp
   DOCTYPE: {
     docx: "word", doc: "word", odt: "word", rtf: "word", txt: "word",

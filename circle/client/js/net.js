@@ -49,13 +49,14 @@ export class Net {
     this.connect();
   }
 
-  // Without a valid session (expired, revoked, server restarted) the upgrade
-  // is refused, and a WebSocket cannot tell why. A page request can: it is
-  // redirected to the sign-in page then - retrying would never succeed.
+  // Without a valid session in Relay (signed out, expired, locked) the
+  // upgrade is refused, and a WebSocket cannot tell why. A page request can:
+  // Relay redirects it to its sign-in page then - retrying would never
+  // succeed. Inside Relay's chat window it is the whole page that has to go.
   async checkSession() {
     try {
-      const res = await fetch(location.href, { cache: 'no-store' });
-      if (res.redirected && new URL(res.url).pathname.endsWith('/login.html')) location.replace(res.url);
+      const res = await fetch(location.href, { cache: 'no-store', headers: { accept: 'text/html' } });
+      if (res.redirected && new URL(res.url).pathname !== location.pathname) window.top.location.replace(res.url);
     } catch { /* server unreachable - keep retrying */ }
   }
 

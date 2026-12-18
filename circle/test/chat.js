@@ -15,16 +15,16 @@ const { flush, PAGE } = await import('../server/chats.js');
 const { startTimers } = await import('../server/hub.js');
 startTimers();
 
-/** An account that is signed in, has its key, and a socket. */
+/** An account in Relay that has its key and a socket. */
 async function member(name) {
   const password = 'Tulpen-Garten-17';
-  await store.addUser(name, password, { mustChange: false });
-  const s = await login(base, name, password);
+  await srv.relay.add(name, password);
+  const s = await login(base, name);
   const made = await createKey(password);
-  const r = await http(base, '/api/auth/key', { method: 'POST', cookie: s.cookie, body: { password, e2e: made.saved } });
+  const r = await http(base, '/api/auth/key', { method: 'POST', who: s.who, body: { password, e2e: made.saved } });
   assert.equal(r.status, 200);
-  const ws = await connect(base, s.cookie);
-  return { name, password, cookie: s.cookie, handle: s.handle, key: made.key, ws };
+  const ws = await connect(base, s.who);
+  return { name, password, who: s.who, handle: s.handle, key: made.key, ws };
 }
 
 const pubsOf = (people) => people.map(p => ({ pub: p.key.pub, kem: p.key.kem }));
@@ -190,48 +190,25 @@ try {
   assert.equal(mode, 0o600);
   step('on disk: ciphertext only, files readable by the server alone');
 
-  // ------------------------------------------------------------- Profile
-  ben.ws.send({ t: 'profile', name: ' Benni <script> ' });
-  assert.equal((await ben.ws.next('profile')).name, 'Benni script');
-  const renamed = await anna.ws.next('members', m => m.members.some(x => x.name === 'Benni script'));
-  assert.ok(renamed);
-  step('own name: cleaned of markup, everyone sees it');
+  // ---------------------------------------------- Name and picture: Relay's
+  // A new display name in Relay: everyone sees it after Relay's nudge.
+  await srv.relay.set('ben', { display: 'Benni' });
+  assert.ok(await anna.ws.next('members', m => m.members.some(x => x.handle === ben.handle && x.name === 'Benni')));
+  // Changing it from circle is not possible: the message only knows "do not disturb".
+  ben.ws.send({ t: 'profile', name: 'Mallory' });
+  assert.equal((await ben.ws.next('profile')).name, 'Benni', 'circle does not rename');
+  step('name: comes from Relay, circle cannot change it');
 
-  // ------------------------------------------------------------- Picture
-  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-  ben.ws.send({ t: 'profile', avatar: PNG });
-  const pic = await ben.ws.next('profile', m => m.avatar);
-  assert.match(pic.avatar, new RegExp(`^api/avatar/${ben.handle}\\?v=[a-z0-9]+$`), 'addressed by handle, versioned');
-  assert.ok(!pic.avatar.includes('ben'), 'no sign-in name in the address');
-  assert.equal(pic.name, 'Benni script', 'the picture alone leaves the name alone');
-  await anna.ws.next('members', m => m.members.some(x => x.handle === ben.handle && x.avatar === pic.avatar));
-  let img = await http(base, '/' + pic.avatar, { cookie: anna.cookie });
-  assert.equal(img.status, 200);
-  assert.equal(img.headers.get('content-type'), 'image/png');
-  assert.match(img.headers.get('cache-control'), /immutable/);
-  assert.equal((await http(base, '/' + pic.avatar)).status, 401, 'members only');
-  assert.equal((await http(base, `/api/avatar/${anna.handle}`, { cookie: anna.cookie })).status, 404, 'no picture, no file');
-  assert.equal((await http(base, '/api/avatar/ben', { cookie: anna.cookie })).status, 404, 'not by sign-in name');
-  const file = path.join(srv.dir, 'avatars', 'ben.png');
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  // Only real, small pictures: the first bytes count, not the label.
-  ben.ws.send({ t: 'profile', avatar: 'data:image/png;base64,' + Buffer.from('<svg onload="x()"></svg>').toString('base64') });
-  assert.equal((await ben.ws.next('error')).key, 'profile.err.image');
-  ben.ws.send({ t: 'profile', avatar: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' });
-  assert.equal((await ben.ws.next('error')).key, 'profile.err.image');
-  const big = Buffer.alloc(70 * 1024); big.writeUInt32BE(0x89504e47, 0);
-  ben.ws.send({ t: 'profile', avatar: 'data:image/png;base64,' + big.toString('base64') });
-  assert.ok(await ben.ws.next('error', m => m.key === 'profile.err.imageSize'));
-  assert.equal(store.getUser('ben').avatar, pic.avatar.split('v=')[1], 'a rejected picture leaves the old one');
-  // Removed, and set again for the account deletion below.
-  ben.ws.send({ t: 'profile', avatar: null });
-  assert.equal((await ben.ws.next('profile', m => m.avatar === null)).avatar, null);
-  assert.ok(!fs.existsSync(file));
-  assert.equal((await http(base, '/' + pic.avatar, { cookie: anna.cookie })).status, 404);
-  ben.ws.send({ t: 'profile', avatar: PNG });
-  await ben.ws.next('profile', m => m.avatar);
-  assert.ok(fs.existsSync(file));
-  step('picture: checked, stored per account, served to members by handle, removable');
+  // A picture set in Relay: addressed one level up (Relay serves it), by handle, versioned.
+  await srv.relay.set('ben', { avatar: 1734350000000 });
+  const withPic = await anna.ws.next('members', m => m.members.some(x => x.handle === ben.handle && x.avatar));
+  const pic = withPic.members.find(x => x.handle === ben.handle).avatar;
+  assert.equal(pic, `../avatar/h/${ben.handle}?v=1734350000000`);
+  assert.ok(!pic.includes('ben'), 'no sign-in name in the address');
+  assert.equal((await http(base, '/api/avatar/' + ben.handle, { who: anna.who })).status, 404, 'circle keeps no pictures of its own');
+  await srv.relay.set('ben', { avatar: null });
+  assert.ok(await anna.ws.next('members', m => m.members.some(x => x.handle === ben.handle && x.avatar === null)));
+  step('picture: from Relay, by handle and version');
 
   // -------------------------------------------------------------- Status
   const statusOf = (msg, who) => msg.members.find(x => x.handle === who.handle)?.status;
@@ -242,26 +219,26 @@ try {
   then(() => ben.ws.send({ t: 'presence', idle: true }));
   assert.ok(await seesBen('idle'), 'idle when the page is in the background');
   // A second device of Ben's in use: active again - the most active one counts.
-  const benPhone = await then(() => connect(base, ben.cookie));
+  const benPhone = await then(() => connect(base, ben.who));
   assert.ok(await seesBen('active'));
   then(() => benPhone.close());
   assert.ok(await seesBen('idle'));
   then(() => ben.ws.send({ t: 'presence', idle: false }));
   assert.ok(await seesBen('active'));
   // Do not disturb: chosen, kept with the account, told to every device.
-  const benTablet = await connect(base, ben.cookie);
+  const benTablet = await connect(base, ben.who);
   then(() => ben.ws.send({ t: 'profile', dnd: true }));
-  assert.equal((await ben.ws.next('profile', m => m.dnd === true)).name, 'Benni script', 'the name stays');
+  assert.equal((await ben.ws.next('profile', m => m.dnd === true)).name, 'Benni', 'the name stays');
   assert.ok(await benTablet.next('profile', m => m.dnd === true), 'every device of the account hears it');
   assert.ok(await seesBen('dnd'));
   assert.equal(store.getUser('ben').dnd, true);
   benTablet.close();
-  const again = await connect(base, ben.cookie);
+  const again = await connect(base, ben.who);
   assert.equal(again.hello.me.dnd, true, 'still on after reconnecting');
   again.close();
   then(() => ben.ws.send({ t: 'profile', dnd: false }));
   assert.ok(await seesBen('active'));
-  assert.equal(store.getUser('ben').dnd, undefined);
+  assert.equal(store.getUser('ben').dnd, false);
   // Gone: offline.
   const dora = await member('dora');
   await anna.ws.next('members', m => statusOf(m, dora) === 'active');
@@ -270,27 +247,39 @@ try {
   step('status: active, idle, do not disturb (on every device, kept), offline');
 
   // ------------------------------------------------- An account goes away
-  const benConnectionClosed = new Promise(ok => ben.ws.ws.once('close', (code) => ok(code)));
-  const r = await http(base, '/api/auth/delete', { method: 'POST', cookie: ben.cookie, body: { password: ben.password } });
-  assert.equal(r.status, 200);
+  // Locked in Relay: no more requests, the socket closes - but the chats stay.
+  const benLocked = new Promise(ok => ben.ws.ws.once('close', (code) => ok(code)));
+  await srv.relay.set('ben', { locked: true });
+  assert.equal(await benLocked, 4001);
+  assert.equal((await http(base, '/api/auth/me', { who: ben.who })).status, 401);
+  await assert.rejects(connect(base, ben.who), /401/);
+  assert.ok(fs.existsSync(path.join(srv.dir, 'messages', `${dm}.jsonl`)), 'a lock keeps the chats');
+  await srv.relay.set('ben', { locked: false });
+  const benBack = await connect(base, ben.who);
+  step('locked in Relay: shut out at once, chats kept, back after unlocking');
+
+  // Deleted in Relay: socket, direct chats and the account's own data go.
+  const benConnectionClosed = new Promise(ok => benBack.ws.once('close', (code) => ok(code)));
+  await srv.relay.remove('ben');
   assert.equal(await benConnectionClosed, 4001);
   const list = (await anna.ws.next('chats', () => true, 6000)).chats;
   assert.ok(!list.some(c => c.id === dm), 'the direct chat went with the account');
   const fam = list.find(c => c.id === group);
   assert.deepEqual(fam.members.sort(), [anna.handle, cleo.handle].sort());
   assert.ok(!fs.existsSync(path.join(srv.dir, 'messages', `${dm}.jsonl`)));
-  assert.ok(!fs.existsSync(path.join(srv.dir, 'avatars', 'ben.png')), 'the picture went with it');
-  step('deleting an account: its socket closes, its direct chats go, its groups shrink, its picture goes');
+  assert.equal(store.getUser('ben'), null);
+  assert.ok(!JSON.parse(fs.readFileSync(path.join(srv.dir, 'users.json'), 'utf8')).users.ben, 'its key is gone from disk');
+  step('deleted in Relay: its socket closes, its direct chats go, its groups shrink, its key goes');
 
   // ------------------------------------------------------------ Flooding
-  const hasty = await connect(base, cleo.cookie);
+  const hasty = await connect(base, cleo.who);
   for (let i = 0; i < 45; i++) hasty.send({ t: 'send', chat: group, env: 'x', ref: 'hasty-' + i });
   const slow = await hasty.next('error', m => m.key === 'err.slowDown');
   assert.match(slow.ref, /^hasty-4\d$/);
   hasty.close();
   step('over the limit: the message comes back as failed, not lost in silence');
 
-  const flood = await connect(base, cleo.cookie);
+  const flood = await connect(base, cleo.who);
   const closed = new Promise(ok => flood.ws.once('close', (code) => ok(code)));
   for (let i = 0; i < 400; i++) flood.send({ t: 'typing', chat: group });
   assert.equal(await closed, 1008);

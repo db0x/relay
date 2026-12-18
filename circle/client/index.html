@@ -15,7 +15,9 @@
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <!-- Added to the home screen, circle starts like an app: Android via the
      manifest, iOS via the apple-* tags. -->
-<link rel="manifest" href="manifest.webmanifest">
+<!-- use-credentials: the manifest comes through Relay, which wants its
+     session cookie like for everything else of circle. -->
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">

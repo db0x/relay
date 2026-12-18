@@ -11,6 +11,7 @@ import { scrollArea } from './scroll.js';
 import { initWorker, syncPush } from './push.js';
 import { initChat, showChat, hideChat, markRead } from './ui/chat.js';
 import { newChatDialog, chatInfoDialog, settingsDialog, refreshDialog, closeDialog, logoutAsk } from './ui/dialogs.js';
+import { embedded } from './host.js';
 import { incoming, paintBadge } from './ui/notify.js';
 
 initLocale();
@@ -56,7 +57,9 @@ $('#btn-new').onclick = newChatDialog;
 $('#btn-first').onclick = newChatDialog;
 $('#btn-me').onclick = settingsDialog;
 avatarSource((handle) => state.members.get(handle)?.avatar || null, (handle) => state.members.get(handle)?.status || null);
-$('#btn-logout').onclick = logoutAsk;
+// Inside Relay's chat window, Relay's own sign-out is right there.
+if (embedded()) { $('#btn-logout').remove(); document.documentElement.classList.add('embedded'); }
+else $('#btn-logout').onclick = logoutAsk;
 // "Do not disturb" with one click: a red ring for the others, silence here -
 // on every device of the account (the server tells them all).
 $('#btn-dnd').onclick = () => {
@@ -185,7 +188,6 @@ net.on('typing', (msg) => {
 
 net.on('profile', (msg) => {
   state.me.name = msg.name;
-  state.me.nick = msg.nick;
   state.me.avatar = msg.avatar;
   if (!!msg.dnd !== !!state.me.dnd) toast(t(msg.dnd ? 'dnd.on' : 'dnd.off'));
   state.me.dnd = msg.dnd;

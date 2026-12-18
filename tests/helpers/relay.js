@@ -6,8 +6,14 @@
 const { expect } = require("@playwright/test");
 const { BASE_URL } = require("../test-env");
 
-// Der Bootstrap-Admin, den app.js bei leerer Datenbank anlegt.
+// Der Bootstrap-Admin, den app.js bei leerer Datenbank anlegt. "admin" verstoesst
+// gegen die Passwortregel (backend/passwortregel.js), gilt aber trotzdem: wer
+// sich mit genau dem Passwort aus ADMIN_PASSWORD anmeldet, wird nicht zum
+// Wechsel gezwungen — das hat der Betreiber bewusst so gesetzt.
 const ADMIN = { username: "admin", password: "admin" };
+
+// Erfuellt die Passwortregel: 12+ Zeichen, gross/klein, Ziffer, Sonderzeichen.
+const STARTPASSWORT = "Start-Passwort-42";
 
 // Eindeutige, fuer Relay gueltige Namen (secureFilename in storage.js erlaubt
 // nur A-Za-z0-9._-). Zaehler zusaetzlich zur Zeit, damit auch zwei Aufrufe in
@@ -81,7 +87,7 @@ async function openMenuDialog(page, dialogId) {
 
 // Legt einen Nutzer ueber die Nutzerverwaltung an (nur als Admin moeglich).
 // Gibt {username, display, password} zurueck, damit Tests damit weiterarbeiten.
-async function createUser(page, { username, display, password = "geheim123", admin = false } = {}) {
+async function createUser(page, { username, display, password = STARTPASSWORT, admin = false } = {}) {
   const name = username || uniqueName("u");
   const shown = display || `Test ${name}`;
   await openMenuDialog(page, "dlg-users");
@@ -267,6 +273,7 @@ async function postForm(page, url, form) {
 }
 
 module.exports = {
+  STARTPASSWORT,
   ADMIN,
   uniqueName,
   login,

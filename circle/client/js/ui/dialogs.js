@@ -3,13 +3,16 @@
 import { state, net, on, member, nameOf, chatTitle, partnerOf } from '../state.js';
 import { t, useLocale, getLocale, availableLocales, localeName, onLocaleChange } from '../i18n.js';
 import { $, h, avatar, statusText, toast } from './dom.js';
-import { safetyCode, rewrapKey, dropKey } from '../e2e.js';
-import { passwordProblem, MIN_PASSWORD } from '../../shared/password.js';
+import { safetyCode, dropKey } from '../e2e.js';
 import { prefs, setPref, askPermission, canNotify } from './notify.js';
 import { syncPush, stopPush, canPush } from '../push.js';
 import { selectBox } from '../select.js';
-import { pickPicture } from './picture.js';
 import { scrollArea } from '../scroll.js';
+import { embedded } from '../host.js';
+
+// Relay - where circle runs, one level up from circle's own address. Name,
+// picture, password and signing out are Relay's.
+const RELAY = new URL('../', location.href).href;
 
 const dlg = $('#dlg');
 let onClose = null;
@@ -55,18 +58,6 @@ export function confirmBox(text, okLabel, danger = false) {
         h('button.btn.' + (danger ? 'btn-danger' : 'btn-primary'), { type: 'button', onclick: () => { answer = true; dlg.close(); } }, okLabel))]
     }), { close: () => resolve(answer) });
   });
-}
-
-async function api(route, data) {
-  const r = await fetch(`api/auth/${route}`, {
-    method: data ? 'POST' : 'GET',
-    headers: data ? { 'content-type': 'application/json' } : undefined,
-    body: data ? JSON.stringify(data) : undefined,
-    cache: 'no-store'
-  });
-  let body = {};
-  try { body = await r.json(); } catch { /* empty */ }
-  return { ok: r.ok, ...body };
 }
 
 // ------------------------------------------------------------- Pick people
@@ -202,7 +193,7 @@ export function settingsDialog() {
   dlg.dataset.kind = 'settings';
 }
 
-// A new picture or name from the server: the open settings show it - unless
+// A new picture or name from Relay: the open settings show it - unless
 // someone is typing in them right now.
 on('me', () => {
   if (!dlg.open || dlg.dataset.kind !== 'settings' || !repaint) return;
@@ -210,22 +201,8 @@ on('me', () => {
   repaint();
 });
 
-/** Picks a picture, scales it down in the browser and sends it. */
-async function choosePicture() {
-  const picture = await pickPicture();
-  if (!picture) return;
-  if (!net.connected) { toast(t('err.offline'), true); return; }
-  net.send({ t: 'profile', avatar: picture });
-}
-
 function settingsBody() {
   const p = prefs();
-  const nick = h('input.form-control', { maxlength: 32, value: state.me.nick || '', placeholder: state.me.name });
-  const profile = h('form.input-group', { onsubmit: (e) => {
-    e.preventDefault();
-    net.send({ t: 'profile', name: nick.value });
-    toast(t('settings.saved'));
-  } }, nick, h('button.btn.btn-outline-primary', { type: 'submit' }, t('word.save')));
 
   const lang = selectBox({
     options: availableLocales().map(c => ({ value: c, label: localeName(c) })),
@@ -259,18 +236,12 @@ function settingsBody() {
   return [
     h('section.block', h('h3', t('settings.profile')),
       h('div.profile-head',
-        h('button.picture-btn', { type: 'button', title: t('settings.pictureChoose'), 'aria-label': t('settings.pictureChoose'), onclick: choosePicture },
-          avatar(state.me.name, state.me.handle, { size: 'large' }), h('span.picture-badge', cameraGlyph())),
+        avatar(state.me.name, state.me.handle, { size: 'large' }),
         h('div', h('strong', state.me.name), h('div.muted', t('settings.handle', { handle: state.me.handle })),
           h('div.muted.small', state.me.email ? t('settings.email', { email: state.me.email }) : t('settings.noEmail')))),
+      h('p.hint', t('settings.relayHint')),
       h('div.actions.left',
-        h('button.btn.btn-sm.btn-outline-primary', { type: 'button', onclick: choosePicture },
-          state.me.avatar ? t('settings.pictureChange') : t('settings.pictureChoose')),
-        state.me.avatar ? h('button.btn.btn-sm.btn-outline-secondary', { type: 'button', onclick: () => {
-          net.send({ t: 'profile', avatar: null });
-        } }, t('settings.pictureRemove')) : null),
-      h('p.hint', t('settings.pictureHint')),
-      h('label.field', h('span', t('settings.name')), profile), h('p.hint', t('settings.nameHint'))),
+        h('a.btn.btn-sm.btn-outline-primary', { href: RELAY, target: '_top' }, t('settings.relayOpen')))),
     h('section.block', h('h3', t('settings.general')),
       h('div.field', h('span', t('settings.language')), lang.el),
       h('div.field', h('span', t('settings.theme')), theme),
@@ -280,58 +251,11 @@ function settingsBody() {
     h('section.block', h('h3', t('settings.security')),
       h('p.hint', t('settings.e2e')),
       h('p.hint', state.limits.keepDays ? t('settings.keep', { count: state.limits.keepDays }) : t('settings.keepForever')),
-      passwordForm()),
-    h('section.block', h('h3', t('settings.account')),
+      h('p.hint', t('settings.passwordInRelay'))),
+    embedded() ? null : h('section.block', h('h3', t('settings.account')),
       h('div.actions.left',
-        h('button.btn.btn-outline-secondary', { type: 'button', onclick: logout }, t('settings.logout')),
-        h('button.btn.btn-outline-danger', { type: 'button', onclick: deleteAccount }, t('settings.delete'))))
+        h('button.btn.btn-outline-secondary', { type: 'button', onclick: logout }, t('settings.logout'))))
   ];
-}
-
-function cameraGlyph() {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  for (const [tag, attrs] of [
-    ['path', { d: 'M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2h5.6l1.5 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z' }],
-    ['circle', { cx: 12, cy: 13, r: 3.4 }]
-  ]) {
-    const el = document.createElementNS(ns, tag);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-    svg.append(el);
-  }
-  return svg;
-}
-
-function passwordForm() {
-  const field = (label, auto) => {
-    const input = h('input.form-control', { type: 'password', autocomplete: auto, maxlength: 200 });
-    return { input, el: h('label.field', h('span', label), input) };
-  };
-  const old = field(t('auth.change.current'), 'current-password');
-  const pw = field(t('auth.change.new'), 'new-password');
-  const pw2 = field(t('auth.change.repeat'), 'new-password');
-  const msg = h('p.error');
-  const button = h('button.btn.btn-primary', { type: 'submit' }, t('settings.changePassword'));
-  return h('details.pw-change', h('summary', t('settings.changePassword')),
-    h('form.stack', { onsubmit: async (e) => {
-      e.preventDefault();
-      msg.textContent = '';
-      if (!old.input.value || !pw.input.value) { msg.textContent = t('auth.err.needFields'); return; }
-      if (pw.input.value !== pw2.input.value) { msg.textContent = t('auth.err.mismatch'); return; }
-      const problem = passwordProblem(pw.input.value);
-      if (problem) { msg.textContent = t(problem, { n: MIN_PASSWORD }); return; }
-      button.disabled = true;
-      try {
-        const current = await api('key');
-        const e2e = current.e2e ? await rewrapKey(current.e2e, old.input.value, pw.input.value) : null;
-        const a = await api('change', { password: old.input.value, newPassword: pw.input.value, e2e });
-        if (!a.ok) { msg.textContent = t(a.error || 'auth.err.server', { n: MIN_PASSWORD, ...a.params }); return; }
-        toast(t('settings.passwordChanged'));
-        dlg.close();
-      } catch { msg.textContent = t('auth.err.network'); } finally { button.disabled = false; }
-    } }, old.el, pw.el, h('p.hint', t('auth.pwRule', { n: MIN_PASSWORD })), pw2.el, msg, button));
 }
 
 /** The button next to the avatar: asks first - on this device the password is needed again afterwards. */
@@ -339,29 +263,16 @@ export async function logoutAsk() {
   if (await confirmBox(t('settings.logoutConfirm'), t('settings.logout'))) logout();
 }
 
+
+/**
+ * Signing out is Relay's: it ends the session - and with it every open
+ * connection to circle. Before that, this device forgets the key and its
+ * notifications: whoever signs in here next needs the password again.
+ */
 async function logout() {
   await stopPush();
-  await api('logout', {}).catch(() => {});
   await dropKey(state.me.handle);
-  location.replace('login.html');
-}
-
-function deleteAccount() {
-  const pw = h('input.form-control', { type: 'password', autocomplete: 'current-password', maxlength: 200 });
-  const msg = h('p.error');
-  open(() => ({
-    title: t('settings.delete'),
-    body: h('form.stack', { onsubmit: async (e) => {
-      e.preventDefault();
-      const a = await api('delete', { password: pw.value }).catch(() => ({ ok: false, error: 'auth.err.network' }));
-      if (!a.ok) { msg.textContent = t(a.error || 'auth.err.server', a.params); return; }
-      await stopPush();
-      await dropKey(state.me.handle);
-      location.replace('login.html?deleted=1');
-    } }, h('p', t('settings.deleteText')), h('label.field', h('span', t('auth.password')), pw), msg,
-    h('div.actions', h('button.btn.btn-outline-secondary', { type: 'button', onclick: () => dlg.close() }, t('word.cancel')),
-      h('button.btn.btn-danger', { type: 'submit' }, t('settings.deleteGo'))))
-  }));
+  window.top.location.href = new URL('logout', RELAY).href;
 }
 
 /**

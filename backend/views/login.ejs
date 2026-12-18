@@ -20,12 +20,7 @@
   <input type="hidden" name="next" value="<%= next %>">
   <button>Anmelden</button>
 </form>
-<%# Chat-Schluessel: aus dem hier eingegebenen Passwort entsteht im Browser
-    der Schluessel, mit dem die Startseite den privaten Chat-Schluessel
-    auspackt (js/chat/crypto.js). Der Server erfaehrt davon nichts. Ohne
-    dieses Modul funktioniert die Anmeldung unveraendert — nur der Chat
-    fragt dann spaeter nach dem Passwort. %>
-<script type="module" src="<%= base %>/static/js/chat/login-key.js?v=<%= v %>"></script>
+<% if (locals.bye) { %><script type="module" src="<%= base %>/static/js/account/circle-bye.js?v=<%= v %>"></script><% } %>
 <script nonce="<%= nonce %>">
   // Cursor direkt ins Namensfeld setzen — das autofocus-Attribut greift in
   // eingebetteten Ansichten (Voltage-Webview) nicht zuverlaessig. Hat der

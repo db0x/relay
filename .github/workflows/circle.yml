@@ -1,0 +1,48 @@
+# Unit- und Servertests des Messengers circle (circle/test).
+#
+# Kam mit circle aus dessen eigenem Repo (dort .github/workflows/ci.yml) — unter
+# circle/.github wuerde GitHub ihn nicht finden. Laeuft nur, wenn sich unter
+# circle/ etwas aendert; das Zusammenspiel mit Relay prueft die E2E-Suite
+# (tests/circle.spec.js).
+name: circle
+
+on:
+  push:
+    branches: [main]
+    paths: ["circle/**", ".github/workflows/circle.yml"]
+  pull_request:
+    paths: ["circle/**", ".github/workflows/circle.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: circle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: circle
+
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24', 'latest']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: circle/package-lock.json
+
+      - run: npm ci
+      - run: npm test

@@ -5,7 +5,7 @@
 // fehlgeschlagenen Lauf noch in die Datenbank oder ins Log zu schauen).
 const { execFileSync } = require("child_process");
 
-const { CONTAINER, EXTERNAL } = require("./test-env");
+const { CONTAINER, CIRCLE_CONTAINER, NETWORK, EXTERNAL } = require("./test-env");
 
 module.exports = async () => {
   if (EXTERNAL) return; // fremde Instanz -> nicht anfassen
@@ -14,8 +14,9 @@ module.exports = async () => {
     return;
   }
   try {
-    execFileSync("docker", ["rm", "-f", CONTAINER], { stdio: "pipe" });
-    console.log(`[e2e] Container ${CONTAINER} entfernt`);
+    execFileSync("docker", ["rm", "-f", "-v", CONTAINER, CIRCLE_CONTAINER], { stdio: "pipe" });
+    execFileSync("docker", ["network", "rm", NETWORK], { stdio: "pipe" });
+    console.log(`[e2e] Container ${CONTAINER} + ${CIRCLE_CONTAINER} entfernt`);
   } catch (e) {
     console.warn(`[e2e] Container ${CONTAINER} konnte nicht entfernt werden: ${e.message}`);
   }

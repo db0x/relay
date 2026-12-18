@@ -10,6 +10,21 @@
 - [Tests](#tests)
 - [Was bewusst fehlt](#was-bewusst-fehlt)
 
+> **Die Oberfläche ist umgezogen.** Seit Dezember 2026 hat Relay seine eigene
+> Chat-Oberfläche (`backend/public/js/chat/`, Relays Fenster und Dialoge, Texte
+> fest auf Deutsch). circle ist damit nur noch Server: WebSocket und `api/…`
+> hinter Relays Proxy. Alles unter `client/` (und was hier dazu steht: Bootstrap,
+> Manrope, Import-Map, `client/sw.js`, die Sprachkataloge) ist auf dem Weg nach
+> draußen. Das Protokoll unten gilt unverändert; Relays `js/chat/chat.js` spricht
+> es.
+>
+> **Krypto in zwei Kopien, bis `client/` weg ist:** `backend/public/js/chat/crypto.js`
+> ist `client/js/e2e.js` mit anderem Importpfad (ML-KEM als Bündel in
+> `backend/public/vendor/ml-kem.js`, gebaut aus denselben `@noble`-Versionen; der
+> Befehl steht im Kopf der Datei). Ändert sich eine, muss die andere mit. Die
+> Krypto-Tests in `test/` prüfen heute `client/js/e2e.js`; beim Entfernen von
+> `client/` ziehen sie auf Relays Kopie um.
+
 ## Grundsätze
 
 Übernommen aus Ho!!:
@@ -34,7 +49,7 @@
   Begleitpaket mit ab; es wird nie ausgeliefert.
 - **OverlayScrollbars** (Version fest auf 2.17.1, MIT, ohne eigene
   Abhängigkeiten) für jeden Scrollbereich: Chatliste, Nachrichten, Dialoge, die
-  Listen darin, Auswahlbox, Emoji-Palette, die Anmeldeseite. Ausgeliefert werden
+  Listen darin, Auswahlbox, Emoji-Palette. Ausgeliefert werden
   nur `overlayscrollbars.mjs` und `overlayscrollbars.min.css`; die Import-Map
   nennt das Modul. `js/scroll.js` macht aus dem Element, das schon scrollt, den
   *Viewport* der Bibliothek und aus seinem Elternelement den *Host* – darum muss
@@ -49,7 +64,9 @@
   (`/vendor/manrope/…`). `style.css` meldet sie mit `@font-face` an; die CSP bleibt
   bei `'self'`, kein Schriftdienst.
 - **Service Worker und Web Push.** `client/sw.js` ist ein Modul-Worker auf
-  oberster Ebene (Scope `/`), öffentlich wie seine Importe. Worker kennen keine
+  oberster Ebene von circle (hinter Relay: Scope `<Relay>/circle/`), öffentlich wie
+  seine Importe – Browser laden ihn ohne Kekse, darum lassen Relays Proxy und
+  `server/auth.js` genau diese Pfade ohne Nutzer durch. Worker kennen keine
   Import-Map: Darum liefert der Server jedes Modul mit den `@noble/…`-Importen als
   relative Pfade aus (`withBareImports()` in `server/index.js`); auf der Platte
   bleiben die nackten Namen, damit Node in den Tests sie selbst auflöst. Der Worker
@@ -89,29 +106,32 @@
 
 ## Aufbau
 
+circle läuft nur hinter Relay (siehe [Betrieb](hosting.de.md#wie-relay-und-circle-zusammenhängen)).
+Auf Relays Seite gehören dazu `backend/circle.js` (Proxy für HTTP und WebSocket),
+`backend/internal.js` (Nutzerliste, Passwort prüfen), `backend/passwortregel.js`,
+`public/js/chat/circle-window.js` (das Fenster) und `public/js/account/circle-key.js`
+bzw. `circle-bye.js` (Schlüssel beim Passwortwechsel umpacken, beim Abmelden löschen).
+
 ```
 server/
-  index.js      HTTP-Server, Sicherheitsheader, statische Dateien, Start
-  auth.js       Anmeldung, Sitzungen, Bremse, Schlüssel-Ablage (/api/auth/…)
-  userstore.js  users.json: Konten, Hashes, Handles, Schlüssel
-  users.js      Kontenwerkzeug – der einzige Weg zu Konten (docker exec circle users …)
+  index.js      HTTP-Server, Sicherheitsheader, statische Dateien, interner Port 8091, Start
+  auth.js       Identität aus Relays Kopfzeilen, öffentliche Pfade, Schlüssel-Ablage (/api/auth/…)
+  directory.js  Nutzerliste von Relay: holen, zwischenspeichern, Passwort prüfen lassen
+  userstore.js  Relays Liste + eigene Ablage (users.json: Schlüssel, keyEpoch, nicht stören)
   chats.js      chats.json und messages/*.jsonl: Chats, Nachrichten, Ablauf
   hub.js        WebSocket: wer ist da, Nachrichten verteilen, Ratenbremse
-  avatars.js    Profilbilder: prüfen, ablegen, ausliefern (/api/avatar/<handle>?v=…)
+  avatars.js    Adresse des Profilbilds – das liefert Relay (/avatar/h/<handle>)
   push.js       Web Push: VAPID, Geräte, Verschlüsselung (RFC 8291), Senden
-  instance.js   Name der Instanz (data/instance.json); index.js setzt ihn für __INSTANCE__ ein
 shared/
   i18n.js       Übersetzen, Mehrzahl, Datumsformate
   emoji.js      :codes: und Smileys → Emoji
-  password.js   die Passwortregel – prüft Server und Browser gleich
 client/
-  index.html    die App          login.html   Anmeldung
+  index.html    die App          js/host.js   im Fenster von Relay: sichtbar?, Zähler
   js/e2e.js     Verschlüsselung  js/net.js    Verbindung mit Wiederanlauf
   js/state.js   Zustand          js/main.js   Ablauf, Routing (#/c/<id>)
-  js/ui/        Liste, Chat, Dialoge, Emoji-Palette, Benachrichtigungen,
-                picture.js (Profilbild wählen, im Browser auf 128 px verkleinern)
+  js/ui/        Liste, Chat, Dialoge, Emoji-Palette, Benachrichtigungen
   js/theme.js   hell/dunkel, läuft vor allem anderen
-  js/select.js  eigene Auswahlbox (Anmeldeseite und App)
+  js/select.js  eigene Auswahlbox
   js/presence.js aktiv/abwesend an den Server melden (Hintergrund, 5 min Ruhe)
   js/push.js    Gerät für Web Push an- und abmelden, Service Worker registrieren
   sw.js         Service Worker: Push-Notiz → Nachricht holen, entschlüsseln, zeigen
@@ -143,8 +163,13 @@ verpackt (PBKDF2-SHA-256, 600 000 Runden, eigenes Salz; AES-GCM, gebunden an bei
 öffentlichen Schlüssel) und so auf dem Server abgelegt. Nach der Anmeldung packt der
 Browser sie aus: X25519 als *nicht exportierbaren* Schlüssel in IndexedDB, den
 ML-KEM-Seed daneben, versiegelt mit einem zweiten nicht exportierbaren Schlüssel.
-Beim Passwortwechsel wird neu verpackt; beim Zurücksetzen mit dem Kontenwerkzeug
-gehen die Schlüssel verloren (der Server kennt das Passwort nicht), es gibt neue.
+Entsperrt wird mit dem Relay-Passwort; circle lässt es von Relay prüfen
+(`POST /circle/verify`, mit Relays Anmeldebremse), bevor es einen ersten Schlüssel
+annimmt. Beim Passwortwechsel in Relay packt der Browser neu ein und Relay reicht
+das Ergebnis an circle (`/internal/key`, nur mit denselben öffentlichen
+Schlüsseln). Setzt ein Admin das Passwort zurück, zählt Relay `key_epoch` hoch und
+circle verwirft den Schlüssel (der Server kennt das Passwort nicht); es gibt einen
+neuen.
 
 **Je Nachricht.** Ein frischer AES-256-GCM-Schlüssel verschlüsselt den Text. Er wird
 für jedes Mitglied – auch für den Absender selbst – einzeln verpackt:
@@ -177,13 +202,14 @@ Schlüssel beider Seiten. Zeigen zwei Telefone denselben Code, hat der Server we
 den klassischen noch den Post-Quanten-Schlüssel ausgetauscht.
 
 **Das Passwort.** Wer eine Kopie der Server-Daten hat, kann die verpackten
-Schlüssel offline mit geratenen Passwörtern angreifen. Deshalb gilt überall –
-Anmeldeseite, Einstellungen, Server – dieselbe Regel aus `shared/password.js`:
-mindestens 12 Zeichen, Klein- und Großbuchstaben, Ziffer, Sonderzeichen, nicht der
-Anmeldename. Auch das gewürfelte erste Passwort erfüllt sie.
+Schlüssel offline mit geratenen Passwörtern angreifen. Deshalb gilt in Relay die
+Regel aus `backend/passwortregel.js`: mindestens 12 Zeichen, Klein- und
+Großbuchstaben, Ziffer, Sonderzeichen, nicht der Anmeldename. Ältere, schwächere
+Passwörter muss man bei der nächsten Anmeldung ändern; bis dahin lässt Relay
+niemanden zu circle durch.
 
 **Grenzen.** Wer den Server betreibt, liefert den Code der Seite aus und sieht das
-Passwort bei der Anmeldung. Gegen einen bösartigen Betreiber hilft
+Passwort bei der Anmeldung in Relay. Gegen einen bösartigen Betreiber hilft
 Browser-Verschlüsselung nicht – gegen eine gestohlene Kopie der Daten schon. Es
 gibt keine Forward Secrecy (siehe unten). Wer einer Gruppe später beitritt, kann
 ältere Nachrichten nicht lesen; sie waren nicht für ihn verpackt.
@@ -216,22 +242,26 @@ keiner übrig ist.
 
 ```
 npm test               # alles
-npm run test:chat      # einzeln: test:i18n, test:e2e, test:auth, test:users, test:chat
+npm run test:chat      # einzeln: test:i18n, test:e2e, test:auth, test:chat, test:push
 CIRCLE_VERBOSE=1 npm run test:chat   # mit Serverausgabe
 ```
 
+Ohne lokales Node 24 laufen sie im Image: `docker compose build circle` und dann
+`docker run --rm --entrypoint npm relay-circle test`.
+
 Die Tests starten echte Server auf zufälligen Ports mit eigenem Datenverzeichnis und
-reden über HTTP und WebSocket mit ihnen; `test/e2e.js` prüft die Verschlüsselung in
+reden über HTTP und WebSocket mit ihnen. Relay spielt dabei ein kleiner Nachbau in
+`test/helpers.js` (Nutzerliste, Passwort prüfen, Kopfzeilen); `test/e2e.js` prüft die Verschlüsselung in
 Node – auch, dass ein gebrochenes X25519 allein oder ein gebrochenes ML-KEM allein
 nichts öffnet. `test/push.js` spielt selbst den Push-Dienst: Es entschlüsselt die
-Notizen wie ein Browser, prüft die VAPID-Signatur und wer wann eine bekommt. Die CI (`.github/workflows/ci.yml`) läuft auf Node 24 (LTS) und dem jeweils neuesten Node.
+Notizen wie ein Browser, prüft die VAPID-Signatur und wer wann eine bekommt. Die CI (`.github/workflows/circle.yml` in Relay) läuft auf Node 24 (LTS) und dem
+jeweils neuesten Node. Das Zusammenspiel mit dem echten Relay – Zugang, Fenster,
+Zähler, Passwortwechsel, Abmelden – prüft Relays E2E-Suite (`tests/circle.spec.js`).
 
 ## Was bewusst fehlt
 
-- **Registrierung.** Konten gibt es nur über das Kontenwerkzeug auf dem Server.
-- **Verwaltungsseite.** Bewusst (vorerst) weggelassen – alles geht mit `docker exec`.
+- **Eigene Konten.** Konten, Namen, Profilbilder und Passwörter gehören Relay.
 - **Anhänge, Bilder, Sprachnachrichten.** Nur Text und Emoji.
-- **Push über Google/Apple.** Benachrichtigungen kommen, solange ein Tab offen ist.
 - **Forward Secrecy.** Ein Schlüssel je Konto, kein Ratchet: Wer Passwort und Daten
   hat, liest alles, was noch auf dem Server liegt. Deshalb verfallen Nachrichten
   (`CIRCLE_KEEP_DAYS`).

@@ -78,7 +78,7 @@ test.describe("Nutzer anlegen", () => {
     // Der Name wird zum Ordnernamen unter documents/ -> gleiche Regeln wie
     // Dateinamen. "../" darf niemals durchkommen.
     await postForm(page, "/users/create", {
-      username: "../boeser_name", display: "Boese", password: "geheim123",
+      username: "../boeser_name", display: "Boese", password: "Start-Passwort-42",
     });
     await page.goto("/");
     await expectFlash(page, "Ungültiger Nutzername");
@@ -90,7 +90,7 @@ test.describe("Nutzer anlegen", () => {
       username: name, display: "Kurz", password: "1234",
     });
     await page.goto("/");
-    await expectFlash(page, "mindestens 8 Zeichen");
+    await expectFlash(page, "mindestens 12 Zeichen");
 
     // wirklich nicht angelegt
     await logout(page);
@@ -147,7 +147,7 @@ test.describe("Admin-Rechte", () => {
 
     const name = uniqueName("geschmuggelt");
     const res = await postForm(page, "/users/create", {
-      username: name, display: "Geschmuggelt", password: "geheim123",
+      username: name, display: "Geschmuggelt", password: "Start-Passwort-42",
     });
     expect(res.status()).toBe(302); // Redirect statt Anlegen
     await page.goto("/");
@@ -155,7 +155,7 @@ test.describe("Admin-Rechte", () => {
 
     // der Nutzer darf wirklich nicht existieren
     await logout(page);
-    await login(page, name, "geheim123");
+    await login(page, name, "Start-Passwort-42");
     await expect(page.locator(".err")).toBeVisible();
   });
 });
@@ -272,7 +272,7 @@ test.describe("Passwort eines Nutzers setzen", () => {
     async ({ page, browser }) => {
       const u = await createUser(page);
       await postForm(page, "/users/password", {
-        target: u.username, pw1: "ganz-neues-passwort", pw2: "ganz-neues-passwort",
+        target: u.username, pw1: "Ganz-Neues-Passwort-5", pw2: "Ganz-Neues-Passwort-5",
         code: "123456",
       });
       await page.goto("/");
@@ -293,7 +293,7 @@ test.describe("Passwort eines Nutzers setzen", () => {
     const p = await ctx.newPage();
     await login(p, taeter.username, taeter.password);
     await postForm(p, "/users/password", {
-      target: opfer.username, pw1: "fremdes-passwort", pw2: "fremdes-passwort", code: "123456",
+      target: opfer.username, pw1: "Fremdes-Passwort-6", pw2: "Fremdes-Passwort-6", code: "123456",
     });
     // Zugang des Opfers unveraendert
     const ctx2 = await browser.newContext();

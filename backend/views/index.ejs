@@ -5,7 +5,7 @@
 <%- include('partials/flash-tray') %>
 <%- include('partials/file-list') %>
 <%- include('partials/board') %>
-<%- include('partials/chat') %>
+<% if (locals.circleAn) { %><%- include('partials/chat') %><% } %>
 <%- include('partials/editor-window') %>
 <%- include('partials/row-dialogs') %>
 <%- include('partials/dialogs/note-editor') %>

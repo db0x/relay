@@ -99,6 +99,10 @@ class SqliteStore extends session.Store {
 // steckt im JSON, deshalb der LIKE-Vergleich auf das serialisierte Feld.
 function beendeSitzungenVon(username) {
   const muster = `%"user":${JSON.stringify(username)}%`;
+  // Offene Messenger-Verbindungen haengen an keiner Anfrage mehr, die die
+  // geloeschte Sitzung bemerken koennte — sie werden hier mit geschlossen.
+  // Lazy: circle.js laedt config, und das soll hier nicht beim Start passieren.
+  require("./circle").trenneNutzer(username);
   return db().prepare("DELETE FROM sessions WHERE data LIKE ?").run(muster).changes;
 }
 

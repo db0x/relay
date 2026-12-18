@@ -71,7 +71,7 @@ test.describe("Passwort aendern", () => {
 
   test.beforeEach(async ({ page }) => {
     await loginAsAdmin(page);
-    user = await createUser(page, { password: "startpasswort" });
+    user = await createUser(page, { password: "Start-Passwort-1" });
     await logout(page);
   });
 
@@ -86,8 +86,8 @@ test.describe("Passwort aendern", () => {
     await login(page, user.username, user.password);
     await openPasswordForm(page);
     await page.fill("#pw-form input[name=old]", "stimmtnicht");
-    await page.fill("#pw-form input[name=new1]", "neuespasswort");
-    await page.fill("#pw-form input[name=new2]", "neuespasswort");
+    await page.fill("#pw-form input[name=new1]", "Neues-Passwort-2");
+    await page.fill("#pw-form input[name=new2]", "Neues-Passwort-2");
     await Promise.all([page.waitForNavigation(), page.click("#pw-form button")]);
     await expectFlash(page, "aktuelle Passwort ist falsch");
     // altes Passwort gilt weiterhin
@@ -107,11 +107,11 @@ test.describe("Passwort aendern", () => {
     await page.fill("#pw-form input[name=new1]", "kurz");
     await page.fill("#pw-form input[name=new2]", "kurz");
     await Promise.all([page.waitForNavigation(), page.click("#pw-form button")]);
-    await expectFlash(page, "mindestens 8 Zeichen");
+    await expectFlash(page, "mindestens 12 Zeichen");
   });
 
   test("erfolgreicher Wechsel: neues Passwort gilt, altes nicht mehr", async ({ page }) => {
-    const neu = "ganzneuespasswort";
+    const neu = "Ganz-Neues-Passwort-3";
     await login(page, user.username, user.password);
     await openPasswordForm(page);
     await page.fill("#pw-form input[name=old]", user.password);

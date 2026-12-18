@@ -1,148 +1,158 @@
-<%# Chat: dasselbe Fenster-Muster wie Dateiliste und Board (frei verschiebbar,
-    Titelleiste mit Minimieren-Knopf, Umschalter in der Topbar) — die Mechanik
-    steckt in js/core/window.js, hier nur der Inhalt.
+<%# Chat: ein Fenster des Desktops wie Dateiliste, Board und Editor
+    (verschiebbar, minimierbar, in der Groesse zu ziehen, Lage je Nutzer
+    gemerkt; Mechanik in js/core/window.js).
 
-    Zwei Spalten: links die Gespraechspartner, rechts der Verlauf mit dem
-    Eingabefeld darunter. Die Kontaktliste ist serverseitig gerendert, damit
-    sie beim Laden schon steht; js/chat/chat.js frischt sie danach auf.
+    Die Oberflaeche ist Relays eigene (js/chat/*), nicht mehr circles Seite im
+    iframe. Hinter ihr steht weiter der circle-Container: Relay reicht
+    WebSocket und /circle/api/* an ihn durch (backend/circle.js), circle haelt
+    Chats, verschluesselte Nachrichten und Schluessel. Verschluesselt und
+    entschluesselt wird NUR hier im Browser (js/chat/crypto.js).
 
-    Die Nachrichten sind ENDE-ZU-ENDE verschluesselt: was hier ankommt, sind
-    Chiffrate — den Klartext setzt erst der Browser ein (js/chat/crypto.js).
-    Deshalb steht im Verlauf serverseitig auch nichts drin.
+    Zwei Flaechen nebeneinander: links die Chats, rechts das Gespraech. Ist
+    das Fenster schmal (Telefon, oder klein gezogen), steht nur eine davon da —
+    gesteuert ueber .chat-schmal (js/chat/chat.js misst das Fenster) und
+    .chat-offen am Fenster, Regeln in css/index.css.
 
-    Ohne gemerkte Lage startet der Chat EINGEKLAPPT — wie das Board: zwei
-    offene Fenster uebereinander waeren beim ersten Besuch nur im Weg. %>
+    Ohne gemerkte Lage startet der Chat EINGEKLAPPT; die Verbindung steht
+    trotzdem, sonst kaeme weder der Zaehler am Knopf noch ein Ton an. %>
 <div class="page chat<%= !chatLayout || chatLayout.minimized ? " page-min" : "" %>" id="chat"
-     data-me="<%= me %>"
      <% if (chatLayout) { %>data-x="<%= chatLayout.x %>" data-y="<%= chatLayout.y %>"<% if (chatLayout.w) { %> data-w="<%= chatLayout.w %>" data-h="<%= chatLayout.h %>"<% } %><% } %>>
   <header class="page-head">
     <img src="<%= base %>/static/img/chat.svg" alt="" width="22" height="22">
     <h2 class="page-title">Chat</h2>
-    <button type="button" class="iconbtn page-min-btn page-head-end" id="chat-minimize"
-            data-tip="Minimieren" aria-label="Chat minimieren">
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
-        <rect x="2" y="6.2" width="10" height="1.6" rx=".8" fill="currentColor"/>
-      </svg>
-    </button>
+    <div class="page-actions page-head-end">
+      <%# "Nicht stören": roter Ring für die anderen, Stille auf allen eigenen Geräten %>
+      <button type="button" class="iconbtn" id="chat-dnd" aria-pressed="false"
+              data-tip="Nicht stören" aria-label="Nicht stören">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+          <path class="chat-dnd-strike" d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <button type="button" class="iconbtn" id="chat-settings-btn"
+              data-tip="Chat-Einstellungen" aria-label="Chat-Einstellungen">
+        <img src="<%= base %>/static/img/settings.svg" alt="" width="18" height="18">
+      </button>
+      <button type="button" class="iconbtn" id="chat-max" aria-pressed="false"
+              data-tip="Auf Fenstergröße vergrößern" aria-label="Auf Fenstergröße vergrößern">
+        <img src="<%= base %>/static/img/window-maximize.svg" alt="" width="16" height="16">
+      </button>
+      <button type="button" class="iconbtn page-min-btn" id="chat-minimize"
+              data-tip="Minimieren" aria-label="Chat minimieren">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+          <rect x="2" y="6.2" width="10" height="1.6" rx=".8" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
   </header>
 
-  <%# .page-body traegt die Fenster-Bildlaufleiste (createWindow haengt sie an
-      JEDES Fenster). OverlayScrollbars baut seine Huelle IN dieses Element und
-      macht es zum Flex-Container — das Zwei-Spalten-Raster darf darum NICHT
-      hier sitzen, sondern erst im Kind darunter (Grundregel in
-      js/core/scrollbars.js). %>
-  <div class="page-body">
-  <div class="chat-split">
+  <%# Kein .page-body: die beiden Flaechen rollen je fuer sich (eigene
+      Bildlaufleisten an Liste und Verlauf) — das Fenster entsteht mit scroll:false. %>
+  <div class="chat-win-body" id="chat-body">
 
-    <%# --- linke Spalte: mit wem ------------------------------------- %>
-    <div class="chat-peers" id="chat-peers">
-      <ul class="chat-peer-list" id="chat-peer-list">
-        <% chatPeers.forEach(function(p){ %>
-        <li>
-          <button type="button" class="chat-peer<%= p.hasKeys ? "" : " chat-peer-nokeys" %>"
-                  data-user="<%= p.username %>" data-name="<%= p.name %>"
-                  data-haskeys="<%= p.hasKeys ? 1 : 0 %>"
-                  aria-label="Gespräch mit <%= p.name %>">
-            <% if (p.hasAvatar) { %>
-            <img class="avatar chat-peer-avatar" src="<%= base %>/avatar/<%= encodeURIComponent(p.username) %>"
-                 alt="" width="28" height="28">
-            <% } else { %>
-            <span class="avatar avatar-initial chat-peer-avatar"><%= p.name.trim().charAt(0).toUpperCase() %></span>
-            <% } %>
-            <span class="chat-peer-name"><%= p.name %></span>
-            <%# Zaehler der ungelesenen Nachrichten dieses Absenders. Immer
-                mitliefern, nur ausgeblendet — js/chat/chat.js schaltet ihn um,
-                sobald etwas ankommt oder gelesen wird. %>
-            <span class="chat-peer-unread"<%= p.unread ? "" : " hidden" %>><%= p.unread > 9 ? "9+" : p.unread %></span>
-          </button>
-        </li>
-        <% }); %>
-      </ul>
-      <% if (!chatPeers.length) { %>
-      <p class="chat-peers-empty muted">Es gibt noch niemanden, mit dem du schreiben könntest.</p>
-      <% } %>
-    </div>
+    <%# --- links: die Chats --- %>
+    <aside class="chat-side">
+      <p class="chat-banner chat-banner-bad" id="chat-insecure" hidden>
+        Diese Seite läuft ohne HTTPS. Verschlüsseln kann der Browser nur über HTTPS
+        (oder auf localhost) – Nachrichten lassen sich so weder lesen noch schreiben.
+      </p>
+      <p class="chat-banner" id="chat-conn" hidden>Verbindung verloren – verbinde neu …</p>
 
-    <%# --- rechte Spalte: das Gespraech ------------------------------- %>
-    <div class="chat-thread">
-      <header class="chat-thread-head" id="chat-thread-head" hidden>
-        <span class="chat-thread-name" id="chat-thread-name"></span>
-        <%# Schloss-Symbol als staendige Zusicherung: was hier steht, hat der
-            Server nie im Klartext gesehen. %>
-        <span class="chat-e2e" data-tip="Ende-zu-Ende verschlüsselt — der Server kann nicht mitlesen"
-              aria-label="Ende-zu-Ende verschlüsselt">
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-            <path d="M3.2 5V3.6a2.8 2.8 0 0 1 5.6 0V5" fill="none" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="2.2" y="5" width="7.6" height="5.4" rx="1.2" fill="currentColor"/>
-          </svg>
-          <span>Ende-zu-Ende</span>
-        </span>
-      </header>
-
-      <div class="chat-log" id="chat-log">
-        <%# In einen Behaelter mit eigener Bildlaufleiste darf nicht
-            hineingeschrieben werden — .chat-log traegt sie, befuellt wird das
-            Element darin (js/core/scrollbars.js). %>
-        <div class="chat-log-body" id="chat-log-body"></div>
-      </div>
-
-      <%# Kommt etwas an, waehrend man zurueckblaettert: nicht ungefragt
-          wegspringen, sondern hier Bescheid geben. Klick rollt ans Ende. %>
-      <button type="button" class="chat-new" id="chat-new" hidden>
-        <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true" focusable="false">
-          <path d="M5.5 1v8M2 6l3.5 3.5L9 6" fill="none" stroke="currentColor"
-                stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span>Neue Nachricht</span>
-      </button>
-
-      <%# Ruhezustand: noch niemand ausgewaehlt %>
-      <%# OHNE Ortsangabe ("links"): im Mobilmodus steht die Liste OBEN, nicht
-          daneben (Abschnitt MOBIL in index.css). Ein Hinweis, der in die
-          falsche Richtung zeigt, ist schlimmer als keiner. %>
-      <p class="chat-empty" id="chat-empty">Wähle aus, mit wem du schreiben möchtest.</p>
-
-      <%# Der Chat ist auf diesem Geraet nicht aufgeschlossen (anderer Browser,
-          Speicher geleert, Passwort anderswo geaendert). Der private
-          Schluessel laesst sich nur mit dem Passwort aus seiner Huelle holen —
-          der Server kann das nicht fuer uns tun. %>
-      <div class="chat-lock" id="chat-lock" hidden>
-        <p class="chat-lock-text" id="chat-lock-text">
-          Zum Lesen deiner Nachrichten wird dein Passwort gebraucht — der
-          Schlüssel liegt nur verschlüsselt auf dem Server.
-        </p>
-        <form class="chat-lock-form" id="chat-lock-form">
-          <input class="field" type="password" id="chat-unlock-pw" placeholder="Passwort"
-                 autocomplete="current-password" aria-label="Passwort zum Entsperren">
-          <button class="btn btn-sm" type="submit">Entsperren</button>
-        </form>
-        <p class="chat-lock-err" id="chat-lock-err" hidden></p>
-        <%# Notausgang: nach einem Passwort-Reset durch einen Admin ist der
-            alte Schluessel unwiederbringlich weg. Dann bleibt nur ein neuer —
-            mit deutlicher Ansage, dass der bisherige Verlauf dabei verloren
-            geht (er waere ohnehin nicht mehr zu oeffnen). %>
-        <%# Als FORMULAR, damit die vorhandene Rueckfrage greift (data-confirm,
-            js/core/confirm.js). data-ajax: bestaetigt wird nicht abgeschickt,
-            sondern ein Ereignis ausgeloest — js/chat/chat.js uebernimmt. %>
-        <form class="chat-lock-resetform" id="chat-lock-reset" hidden data-ajax="1"
-              data-confirm="Neuen Schlüssel erzeugen? Alle bisherigen Nachrichten werden dabei gelöscht — ohne den alten Schlüssel sind sie nicht mehr lesbar.">
-          <button class="chat-lock-reset" type="submit">Passwort vergessen? Neu einrichten</button>
-        </form>
-      </div>
-
-      <form class="chat-compose" id="chat-form" hidden>
-        <textarea class="chat-input" id="chat-input" rows="1" maxlength="4000"
-                  placeholder="Nachricht schreiben …" aria-label="Nachricht"></textarea>
-        <button class="iconbtn chat-send" id="chat-send" type="submit"
-                data-tip="Senden (Enter)" aria-label="Nachricht senden">
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
-            <path d="M2 15.5 16.5 9 2 2.5 2 7.4l9 1.6-9 1.6z" fill="currentColor"/>
-          </svg>
-        </button>
+      <%# Der Schlüssel ist nicht in diesem Browser (neues Gerät, Daten gelöscht):
+          das Relay-Passwort öffnet ihn wieder bzw. legt beim ersten Mal einen an. %>
+      <form class="chat-unlock" id="chat-unlock" hidden>
+        <p class="chat-unlock-text" id="chat-unlock-text"></p>
+        <div class="chat-unlock-row">
+          <input class="field" type="password" id="chat-unlock-pw" autocomplete="current-password"
+                 maxlength="200" placeholder="Relay-Passwort" aria-label="Relay-Passwort">
+          <button type="submit" class="btn btn-sm" id="chat-unlock-go">Öffnen</button>
+        </div>
+        <p class="chat-unlock-err" id="chat-unlock-err" hidden></p>
       </form>
-      <p class="chat-note" id="chat-note" hidden></p>
-    </div>
 
+      <div class="chat-side-tools">
+        <input class="field field-sm" type="search" id="chat-filter" autocomplete="off"
+               placeholder="Chats durchsuchen" aria-label="Chats durchsuchen">
+        <button type="button" class="btn btn-sm" id="chat-new" data-tip="Neuer Chat">
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
+          Neu
+        </button>
+      </div>
+      <div class="chat-chips" id="chat-chips" role="group" aria-label="Welche Chats" hidden>
+        <button type="button" class="chat-chip" data-show="all" aria-pressed="true">Alle</button>
+        <button type="button" class="chat-chip" data-show="unread" aria-pressed="false">Ungelesen<span class="chat-chip-count"></span></button>
+        <button type="button" class="chat-chip" data-show="groups" aria-pressed="false">Gruppen</button>
+      </div>
+      <%# Behälter trägt die Bildlaufleiste, befüllt wird die Liste darin (js/core/scrollbars.js) %>
+      <div class="chat-list-scroll" id="chat-list-scroll">
+        <ul class="chat-list" id="chat-list"></ul>
+      </div>
+      <p class="chat-empty" id="chat-list-empty" hidden>Noch keine Chats.</p>
+      <p class="chat-empty" id="chat-list-nomatch" hidden>Kein Chat passt dazu.</p>
+    </aside>
+
+    <%# --- rechts: ein Gespräch --- %>
+    <section class="chat-main">
+      <div class="chat-none" id="chat-none">
+        <img src="<%= base %>/static/img/chat.svg" alt="" width="48" height="48">
+        <p>Wähle links einen Chat – oder fang mit „Neu“ einen an.</p>
+        <p class="muted">Nachrichten sind Ende-zu-Ende-verschlüsselt: lesen kann sie nur,
+          wer im Chat ist – der Server nicht.</p>
+      </div>
+
+      <div class="chat-thread" id="chat-thread" hidden>
+        <header class="chat-thread-head">
+          <button type="button" class="iconbtn chat-back" id="chat-back" aria-label="Zurück zur Liste" data-tip="Zurück">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          </button>
+          <button type="button" class="chat-title" id="chat-title" data-tip="Über diesen Chat">
+            <span class="chat-title-avatar" id="chat-title-avatar"></span>
+            <span class="chat-title-text">
+              <strong id="chat-title-name"></strong>
+              <small id="chat-title-sub"></small>
+            </span>
+          </button>
+        </header>
+        <p class="chat-banner" id="chat-notice" hidden></p>
+        <div class="chat-log-scroll" id="chat-log-scroll">
+          <div class="chat-log" id="chat-log" role="log" aria-live="polite"></div>
+        </div>
+        <div class="chat-typing" id="chat-typing" aria-live="polite"></div>
+        <form class="chat-compose" id="chat-compose">
+          <div class="chat-compose-field">
+            <button type="button" class="iconbtn chat-emoji-btn" id="chat-emoji-btn"
+                    aria-label="Emoji einfügen" aria-expanded="false" data-tip="Emoji">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8.2 14.2c.9 1.5 2.2 2.3 3.8 2.3s2.9-.8 3.8-2.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+            <textarea class="chat-input" id="chat-input" rows="1" autocomplete="off"
+                      enterkeyhint="enter" aria-label="Nachricht"></textarea>
+          </div>
+          <span class="chat-counter" id="chat-counter"></span>
+          <button type="submit" class="chat-send" id="chat-send" aria-label="Senden" data-tip="Senden">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/></svg>
+          </button>
+          <%# Emoji-Auswahl: dieselbe wie im Notiz-Editor (js/notes/emoji.js).
+              Behälter trägt die Bildlaufleiste, die Gruppen kommen in den Rumpf. %>
+          <div class="emoji-panel chat-emoji-panel" id="chat-emoji-panel" role="dialog"
+               aria-label="Emoji auswählen" hidden>
+            <div class="emoji-panel-body"></div>
+          </div>
+        </form>
+      </div>
+    </section>
   </div>
-  </div><%# Ende .page-body %>
 </div>
+
+<%# Ein Dialog für alles Weitere (neuer Chat, Über diesen Chat, Leute
+    hinzufügen, Einstellungen) — Relays Dialog-Gestell, den Inhalt baut
+    js/chat/dialoge.js jedes Mal neu. %>
+<dialog id="dlg-chat" class="dialog dialog-chat">
+  <header class="dialog-head">
+    <img src="<%= base %>/static/img/chat.svg" alt="" width="22" height="22">
+    <h2 id="dlg-chat-title"></h2>
+    <form method="dialog">
+      <button class="dialog-x" aria-label="Schließen">×</button>
+    </form>
+  </header>
+  <div class="dialog-chat-body" id="dlg-chat-body"></div>
+</dialog>

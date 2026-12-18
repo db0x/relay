@@ -66,11 +66,11 @@
              type="password" placeholder="Aktuelles Passwort"
              autocomplete="current-password" required>
       <input class="field<%= pwError === "new" ? " field-invalid" : "" %>" name="new1"
-             type="password" placeholder="Neues Passwort (min. 8 Zeichen)"
-             autocomplete="new-password" required minlength="8">
+             type="password" placeholder="Neues Passwort (min. 12 Zeichen, Aa1!)"
+             autocomplete="new-password" required minlength="12">
       <input class="field<%= pwError === "new" ? " field-invalid" : "" %>" name="new2"
              type="password" placeholder="Neues Passwort (wiederholen)"
-             autocomplete="new-password" required minlength="8">
+             autocomplete="new-password" required minlength="12">
       <button class="btn btn-sm dialog-submit">Ändern</button>
     </form>
   </details>
