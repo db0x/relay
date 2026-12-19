@@ -17,6 +17,10 @@ module.exports = {
   CIRCLE_CONTAINER: "relay-e2e-circle",
   CIRCLE_IMAGE: "relay-e2e-circle",
   NETWORK: "relay-e2e",
+  // Zweites Backend mit BASE_PATH (unterpfad.spec.js startet und stoppt es
+  // selbst; Setup/Teardown raeumen nur Reste eines abgebrochenen Laufs weg).
+  BASEPATH_CONTAINER: "relay-e2e-unterpfad",
+  BASEPATH_PORT: process.env.RELAY_TEST_BASEPATH_PORT || "5996",
   CIRCLE_SECRET: "e2e-circle-secret-e2e-circle-secret",
   PORT,
   EXTERNAL,

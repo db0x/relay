@@ -14,7 +14,7 @@ const path = require("path");
 
 const {
   CONTAINER, IMAGE, PORT, BASE_URL, EXTERNAL,
-  CIRCLE_CONTAINER, CIRCLE_IMAGE, NETWORK, CIRCLE_SECRET,
+  CIRCLE_CONTAINER, CIRCLE_IMAGE, NETWORK, CIRCLE_SECRET, BASEPATH_CONTAINER,
 } = require("./test-env");
 
 const REPO_ROOT = path.join(__dirname, "..");
@@ -56,7 +56,7 @@ module.exports = async () => {
   docker(["build", "-t", CIRCLE_IMAGE, path.join(REPO_ROOT, "circle")], { stdio: "inherit" });
 
   // Reste eines abgebrochenen Laufs wegraeumen (rm -f meckert nicht, wenn nichts da ist)
-  try { docker(["rm", "-f", "-v", CONTAINER, CIRCLE_CONTAINER]); } catch (e) { /* war nicht da */ }
+  try { docker(["rm", "-f", "-v", CONTAINER, CIRCLE_CONTAINER, BASEPATH_CONTAINER]); } catch (e) { /* war nicht da */ }
   try { docker(["network", "rm", NETWORK]); } catch (e) { /* war nicht da */ }
   docker(["network", "create", NETWORK]);
 
