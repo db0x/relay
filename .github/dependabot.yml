@@ -26,9 +26,18 @@ updates:
     open-pull-requests-limit: 5
     # Patch- und Minor-Staende gebuendelt: einzelne PRs fuer jede
     # Kleinigkeit liest am Ende niemand mehr, und genau dann rutscht das
-    # Wichtige durch. Hauptversionen bleiben bewusst einzeln — die koennen
-    # brechen und gehoeren einzeln angesehen (multer 1.x -> 2.x war so ein
-    # Fall).
+    # Wichtige durch.
+    #
+    # Hauptversionen gar nicht als PR (seit 2026-12-19): sie brechen fast
+    # immer etwas (express 5, ejs 7, marked 18, bcryptjs 3, helmet 9 —
+    # multer 1.x -> 2.x war auch so ein Fall) und sind jedes Mal ein eigener
+    # Umbau. Als PR lagen sie nur herum; "ignore this major version" half
+    # nicht, danach kam die naechstkleinere (marked 17). Solche Spruenge
+    # machen wir bewusst, wenn sie dran sind. Sicherheitsluecken meldet
+    # GitHub unabhaengig davon (Dependabot alerts).
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       kleinkram:
         patterns: ["*"]
