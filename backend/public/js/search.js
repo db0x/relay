@@ -1,4 +1,4 @@
-// Suche mit Autovervollstaendigung im Anwendungs-Menue.
+// Suche mit Autovervollstaendigung im Suchfeld der Kopfleiste.
 //
 // Der Server (GET /search) liefert je Treffer schon alles zum Oeffnen — und
 // zwar in denselben Feldern, die auch die Dateiliste benutzt. Darum bauen wir
@@ -29,31 +29,19 @@ export function initSearch(config) {
   var token = 0;   // nur die Antwort zur zuletzt gestellten Frage zaehlt
   var active = -1; // Tastatur-Auswahl
 
-  // --- Hoehe der Trefferliste weich fahren ---------------------------------
-  // Die Hoehe wird als PIXELWERT gesetzt statt per Klasse auf auto: nur so
-  // laeuft der Uebergang auch dann, wenn sich die Trefferzahl beim Tippen
-  // aendert (8 -> 3 -> 1). Zwischen zwei "auto" wuerde CSS gar nichts merken.
-  // Gemessen wird das innere Element — dessen max-height deckelt schon.
+  // Die Treffer stehen in einem Ausklapp-Kasten unter dem Feld (#app-search-out).
+  // Offen ist er, solange es etwas zu zeigen gibt (Treffer oder "Nichts gefunden").
   function applyHeight() {
-    if (!out) return;
-    var inner = out.firstElementChild;
-    var offen = !list.hidden || !empty.hidden;
-    out.style.height = offen ? inner.getBoundingClientRect().height + "px" : "0px";
+    if (out) out.hidden = list.hidden && empty.hidden;
   }
 
-  // Zu heisst: Behaelter faehrt auf 0. Den Inhalt raeumen wir erst NACH dem
-  // Zufahren weg — sonst klappt es hart zusammen statt zu gleiten.
-  var clearTimer = null;
   function clear() {
-    if (out) out.style.height = "0px";
+    if (out) out.hidden = true;
     input.setAttribute("aria-expanded", "false");
     active = -1;
-    clearTimeout(clearTimer);
-    clearTimer = setTimeout(function () {
-      list.innerHTML = "";
-      list.hidden = true;
-      empty.hidden = true;
-    }, 260);
+    list.innerHTML = "";
+    list.hidden = true;
+    empty.hidden = true;
   }
 
   function items() {
@@ -118,7 +106,6 @@ export function initSearch(config) {
     bindVideoOpen(list);
     bindAudioOpen(list);
 
-    clearTimeout(clearTimer); // ein neues Ergebnis hebt ein laufendes Zufahren auf
     list.hidden = !hits.length;
     empty.hidden = !!hits.length;
     applyHeight();
@@ -140,21 +127,9 @@ export function initSearch(config) {
     timer = setTimeout(function () { search(q); }, DEBOUNCE);
   });
 
-  // Tastensteuerung am DOKUMENT, in der Capture-Phase — nicht am Eingabefeld.
-  //
-  // Warum: waehrend die Trefferliste aufgeht, baut OverlayScrollbars den
-  // Behaelter um; dabei rutscht der Fokus fuer einen Wimpernschlag auf <body>.
-  // Haengt die Steuerung am Feld, laufen Pfeiltaste und Enter in genau diesem
-  // Moment ins Leere — der Treffer wird markiert, aber Enter tut nichts.
-  // Capture, damit Escape wie bisher zuerst die Suche raeumt und erst danach
-  // (beim zweiten Mal) das Menue schliesst: der Escape-Handler von
-  // core/dialogs.js haengt am Dokument und wuerde sonst vorher zuschlagen.
-  document.addEventListener("keydown", function (e) {
-    var panel = document.getElementById("app-panel");
-    if (!panel || panel.hidden) return;   // nur bei offenem Anwendungs-Menue
-    // Die Anwendungs-Kacheln sind Knoepfe und behalten ihre eigene Enter-Taste
-    if (e.target.closest && e.target.closest(".app-btn")) return;
-
+  // Tasten am Feld: Pfeile waehlen, Enter oeffnet, Escape raeumt erst die
+  // Suche und gibt beim zweiten Mal den Fokus ab.
+  input.addEventListener("keydown", function (e) {
     if (e.key === "ArrowDown") { e.preventDefault(); highlight(active + 1); return; }
     if (e.key === "ArrowUp") { e.preventDefault(); highlight(active - 1); return; }
     if (e.key === "Enter") {
@@ -165,53 +140,36 @@ export function initSearch(config) {
       return;
     }
     if (e.key === "Escape") {
-      // Erst die Vorschlaege wegraeumen, das Menue bleibt offen. Ist nichts
-      // mehr da, soll Escape wie ueberall das Menue schliessen -> durchlassen.
-      if (!list.hidden || input.value) {
-        e.stopPropagation();
-        input.value = "";
-        clear();
-      }
+      e.stopPropagation();
+      if (!list.hidden || input.value) { input.value = ""; clear(); }
+      else input.blur();
     }
-  }, true);
-
-  // Waehrend die Trefferliste aufgeht, baut OverlayScrollbars den Behaelter um
-  // und die Hoehe animiert — in diesem Moment verliert das Feld gelegentlich
-  // fuer einen Wimpernschlag den Fokus (focusout OHNE Ziel, Fokus faellt auf
-  // <body>). Wer dann tippt oder Pfeil/Enter drueckt, laeuft ins Leere. Also
-  // zurueckholen — aber nur, wenn der Fokus wirklich nirgendwo gelandet ist.
-  input.addEventListener("focusout", function (e) {
-    if (e.relatedTarget) return; // bewusst woandershin gegangen
-    var panel = document.getElementById("app-panel");
-    if (!panel || panel.hidden) return; // Menue zu, nichts zu retten
-    setTimeout(function () {
-      if (!panel.hidden && document.activeElement === document.body) input.focus();
-    }, 0);
   });
 
-  // Ein angeklickter Treffer schliesst das Menue. Der Link navigiert ohnehin;
-  // Notiz und Bild oeffnen einen Dialog — der darf nicht hinter dem offenen
-  // Menue liegen.
+  // Ein angeklickter Treffer raeumt die Suche. Der Link navigiert ohnehin;
+  // Notiz und Bild oeffnen einen Dialog.
   list.addEventListener("click", function (e) {
-    if (e.target.closest(".app-hit")) closeMenus();
+    if (!e.target.closest(".app-hit")) return;
+    closeMenus();
+    input.value = "";
+    clear();
   });
 
-  // Menue frisch oeffnen heisst: leeres Feld, Fokus drin.
-  var btn = document.getElementById("app-menu-btn");
-  if (btn) {
-    btn.addEventListener("click", function () {
-      input.value = "";
-      // hart zuruecksetzen: beim Oeffnen soll nichts nachwehen
-      clearTimeout(clearTimer);
-      list.innerHTML = ""; list.hidden = true; empty.hidden = true;
-      if (out) out.style.height = "0px";
-      input.setAttribute("aria-expanded", "false");
-      active = -1;
-      // erst nach dem Einblenden fokussieren (bindMenuButtons schaltet hidden)
-      setTimeout(function () {
-        var panel = document.getElementById("app-panel");
-        if (panel && !panel.hidden) input.focus();
-      }, 0);
-    });
-  }
+  // Klick daneben schliesst den Kasten, Zurueck ins Feld zeigt ihn wieder.
+  document.addEventListener("click", function (e) {
+    if (out && !out.hidden && !e.target.closest(".relay-suche")) out.hidden = true;
+  });
+  input.addEventListener("focus", function () {
+    if (input.value.trim() && list.children.length) applyHeight();
+  });
+
+  // Tastenkuerzel "/" springt ins Suchfeld (wie bei vielen Web-Apps), ausser
+  // man tippt gerade woanders.
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target;
+    if (t.closest && t.closest("input,textarea,select,[contenteditable],.CodeMirror")) return;
+    e.preventDefault();
+    input.focus();
+  });
 }

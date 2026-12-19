@@ -73,14 +73,15 @@ server {
         # Zone: MUSS hier stehen und MUSS "wan" sein. Wuerde die Kopfzeile
         # weggelassen, koennte ein Aufrufer sie selbst mitschicken und sich
         # als Heimnetz ausgeben. Relay wertet sie nur mit TRUST_PROXY aus.
-        # Der Chat haelt eine lange offene Verbindung (Server-Sent Events,
-        # GET /relay/chat/stream). Damit die Ereignisse SOFORT durchgehen und
-        # nicht nach 60 s abgeschnitten werden:
+        # Der Messenger (circle, /relay/circle/) haelt einen WebSocket offen —
+        # Relay reicht ihn an den circle-Container durch (backend/circle.js).
+        # Ohne Upgrade/Connection kaeme er nie zustande, ohne den langen
+        # Timeout risse er nach 60 s Stille ab. Relay prueft dabei die
+        # Herkunft (Origin gegen Host) — darum muss Host $host bleiben.
         proxy_http_version 1.1;
-        proxy_set_header Connection "";
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
         proxy_read_timeout 1h;
-        # Die Pufferung schaltet Relay je Antwort selbst ab (Kopfzeile
-        # X-Accel-Buffering: no) — nur der Ereignisstrom, nicht die ganze App.
         proxy_set_header X-Relay-Zone wan;
     }
 
@@ -161,14 +162,15 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-        # Der Chat haelt eine lange offene Verbindung (Server-Sent Events,
-        # GET /relay/chat/stream). Damit die Ereignisse SOFORT durchgehen und
-        # nicht nach 60 s abgeschnitten werden:
+        # Der Messenger (circle, /relay/circle/) haelt einen WebSocket offen —
+        # Relay reicht ihn an den circle-Container durch (backend/circle.js).
+        # Ohne Upgrade/Connection kaeme er nie zustande, ohne den langen
+        # Timeout risse er nach 60 s Stille ab. Relay prueft dabei die
+        # Herkunft (Origin gegen Host) — darum muss Host $host bleiben.
         proxy_http_version 1.1;
-        proxy_set_header Connection "";
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
         proxy_read_timeout 1h;
-        # Die Pufferung schaltet Relay je Antwort selbst ab (Kopfzeile
-        # X-Accel-Buffering: no) — nur der Ereignisstrom, nicht die ganze App.
         proxy_set_header X-Relay-Zone lan;
     }
 

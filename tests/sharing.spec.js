@@ -50,8 +50,9 @@ test.describe("Freigaben", () => {
   test("Freigabe zum Bearbeiten kommt beim Empfaenger an", async ({ page, browser }) => {
     await shareFile(page, filename, bob.username, "edit");
     await expectFlash(page, "freigegeben");
-    // beim Besitzer als "geteilt" markiert
-    await expect(fileRow(page, filename)).toContainText("geteilt");
+    // beim Besitzer als geteilt markiert: Avatar-Stapel der Empfaenger
+    await expect(fileRow(page, filename).locator(".share-stapel"))
+      .toHaveAttribute("aria-label", "geteilt mit 1");
 
     const { context, page: bobPage } = await openAs(browser, bob);
     const row = fileRow(bobPage, filename);
@@ -138,9 +139,8 @@ test.describe("Freigaben", () => {
     await shareFile(page, filename, bob.username, "edit");
     const { context, page: bobPage } = await openAs(browser, bob);
 
-    // Geklickt wird das Label: die echte Checkbox liegt hinter dem
-    // Custom-Switch (.switch-ui), genau wie ein Mensch es antippen wuerde.
-    const filterSwitch = bobPage.locator(".list-footer .switch-label");
+    // Bootstraps Schalter im Kopf der Dateiansicht (form-switch)
+    const filterSwitch = bobPage.locator("#own-only");
     await expect(fileRow(bobPage, filename)).toBeVisible();
 
     await filterSwitch.click();

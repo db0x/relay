@@ -1,12 +1,10 @@
 // Laeuft Relay gerade in der Voltage-Runtime (unserem AppImage) statt in einem
 // Browser-Tab?
 //
-// Der Unterschied ist keine Spielerei: Relay bringt einen eigenen, in der Seite
-// gezeichneten Fenstermanager mit (core/window.js) — Dateiliste, Board, Chat und
-// der Editor sind verschiebbare Pseudo-Fenster. In einem Browser-Tab ist das die
-// richtige Antwort, denn dort gibt es nichts anderes. In der App dagegen ist es
-// die Nachbildung von etwas, das der Rechner schon hat: echte Fenster, mit
-// Taskleiste, Alt-Tab und eigenen Bildschirmen.
+// Der Unterschied ist keine Spielerei: im Browser-Tab oeffnet Relay Dokumente in
+// seiner Ansicht "Dokument" (js/files/editor-view.js). In der App kann ein
+// Dokument stattdessen ein echtes Fenster bekommen, mit Taskleiste, Alt-Tab und
+// eigenen Bildschirmen.
 //
 // Voltage meldet sich deshalb der Seite. Das Merkmal kommt aus dem Preload und
 // steht schon VOR dem ersten Skript bereit (additionalArguments) — es muss also

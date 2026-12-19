@@ -1,5 +1,5 @@
 <% if (isAdmin) { %>
-<dialog id="dlg-settings" class="dialog dialog-xwide dialog-glass">
+<dialog id="dlg-settings" class="dialog dialog-xwide">
   <header class="dialog-head">
     <img src="<%= base %>/static/img/settings.svg" alt="" width="22" height="22">
     <h2>Einstellungen</h2>
@@ -29,7 +29,7 @@
           <% }); %>
         </div>
       </div>
-      <button class="btn btn-sm dialog-submit">Speichern</button>
+      <button class="btn btn-primary btn-sm dialog-submit">Speichern</button>
     </form>
   </section>
 </dialog>

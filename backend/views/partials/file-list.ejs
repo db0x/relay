@@ -1,73 +1,111 @@
-<%# page-min schon serverseitig setzen: so ist die Karte beim Laden gar nicht
-    erst da, statt kurz aufzublitzen und dann von JS eingeklappt zu werden. %>
-<%# data-dir: der gerade angezeigte Ordner. Die AJAX-Ordnernavigation liest ihn
-    nach dem Tausch aus und zieht die versteckten dir-Felder der Dialoge
-    ausserhalb von #page nach (js/folder-nav.js: syncDirFields).
-    data-fp: Fingerabdruck dieses Standes. js/folder-nav.js fragt im Takt
-    GET /changed und laedt die Liste nur nach, wenn der Wert abweicht. %>
-<div class="page<%= pageLayout && pageLayout.minimized ? " page-min" : "" %>" id="page" data-dir="<%= curDir %>" data-fp="<%= listFp %>"<% if (pageLayout) { %> data-x="<%= pageLayout.x %>" data-y="<%= pageLayout.y %>"<% if (pageLayout.w) { %> data-w="<%= pageLayout.w %>" data-h="<%= pageLayout.h %>"<% } %><% } %>>
-  <%# Titelleiste: zugleich Greif-Flaeche zum Verschieben (der Minimieren-Knopf
-      ist ein <button> und damit von der Zieh-Logik ausgenommen, siehe
-      pageDragSkip in js/desktop-layout.js) %>
-  <header class="page-head">
-    <img src="<%= base %>/static/img/file-manager.svg" alt="" width="22" height="22">
-    <h2 class="page-title">Meine Dateien</h2>
-    <%# Die "neu"-Icons sind in das Anwendungs-Menue am Logo umgezogen
-        (partials/topbar.ejs). Hier bleiben die Aktionen, die auf den GERADE
-        angezeigten Ordner wirken. Sie stehen bewusst hier statt in der Topbar
-        — und weil sie damit innerhalb von #page liegen, tauscht die AJAX-
-        Ordnernavigation sie beim Ordnerwechsel mit aus; das versteckte
-        dir-Feld zeigt so immer auf den richtigen
-        Ordner (siehe syncDirFields in js/folder-nav.js fuer die Dialoge,
-        die ausserhalb liegen). %>
-    <%# page-head-end: alles ab hier rueckt an den rechten Rand (margin-left:auto) %>
-    <%# In der Bibliothek (?p=lib:...) faellt die ganze Gruppe weg: dort wird
-        nur gelesen, es gibt weder Hochladen noch Neuer Ordner. %>
-    <div class="page-actions page-head-end"<%= libMode ? " hidden" : "" %>>
+<%# Ansicht "Dateien": die Uebersicht, in der Relay immer startet.
+    id="page" bleibt: die AJAX-Ordnernavigation tauscht den INHALT dieser
+    Section (js/folder-nav.js), Kopfleiste und Fusszeile bleiben stehen.
+    data-dir: der gerade angezeigte Ordner (syncDirFields zieht die
+    dir-Felder der Dialoge ausserhalb nach). data-fp: Fingerabdruck dieses
+    Standes — js/folder-nav.js fragt im Takt GET /changed und laedt nur nach,
+    wenn der Wert abweicht.
+    data-ordner/-dateien/-groesse/-speicher: Zahlen fuer die Fusszeile
+    (js/core/status.js). %>
+<% var zahlOrdner = files.filter(function(f){ return f.isDir; }).length;
+   var zahlDateien = files.length - zahlOrdner;
+   var summeBytes = files.reduce(function(s, f){ return s + (f.isDir ? 0 : (f.sizeBytes || 0)); }, 0); %>
+<section class="ansicht ansicht-dateien" id="page" data-ansicht-name="Dateien"
+         data-dir="<%= curDir %>" data-fp="<%= listFp %>"
+         data-ordner="<%= zahlOrdner %>" data-dateien="<%= zahlDateien %>" data-groesse="<%= summeBytes %>"
+         data-speicher="<%= speicherBelegt %>">
+  <div class="ansicht-kopf">
+    <%# Brotkrumen: Bootstraps breadcrumb. Die Links sind normale ?p=-Links;
+        js/folder-nav.js faengt sie ab und tauscht nur den Inhalt. %>
+    <nav aria-label="Ordner" class="ansicht-titel">
+      <ol class="breadcrumb mb-0">
+        <% crumbs.forEach(function(c, i){ %>
+          <% if (i === crumbs.length - 1) { %>
+          <li class="breadcrumb-item active" aria-current="page"><h1 class="h5 mb-0 d-inline"><%= c.label %></h1></li>
+          <% } else { %>
+          <li class="breadcrumb-item"><a class="crumb" href="<%= c.href %>"><%= c.label %></a></li>
+          <% } %>
+        <% }); %>
+      </ol>
+    </nav>
+    <%# Aktionen auf den GERADE angezeigten Ordner. Weil sie in #page liegen,
+        tauscht die Ordnernavigation sie mit — das versteckte dir-Feld zeigt
+        so immer auf den richtigen Ordner. In der Bibliothek (?p=lib:...)
+        wird nur gelesen: keine Aktionen. %>
+    <div class="ansicht-aktionen"<%= libMode ? " hidden" : "" %>>
+      <% if (files.some(function(f){ return !f.isOwner && !f.isLib; })) { %>
+      <%# Filter nur, wenn es ueberhaupt Freigaben anderer gibt %>
+      <div class="form-check form-switch mb-0 me-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="own-only">
+        <label class="form-check-label small" for="own-only">Nur eigene</label>
+      </div>
+      <% } %>
       <%# ein Knopf: oeffnet die Dateiauswahl, die Auswahl laedt sofort hoch
-          (js/files/upload.js). `multiple`: mehrere Dateien auf einmal —
-          Obergrenze und Groessenpruefung stehen in data-max-mb/data-max-files
-          und ebenso im Backend (routes/browse.js). %>
+          (js/files/upload.js). Obergrenzen stehen in data-max-mb/-files und
+          ebenso im Backend (routes/browse.js). %>
+      <%# Hochladen und Neuer Ordner gehoeren zusammen: EINE Leiste (index.css, .btn-leiste) %>
+      <div class="btn-leiste">
       <form class="upload-form" action="<%= base %>/upload?_csrf=<%= csrf %>" method="post" enctype="multipart/form-data"
             data-max-mb="<%= maxUploadMb %>" data-max-files="<%= maxUploadFiles %>">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <input type="hidden" name="dir" value="<%= curDir %>">
         <input type="file" name="file" accept="<%= uploadAccept %>" multiple hidden>
-        <button type="button" class="btn btn-secondary btn-sm upload-btn" data-tip="Dateien hochladen" aria-label="Dateien hochladen">
-          <img class="btn-icon" src="<%= base %>/static/img/upload.svg" alt="" width="16" height="16"><span class="tool-label">Hochladen</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm upload-btn" aria-label="Dateien hochladen">
+          <span class="btn-ico btn-ico-hochladen" aria-hidden="true"></span><span class="d-none d-sm-inline">Hochladen</span>
         </button>
       </form>
-      <button type="button" class="btn btn-secondary btn-sm" data-dialog="dlg-mkdir" data-tip="Neuer Ordner" aria-label="Neuer Ordner">
-        <img class="btn-icon" src="<%= base %>/static/img/folder.svg" alt="" width="16" height="16"><span class="tool-label">Neuer Ordner</span>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-dialog="dlg-mkdir" aria-label="Neuer Ordner">
+        <span class="btn-ico btn-ico-ordner-neu" aria-hidden="true"></span><span class="d-none d-sm-inline">Neuer Ordner</span>
       </button>
+      </div>
     </div>
-    <button type="button" class="iconbtn page-min-btn" id="page-minimize"
-            data-tip="Minimieren" aria-label="Dateiliste minimieren">
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
-        <rect x="2" y="6.2" width="10" height="1.6" rx=".8" fill="currentColor"/>
-      </svg>
-    </button>
-  </header>
+  </div>
 
-  <% if (crumbs.length > 1) { %>
-  <nav class="crumbs">
-    <% crumbs.forEach(function(c, i){ %>
-      <% if (i) { %><span class="crumb-sep">/</span><% } %>
-      <% if (i === crumbs.length - 1) { %>
-      <span class="crumb current"><%= c.label %></span>
-      <% } else { %>
-      <a class="crumb" href="<%= c.href %>"><%= c.label %></a>
+  <%# AB md (Rechner): Ordner als Kacheln oben, darunter nur Dateien.
+      Auf dem Telefon bleiben Ordner Zeilen der Liste (tr.row-dir) — die
+      Kacheln sind dort aus, die Zeilen hier an (d-md-none). Doppelt im
+      Markup, weil es zwei Formen sind; die Handler sitzen delegiert am
+      Dokument und bedienen beide. %>
+  <% var ordnerListe = files.filter(function(f){ return f.isDir; });
+     var dateiListe = files.filter(function(f){ return !f.isDir; }); %>
+  <% if (ordnerListe.length) { %>
+  <h2 class="liste-abschnitt d-none d-md-block">Ordner</h2>
+  <div class="ordner-kacheln d-none d-md-grid">
+    <% ordnerListe.forEach(function(f){ %>
+    <div class="ordner-kachel<%= f.isLib ? " ordner-lib" : "" %>">
+      <img class="ficon" src="<%= base %>/static/img/<%= f.icon %>.svg" alt="" width="28" height="28">
+      <span class="ordner-text">
+        <a class="fname" href="<%= f.isLib ? f.href : base + "/?p=" + encodeURIComponent(f.relpath) %>"><%= f.label %></a>
+        <span class="ordner-meta"><%= f.isLib ? ("Bibliothek" + (f.libHint ? " · " + f.libHint : "")) : f.size %></span>
+      </span>
+      <% if (!f.isLib) { %>
+      <div class="row-menu">
+        <button type="button" class="iconbtn row-menu-btn" aria-haspopup="true"
+                aria-expanded="false" data-tip="Aktionen" aria-label="Aktionen">
+          <img src="<%= base %>/static/img/open-menu.svg" alt="" width="16" height="16">
+        </button>
+        <div class="menu-panel row-menu-panel" hidden>
+          <form class="del-form" action="<%= base %>/rmdir/<%= encPath(f.relpath) %>" method="post"
+                data-confirm="Ordner „<%= f.label %>“ löschen? Das geht nur, wenn er leer ist.">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input type="hidden" name="dir" value="<%= curDir %>">
+            <button class="menu-item menu-item-ico menu-item-danger">
+              <img src="<%= base %>/static/img/delete.svg" alt="" width="16" height="16">Löschen
+            </button>
+          </form>
+        </div>
+      </div>
       <% } %>
+    </div>
     <% }); %>
-  </nav>
+  </div>
+  <% if (dateiListe.length) { %><h2 class="liste-abschnitt d-none d-md-block">Dateien</h2><% } %>
   <% } %>
 
-  <%# Nur der Rumpf rollt — Titelleiste, Brotkrumen und Fusszeile bleiben
-      stehen (siehe .page/.page-body in index.css). Die Bildlaufleiste haengt
-      an DIESEM Element, nicht am Fenster (js/core/window.js). %>
-  <div class="page-body">
-  <div class="table-wrap">
-    <table class="files">
+  <%# Ohne Dateien zeigt der Rechner nur die Kacheln — die Karte waere dort leer %>
+  <div class="card ansicht-karte<%= (ordnerListe.length && !dateiListe.length) ? " nur-ordner" : "" %>">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 files">
       <thead>
         <tr>
           <% columns.forEach(function(c){ %>
@@ -86,7 +124,15 @@
             Freigaben ANDERER NUTZER. Die Bibliothek gehoert dem Server und
             bleibt davon unberuehrt, sonst liesse ein aktiver Filter in ihr
             eine komplett leere Liste zurueck. %>
-        <tr<%- (f.isOwner || f.isLib) ? (f.isLib ? ' class="row-lib"' : "") : ' class="row-foreign"' %>>
+        <% var zk = [];
+           if (f.isLib) zk.push("row-lib"); else if (!f.isOwner) zk.push("row-foreign");
+           if (f.isDir) zk.push("row-dir");
+           // Anzeige: Endung abgeschwaecht, bei Notizen ganz weg (sie sind
+           // am Symbol zu erkennen, ".md" ist Technik)
+           var stamm = f.label, endung = "";
+           if (f.isNote) stamm = f.label.replace(/\.md$/i, "");
+           else if (!f.isDir) { var pk = f.label.lastIndexOf("."); if (pk > 0) { stamm = f.label.slice(0, pk); endung = f.label.slice(pk); } } %>
+        <tr<%- zk.length ? ' class="' + zk.join(" ") + '"' : "" %>>
           <td class="col-name">
             <div class="file-cell">
               <%# Notizen als <use> aufs <symbol> — nur so traegt das Icon die
@@ -110,58 +156,58 @@
                 <%# Bibliothek zuerst: ihre Links haengen an eigenen Routen und
                     stehen fertig im Zeilen-Objekt (routes/browse.js: libRow) %>
                 <% if (f.isLib && f.isDir) { %>
-                <a class="fname" href="<%= f.href %>"><%= f.label %></a>
+                <a class="fname" href="<%= f.href %>"><%= stamm %><span class="fext"><%= endung %></span></a>
                 <% } else if (f.isLib && f.isVideo) { %>
                 <button type="button" class="fname video-open"
                         data-src="<%= f.src %>" data-download="<%= f.download %>"
-                        data-label="<%= f.label %>"><%= f.label %></button>
+                        data-label="<%= f.label %>"><%= stamm %><span class="fext"><%= endung %></span></button>
                 <% } else if (f.isLib && f.isAudio) { %>
                 <%# Ton: eigener Dialog mit Wiedergabeliste — die uebrigen
                     Tondateien DIESER Liste bilden sie (js/files/audio-view.js) %>
                 <button type="button" class="fname audio-open"
                         data-src="<%= f.src %>" data-download="<%= f.download %>"
-                        data-label="<%= f.label %>"><%= f.label %></button>
+                        data-label="<%= f.label %>"><%= stamm %><span class="fext"><%= endung %></span></button>
                 <% } else if (f.isLib && f.isImage) { %>
                 <button type="button" class="fname image-open"
                         data-src="<%= f.src %>" data-download="<%= f.download %>"
-                        data-label="<%= f.label %>"><%= f.label %></button>
+                        data-label="<%= f.label %>"><%= stamm %><span class="fext"><%= endung %></span></button>
                 <% } else if (f.isLib && f.isDoc) { %>
                 <%# Dokumente, Tabellen, PDF: Euro-Office-ANSICHT (read-only),
                     genau wie bei eigenen Dateien — nur ohne Bearbeiten %>
-                <a class="fname" href="<%= f.edit %>"><%= f.label %></a>
+                <a class="fname" href="<%= f.edit %>"><%= stamm %><span class="fext"><%= endung %></span></a>
                 <% } else if (f.isLib) { %>
                 <%# alles Uebrige aus der Bibliothek: herunterladen %>
-                <a class="fname" href="<%= f.download %>"><%= f.label %></a>
+                <a class="fname" href="<%= f.download %>"><%= stamm %><span class="fext"><%= endung %></span></a>
                 <% } else if (f.isDir) { %>
-                <a class="fname" href="<%= base %>/?p=<%= encodeURIComponent(f.relpath) %>"><%= f.label %></a>
+                <a class="fname" href="<%= base %>/?p=<%= encodeURIComponent(f.relpath) %>"><%= stamm %><span class="fext"><%= endung %></span></a>
                 <% } else if (f.isNote) { %>
                 <button type="button" class="fname note-open" data-owner="<%= f.owner %>"
                         data-rel="<%= f.relpath %>" data-label="<%= f.label %>"
                         data-canedit="<%= (f.isOwner || f.perm === "edit") ? 1 : 0 %>"
-                        data-isowner="<%= f.isOwner ? 1 : 0 %>"><%= f.label %></button>
+                        data-isowner="<%= f.isOwner ? 1 : 0 %>"><%= stamm %><span class="fext"><%= endung %></span></button>
                 <% } else if (f.isVideo) { %>
                 <%# Videos ebenso wenig -> eigener Dialog mit dem <video> des
                     Browsers (js/files/video-view.js) %>
                 <button type="button" class="fname video-open"
                         data-src="<%= base %>/video/<%= encodeURIComponent(f.owner) %>/<%= encPath(f.relpath) %>"
                         data-download="<%= base %>/download/<%= encodeURIComponent(f.owner) %>/<%= encPath(f.relpath) %>"
-                        data-label="<%= f.label %>"><%= f.label %></button>
+                        data-label="<%= f.label %>"><%= stamm %><span class="fext"><%= endung %></span></button>
                 <% } else if (f.isAudio) { %>
                 <%# Ton genauso wenig -> eigener Dialog mit dem <audio> des
                     Browsers und einer Wiedergabeliste (js/files/audio-view.js) %>
                 <button type="button" class="fname audio-open"
                         data-src="<%= base %>/audio/<%= encodeURIComponent(f.owner) %>/<%= encPath(f.relpath) %>"
                         data-download="<%= base %>/download/<%= encodeURIComponent(f.owner) %>/<%= encPath(f.relpath) %>"
-                        data-label="<%= f.label %>"><%= f.label %></button>
+                        data-label="<%= f.label %>"><%= stamm %><span class="fext"><%= endung %></span></button>
                 <% } else if (f.isImage) { %>
                 <%# Bilder kann Euro-Office nicht oeffnen -> eigener
                     Vorschau-Dialog (js/files/image-view.js) %>
                 <button type="button" class="fname image-open"
                         data-src="<%= base %>/image/<%= encodeURIComponent(f.owner) %>/<%= encPath(f.relpath) %>"
                         data-download="<%= base %>/download/<%= encodeURIComponent(f.owner) %>/<%= encPath(f.relpath) %>"
-                        data-label="<%= f.label %>"><%= f.label %></button>
+                        data-label="<%= f.label %>"><%= stamm %><span class="fext"><%= endung %></span></button>
                 <% } else { %>
-                <a class="fname" href="<%= base %>/edit/<%= encodeURIComponent(f.owner) %>/<%= encPath(f.relpath) %>"><%= f.label %></a>
+                <a class="fname" href="<%= base %>/edit/<%= encodeURIComponent(f.owner) %>/<%= encPath(f.relpath) %>"><%= stamm %><span class="fext"><%= endung %></span></a>
                 <% } %>
                 <% if (f.todo) { %>
                 <span class="badge badge-todo<%= f.todo.overdue ? " badge-todo-over" : "" %>">ToDo<%= f.todo.dueLabel ? " · fällig " + f.todo.dueLabel : "" %></span>
@@ -171,9 +217,19 @@
                     zwei Freigaben koennen denselben Namen tragen %>
                 <span class="badge badge-lib">Bibliothek<%= f.libHint ? " · " + f.libHint : "" %></span>
                 <% } else if (!f.isOwner) { %>
-                <span class="badge">von <%= f.ownerName %><% if (f.perm === "view") { %> · nur lesen<% } %></span>
+                <span class="badge badge-von">von <%= f.ownerName %><% if (f.perm === "view") { %> · nur lesen<% } %></span>
                 <% } else if (f.shares.length) { %>
-                <span class="badge badge-soft share-badge" tabindex="0">geteilt · <%= f.shares.length %>
+                <%# Geteilt: als Stapel der Empfaenger-Avatare (hoechstens drei, dann +n);
+                    Namen und Rechte im Tooltip darunter %>
+                <span class="share-badge share-stapel" tabindex="0" aria-label="geteilt mit <%= f.shares.length %>">
+                  <% f.shares.slice(0, 3).forEach(function(s){ var nm = (s.display_name || s.target).trim(); %>
+                  <% if (s.hasAvatar) { %>
+                  <img class="stapel-av" src="<%= base %>/avatar/<%= encodeURIComponent(s.target) %>" alt="" width="22" height="22">
+                  <% } else { var farbton = Array.from(nm).reduce(function(a, ch){ return a + ch.charCodeAt(0); }, 0) % 360; %>
+                  <span class="stapel-av" style="background:hsl(<%= farbton %> 55% 55%)"><%= nm.charAt(0).toUpperCase() %></span>
+                  <% } %>
+                  <% }); %>
+                  <% if (f.shares.length > 3) { %><span class="stapel-av stapel-mehr">+<%= f.shares.length - 3 %></span><% } %>
                   <span class="share-tip" role="tooltip">
                     <% f.shares.forEach(function(s){ %>
                     <span class="share-tip-row">
@@ -193,7 +249,7 @@
             </div>
           </td>
           <td class="col-size"><%= f.size %></td>
-          <td class="col-date"><%= f.modified %></td>
+          <td class="col-date" title="<%= f.modifiedFull || "" %>"><%= f.modified %></td>
           <td class="col-actions">
             <%# Bibliotheksordner haben keine Aktion — kein Kebab-Knopf %>
             <% if (!(f.isLib && f.isDir)) { %>
@@ -246,23 +302,10 @@
         <% }); } else { %>
         <tr><td class="empty" colspan="4"><%= libMode
           ? "Dieser Ordner der Bibliothek ist leer."
-          : "Dieser Ordner ist leer — oben eine Datei anlegen oder hochladen." %></td></tr>
+          : "Dieser Ordner ist leer — mit „Neu“ oder „Hochladen“ etwas hineinlegen." %></td></tr>
         <% } %>
       </tbody>
     </table>
   </div>
-  </div><%# Ende .page-body %>
-
-  <% if (files.some(function(f){ return !f.isOwner && !f.isLib; })) { %>
-  <%# Fusszeile mit Filter: nur sichtbar, wenn es ueberhaupt Freigaben gibt %>
-  <footer class="list-footer">
-    <label class="switch-label">
-      <input type="checkbox" id="own-only">
-      <span class="switch-ui" aria-hidden="true"></span>
-      <span class="switch-text">Nur eigene Dateien</span>
-    </label>
-  </footer>
-  <% } %>
-</div><%# Ende .page — Overlays (Dialoge, Tooltips, Backdrop) liegen BEWUSST
-         ausserhalb: .page ist position:fixed und damit ein Stacking-Context;
-         innerhalb wuerden Dialoge/Tooltips unter die Notiz-Icons/Topbar gedrueckt %>
+  </div><%# Ende .card %>
+</section>

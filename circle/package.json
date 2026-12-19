@@ -1,0 +1,28 @@
+{
+  "name": "circle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "circle - the end-to-end encrypted messenger behind Relay (no build step)",
+  "license": "MIT",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node test/i18n.js && node test/e2e.js && node test/auth.js && node test/chat.js && node test/push.js",
+    "test:i18n": "node test/i18n.js",
+    "test:e2e": "node test/e2e.js",
+    "test:auth": "node test/auth.js",
+    "test:chat": "node test/chat.js",
+    "test:push": "node test/push.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "5.3.2",
+    "@noble/post-quantum": "0.8.0",
+    "bootstrap": "5.3.9",
+    "overlayscrollbars": "2.17.1",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

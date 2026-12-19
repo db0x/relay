@@ -1,9 +1,9 @@
 // --- AJAX-Ordnernavigation --------------------------------------------
-// Ordnerwechsel, Breadcrumb und Sortierung tauschen nur die Liste (#page-
-// Innenteil) und die Zeilen-Dialoge (#row-dialogs) aus. Titelleiste,
-// Hintergrund, die Karte selbst und die Notiz-Icons bleiben stehen -> kein
-// Neuaufbau, kein erneutes Einblenden, und schneller. #page/#row-dialogs
-// bleiben als Container erhalten; nur ihr innerHTML wird ersetzt.
+// Ordnerwechsel, Breadcrumb und Sortierung tauschen nur den Inhalt der
+// Dateien-Ansicht (#page) und die Zeilen-Dialoge (#row-dialogs) aus.
+// Kopfleiste, Fusszeile und die anderen Ansichten bleiben stehen -> kein
+// Neuaufbau, und schneller. #page/#row-dialogs bleiben als Container
+// erhalten; nur ihr innerHTML wird ersetzt.
 import { bindMenuButtons, bindRowMenuItemClose, bindDataDialog, bindDialogClose, closeAllDialogs, dlgStack } from "./core/dialogs.js";
 import { bindTips } from "./core/tooltips.js";
 import { bindConfirmForms } from "./core/confirm.js";
@@ -13,7 +13,6 @@ import { bindCreateButtons } from "./files/create-file.js";
 import { bindImageOpen, bindImageThumbs } from "./files/image-view.js";
 import { bindVideoOpen } from "./files/video-view.js";
 import { bindAudioOpen } from "./files/audio-view.js";
-import { detachScrollbars, bindScrollbars, scrollbarOf } from "./core/scrollbars.js";
 
 // config: { bindNoteOpen } — bindNoteOpen(root) aus dem Notiz-Modul, oder
 // null, wenn keine Notiz-UI vorhanden ist.
@@ -52,14 +51,9 @@ export function initFolderNav(config) {
     bindAudioOpen(pageEl);     // Tondateien ebenso (mit Wiedergabeliste)
     if (bindNoteOpen) bindNoteOpen(pageEl);
     bindConfirmForms(pageEl);
-    // Bildlaufleisten im neuen Inhalt aufbauen (ihre Huelle ist beim
-    // innerHTML-Tausch mit weggefallen). Der rollende Rumpf .page-body steht
-    // in AREAS und ist damit mit erledigt — das Fenster selbst rollt nicht.
-    bindScrollbars(pageEl);
     // Zeilen-Dialoge: Backdrop-Buchhaltung beim Schliessen + "Freigabe entziehen"
     bindDialogClose(rowDialogsEl);
     bindConfirmForms(rowDialogsEl);
-    bindScrollbars(rowDialogsEl);
   }
 
   // Formulare, die in einen Ordner schreiben (Hochladen, Neuer Ordner, Neue
@@ -76,14 +70,9 @@ export function initFolderNav(config) {
     });
   }
 
-  // Die Rollposition des Fensterrumpfs. Mit OverlayScrollbars rollt nicht
-  // .page-body selbst, sondern der Viewport, den die Bibliothek hineinbaut —
-  // ohne sie bleibt der Rumpf der Scroller.
+  // Gerollt wird der Bereich zwischen Kopfleiste und Fusszeile (<main>).
   function rollFlaeche() {
-    var rumpf = pageEl.querySelector(".page-body");
-    if (!rumpf) return null;
-    var inst = scrollbarOf(rumpf);
-    return inst ? inst.elements().viewport : rumpf;
+    return document.getElementById("ansichten");
   }
 
   // leise: selbsttaetiges Nachladen desselben Ordners. Dann bleibt die
@@ -97,25 +86,24 @@ export function initFolderNav(config) {
     var newPage = doc.getElementById("page");
     if (!newPage) return false; // kein Listen-Dokument (z.B. Login) -> Vollreload
     var newRows = doc.getElementById("row-dialogs");
-    // ERST die Bildlaufleisten aufloesen: OverlayScrollbars baut seine Huelle
-    // in die Container hinein. Wird sie ueberschrieben, bleibt eine Instanz
-    // zurueck, die sich fuer lebendig haelt und nie wieder etwas zeichnet.
-    detachScrollbars(pageEl);
-    detachScrollbars(rowDialogsEl);
     pageEl.innerHTML = newPage.innerHTML;
     rowDialogsEl.innerHTML = newRows ? newRows.innerHTML : "";
+    // ALLE data-* der neuen Liste uebernehmen: Ordner, Fingerabdruck UND die
+    // Zahlen fuer die Fusszeile (data-ordner/-dateien/-groesse/-speicher).
+    // Frueher nur dir+fp — die Fusszeile zeigte dann im Unterordner noch die
+    // Zahlen des vorigen Ordners.
+    Object.keys(newPage.dataset).forEach(function (k) {
+      pageEl.dataset[k] = newPage.dataset[k];
+    });
     pageEl.dataset.dir = newPage.dataset.dir || "";
     pageEl.dataset.fp = newPage.dataset.fp || "";
     syncDirFields(pageEl.dataset.dir);
-    // Nach oben: die Bildlaufleiste wird gleich frisch aufgebaut und startet
-    // ohnehin bei 0 — die Zeile greift, wenn OverlayScrollbars nicht geladen
-    // ist und der Rumpf selbst der Scroller bleibt. (Der Rumpf ist neu, der
-    // Ausdruck muss also NACH dem innerHTML-Tausch stehen.)
-    var rumpf = pageEl.querySelector(".page-body");
+    // Ein anderer Ordner faengt oben an; leises Nachladen bleibt, wo es war.
+    var rumpf = rollFlaeche();
     if (rumpf) rumpf.scrollTop = 0;
     rebindFolder();
-    // NACH rebindFolder: erst dort entsteht die neue Bildlaufleiste, und nur
-    // ihr Viewport nimmt die Position an.
+    // Fusszeile: neue Zahlen (core/status.js)
+    document.dispatchEvent(new CustomEvent("relay:ordner"));
     if (leise && rollVorher) {
       var flaeche = rollFlaeche();
       if (flaeche) flaeche.scrollTop = rollVorher;

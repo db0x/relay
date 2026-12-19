@@ -1,6 +1,6 @@
 {
   "name": "relay-backend",
-  "version": "1.18.2",
+  "version": "0.20.0",
   "description": "Relay - Familien-Dokumentenserver auf Euro-Office (Login, Dateien pro Nutzer, Freigaben, Datei-API)",
   "license": "AGPL-3.0-only",
   "main": "app.js",
@@ -20,5 +20,8 @@
     "sharp": "^0.35.0",
     "helmet": "^8.0.0",
     "qrcode-svg": "^1.1.0"
+  },
+  "allowScripts": {
+    "better-sqlite3": false
   }
 }

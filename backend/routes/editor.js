@@ -13,8 +13,10 @@ const library = require("../library");
 const scratch = require("../scratch");
 const { accessFor } = require("../access");
 const { secureFilename, encPath, securePath, dirFor, pathFor, walkFiles } = require("../storage");
-const { PUBLIC_DS, HOST_INTERNAL, DS_INTERNAL, JWT_SECRET, FILE_SECRET, DOCTYPE, BASE, EDITOR_THEME, dsFetchUrl } = require("../config");
+const { editorTheme } = require("../theme");
+const { PUBLIC_DS, HOST_INTERNAL, DS_INTERNAL, JWT_SECRET, FILE_SECRET, DOCTYPE, BASE, EDITOR_THEME, dsFetchUrl, dsHerkunft } = require("../config");
 const { loginRequired } = require("./auth");
+const { formatSize, formatDate } = require("../format");
 
 const router = express.Router();
 
@@ -125,6 +127,58 @@ function libFileToken(rel, expires) {
 // damit ohne Login-Cookie)
 const LINK_STUNDEN = 12;
 
+// Soll der Editor in seiner MOBILEN Fassung starten?
+//
+// Der DocumentServer bringt eigene, beruehrungstaugliche Editoren mit
+// (web-apps/apps/*/mobile, Framework7) — aber `api.js` erkennt das Geraet
+// NICHT von selbst, nachgemessen: dort steht keine Zeile, die den User-Agent
+// oder Beruehrungsfaehigkeiten auswertet. Wer `type` nicht setzt, bekommt
+// immer die Desktop-Fassung.
+//
+// Entschieden wird im BROWSER und in der Adresse weitergereicht (`?m=1`),
+// nicht serverseitig am User-Agent:
+//   - User-Agent-Raten ist seit Jahren unzuverlaessig (Tablets, Desktop-Modus,
+//     Voltage mit eigener Kennung — siehe [[voltage-relay]]),
+//   - die Config ist JWT-SIGNIERT, der Wert muss also VOR dem Signieren
+//     feststehen; im Browser nachtraeglich zu biegen bricht die Signatur,
+//   - und `(pointer: coarse)` im Browser weiss es ohnehin genauer als jede
+//     Zeichenkette.
+// Die Oberflaeche haengt das Kuerzel an, wenn sie den Editor oeffnet.
+function willMobil(req) {
+  return req.query.m === "1";
+}
+
+// Vergroesserung der BEDIENELEMENTE (`?z=125` usw.), gewaehlt in der Kopfleiste
+// der Dokument-Ansicht und je Geraet gemerkt (js/files/editor-view.js).
+//
+// Euro-Office hat dafuer keine eigene Einstellung — es richtet sich nach dem
+// devicePixelRatio. Den hebt js/edit.js per CSS-`zoom` auf dem Editor an; dann
+// zeichnet der Editor seine Leisten wie auf einem hochaufloesenden Schirm:
+// groesser UND scharf. Nur waechst dabei das Dokument mit. Das gleicht der
+// Start-Zoom hier aus: bei 125 % Bedienung startet das Dokument mit 80 % und
+// erscheint damit genau so gross wie vorher.
+// Er muss in der signierten Config stehen, darum wie `m` ueber die Adresse.
+const BEDIEN_ZOOM = [100, 110, 125, 150, 175, 200];
+function bedienZoom(req) {
+  const z = parseInt(req.query.z, 10);
+  return BEDIEN_ZOOM.includes(z) ? z : 100;
+}
+// Start-Zoom des Dokuments; ohne Vergroesserung bleibt es bei der Vorgabe
+function dokumentZoom(req) {
+  const z = bedienZoom(req);
+  return z === 100 ? {} : { zoom: Math.round(10000 / z) };
+}
+
+// Oben links im Editor zeigt Euro-Office sein eigenes Dokumenttyp-Symbol.
+// Stattdessen Relays Symbol fuer diese Endung — dasselbe wie in der
+// Dateiliste (mimeicons.js ueber /fileicon/<endung>). Absolute Adresse: der
+// Editor laeuft je nach Setup auf eigener Herkunft. url "" = kein Link (sonst
+// fuehrt ein Klick darauf den Editor-iframe auf die Seite des Herstellers).
+function relayLogo(req, ext) {
+  const bild = `${req.protocol}://${req.get("host")}${BASE}/fileicon/${encodeURIComponent(ext || "bin")}`;
+  return { logo: { image: bild, imageDark: bild, imageLight: bild, url: "" } };
+}
+
 // Namen und Avatare, die der Editor braucht — als { avatarUrl, teilnehmer }.
 //
 // WOFUER GENAU: Der Editor fragt ueber onRequestUsers (js/edit.js) Name und
@@ -151,6 +205,27 @@ function editorNutzer(req, exp) {
   return { avatarUrl, teilnehmer };
 }
 
+// Dateiansicht fuer Formate ohne Editor: Icon, Name, Groesse, Datum, Knopf.
+// Laeuft im selben Rahmen wie die Editoren (Ansicht #editor-win), also eine
+// eigene kleine Seite mit Bootstrap und Relays Darstellung (hell/dunkel).
+function dateiAnsicht(req, res, uid, fid) {
+  const p = pathFor(uid, fid);
+  let st;
+  try { st = fs.statSync(p); } catch { return res.sendStatus(404); }
+  if (!st.isFile()) return res.sendStatus(404);
+  const name = path.basename(fid);
+  const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+  res.render("datei", {
+    name,
+    ext: ext.toUpperCase(),
+    groesse: formatSize(st.size),
+    geaendert: formatDate(st.mtimeMs),
+    icon: `${BASE}/fileicon/${encodeURIComponent(ext || "bin")}`,
+    download: `${BASE}/download/${encodeURIComponent(uid)}/${encPath(fid)}`,
+    vonName: uid === req.session.user ? "" : ((users.get(uid) || {}).display_name || uid),
+  });
+}
+
 router.get("/edit/:owner/*", loginRequired, async (req, res) => {
   const uid = req.params.owner, fid = req.params[0];
   const acc = accessFor(req.session.user, uid, fid);
@@ -158,9 +233,10 @@ router.get("/edit/:owner/*", loginRequired, async (req, res) => {
   const ext = fid.split(".").pop().toLowerCase();
   // Nur Formate, die Euro-Office ueberhaupt oeffnet. Frueher gab es fuer JEDE
   // vorhandene Datei einen Editor — und damit auch einen signierten /files-Link
-  // auf beliebige Inhalte. Fuer alles andere gibt es Download bzw. die eigenen
-  // Ansichten (Bilder, Notizen).
-  if (!DOCTYPE[ext]) return res.sendStatus(404);
+  // auf beliebige Inhalte. Alles andere (zip, exe, ...) bekommt eine schlichte
+  // Dateiansicht mit Herunterladen — kein DS, kein Token, nur der normale
+  // /download-Weg mit Sitzungspruefung.
+  if (!DOCTYPE[ext]) return dateiAnsicht(req, res, uid, fid);
   // PDFs sind reine Ansicht (Viewer): kein Bearbeiten, kein Speichern-Callback —
   // unabhaengig davon, ob Besitzer oder Freigabe mit Bearbeiten-Recht
   const canEdit = (acc === "owner" || acc === "edit") && ext !== "pdf";
@@ -181,6 +257,7 @@ router.get("/edit/:owner/*", loginRequired, async (req, res) => {
   // laenger) -> die Datei hat dann den aktuellen Stand, kein Datenverlust.
   const retrySuffix = req.query["relay-retry"] ? "-r" + crypto.randomBytes(4).toString("hex") : "";
   const { avatarUrl, teilnehmer } = editorNutzer(req, exp);
+  const mobil = willMobil(req);
   // --- Dokument-Key ----------------------------------------------------
   // Grundform: Nutzer + Datei + mtime. Gleichzeitige Editoren bekommen so
   // denselben Key und teilen die DS-Sitzung (Co-Editing); nach einem Speichern
@@ -221,6 +298,9 @@ router.get("/edit/:owner/*", loginRequired, async (req, res) => {
       permissions: { edit: canEdit, download: true, print: true, comment: canEdit },
     },
     documentType: DOCTYPE[ext] || "word",
+    // "mobile" laedt die beruehrungstaugliche Fassung des Editors und setzt
+    // den iframe auf position:fixed (api.js). Ohne Angabe: Desktop.
+    type: mobil ? "mobile" : "desktop",
     editorConfig: {
       mode: canEdit ? "edit" : "view",
       lang: "de-DE",
@@ -233,8 +313,15 @@ router.get("/edit/:owner/*", loginRequired, async (req, res) => {
       // Wahl gewinnt) — edit.js ueberschreibt den Speicher deshalb bei jedem Start
       customization: {
         forcesave: true, autosave: true,
-        uiTheme: EDITOR_THEME,
+        uiTheme: editorTheme(req),
         features: { tabStyle: "fill" },
+        ...dokumentZoom(req),
+        ...relayLogo(req, ext),
+        // Auf dem Telefon startet der Editor sonst im LESEMODUS
+        // (forceView ist dort standardmaessig an). Wer eine Datei zum
+        // Bearbeiten oeffnet, will nicht erst einen Modus umschalten —
+        // und ob er ueberhaupt darf, steht schon in `permissions`.
+        mobile: { forceView: !canEdit },
       },
     },
   };
@@ -250,8 +337,9 @@ router.get("/edit/:owner/*", loginRequired, async (req, res) => {
     usersJson: embed(teilnehmer),
     // fuer edit.js: Editor-Einstellungen liegen im localStorage der DS-Origin —
     // nur wenn sie mit unserer identisch ist (nginx-Setup), kann er sie setzen
-    dsOrigin: new URL(PUBLIC_DS).origin,
-    theme: EDITOR_THEME,
+    dsOrigin: dsHerkunft(req),
+    zoom: bedienZoom(req),            // js/edit.js vergroessert damit die Bedienelemente
+    theme: editorTheme(req),
   });
 });
 
@@ -326,12 +414,25 @@ router.get("/lib/edit/*", loginRequired, (req, res) => {
       permissions: { edit: false, download: true, print: true, comment: false },
     },
     documentType: DOCTYPE[ext] || "word",
+    // Dieselbe Weiche wie bei den Nutzerdateien (siehe willMobil): ein
+    // Hoerbuch-Begleitheft oder ein Arbeitsblatt aus der Bibliothek wird
+    // unterwegs genauso gelesen wie ein eigenes Dokument.
+    type: willMobil(req) ? "mobile" : "desktop",
     editorConfig: {
       mode: "view",
       lang: "de-DE",
       region: "de-DE",
       user: { id: req.session.user, name: req.session.name },
-      customization: { uiTheme: EDITOR_THEME, features: { tabStyle: "fill" } },
+      customization: {
+        uiTheme: editorTheme(req),
+        features: { tabStyle: "fill" },
+        ...dokumentZoom(req),
+        ...relayLogo(req, ext),
+        // Hier IMMER true, anders als bei den Nutzerdateien: die Bibliothek
+        // ist schreibgeschuetzt eingehaengt und hat keinen callbackUrl —
+        // ein Bearbeitungsmodus waere ein Versprechen, das niemand einloest.
+        mobile: { forceView: true },
+      },
     },
   };
   config.token = jwt.sign(config, JWT_SECRET, { algorithm: "HS256", noTimestamp: true });
@@ -343,8 +444,9 @@ router.get("/lib/edit/*", loginRequired, (req, res) => {
     // braucht der Editor keine Namen — und sie stehen dann auch nicht im
     // Quelltext der Seite.
     usersJson: embed([]),
-    dsOrigin: new URL(PUBLIC_DS).origin,
-    theme: EDITOR_THEME,
+    dsOrigin: dsHerkunft(req),
+    zoom: bedienZoom(req),            // js/edit.js vergroessert damit die Bedienelemente
+    theme: editorTheme(req),
   });
 });
 
@@ -401,8 +503,10 @@ router.get("/scratch/edit/:kennung", loginRequired, async (req, res) => {
       user: { id: me, name: req.session.name, image: avatarUrl(me) },
       customization: {
         forcesave: true, autosave: true,
-        uiTheme: EDITOR_THEME,
+        uiTheme: editorTheme(req),
         features: { tabStyle: "fill" },
+        ...dokumentZoom(req),
+        ...relayLogo(req, a.ext),
       },
     },
   };
@@ -423,8 +527,9 @@ router.get("/scratch/edit/:kennung", loginRequired, async (req, res) => {
     // statt der Avatare Buchstabenkreise (beobachtet an einem Kommentar von
     // Thomas mit Antwort von Maryna).
     usersJson: embed(teilnehmer),
-    dsOrigin: new URL(PUBLIC_DS).origin,
-    theme: EDITOR_THEME,
+    dsOrigin: dsHerkunft(req),
+    zoom: bedienZoom(req),            // js/edit.js vergroessert damit die Bedienelemente
+    theme: editorTheme(req),
   });
 });
 
@@ -596,4 +701,5 @@ router.post("/callback/:uid/*", express.json(), (req, res) => {
   res.json({ error: 0 });
 });
 
-module.exports = { router, activeEditorKey, forcesave, forcesaveScratch };
+// willMobil/dokumentZoom/relayLogo auch fuer den PDF-Viewer der Notizen (routes/notes.js)
+module.exports = { router, activeEditorKey, forcesave, forcesaveScratch, willMobil, dokumentZoom, relayLogo, bedienZoom };

@@ -7,7 +7,8 @@
 //   routes/api.js    — Token-Datei-API fuer Sync/Voltage inkl. Forcesave
 //   routes/browse.js — Startseite, Datei-/Ordner-Aktionen, Freigaben
 //   routes/media.js  — Videos (eigene/freigegebene) und die geteilte Bibliothek
-//   routes/chat.js   — Chat: Schluesseltausch, Nachrichten, Live-Strom (SSE)
+//   circle.js        — Messenger hinter /circle/ (Proxy fuer HTTP + WebSocket)
+//   internal.js      — interne Schnittstelle fuer circle (eigener Port)
 //   routes/editor.js — Euro-Office: /edit, signierte /files-Links, /callback
 const crypto = require("crypto");
 const path = require("path");
@@ -22,6 +23,9 @@ const users = require("./users");
 const { SqliteStore } = require("./sessionstore");
 const { csrfSchutz } = require("./csrf");
 const scratch = require("./scratch");
+const circle = require("./circle");
+const dsDurchreichen = require("./dsdurchreichen");
+const internal = require("./internal");
 
 const app = express();
 
@@ -44,6 +48,11 @@ app.use((req, res, next) => {
   res.status(503).render("maintenance", { appName: APP_NAME });
 });
 
+// --- DocumentServer unter <BASE>/ds (nur mit DS_DURCHREICHEN=1) ---------
+// VOR helmet: Relays Sicherheitsrichtlinie gilt nicht fuer den Editor, der
+// bringt seine eigenen Kopfzeilen mit (dsdurchreichen.js erklaert das Warum).
+app.use(dsDurchreichen.httpDurchreichen);
+
 // --- Sicherheits-Kopfzeilen ---------------------------------------------
 // Pro Antwort eine Einmal-Kennung (nonce) fuer die drei Inline-<script>-Bloecke
 // (login.ejs und die zwei JSON-Datenbloecke in edit.ejs). Damit kann die
@@ -56,7 +65,8 @@ app.use((req, res, next) => {
 
 // Der DocumentServer liefert api.js und den Editor-iframe — seine Herkunft
 // muss in der Richtlinie stehen. Bei Setups ohne gesetzten SERVER_HOST kann
-// die URL unbrauchbar sein; dann bleibt es bei 'self'.
+// die URL unbrauchbar sein; dann bleibt es bei 'self'. Beim Durchreichen ist
+// sie relativ (eigene Herkunft) — new URL wirft, und 'self' deckt sie ab.
 let dsOrigin = "";
 try { dsOrigin = new URL(PUBLIC_DS).origin; } catch (e) { /* egal */ }
 const dsQuelle = dsOrigin ? [dsOrigin] : [];
@@ -112,6 +122,16 @@ app.use(`${BASE}/static`, express.static(path.join(__dirname, "public"), {
   setHeaders(res) { res.setHeader("Cache-Control", "no-cache"); },
 }));
 
+// Service Worker fuer Chat-Mitteilungen (public/js/chat/sw.js). Er muss an
+// der Wurzel liegen, damit sein Bereich ganz Relay ist — und ohne Anmeldung
+// abrufbar sein: der Browser prueft ihn auch, wenn niemand angemeldet ist.
+// Er enthaelt nichts Geheimes.
+app.get(`${BASE}/sw.js`, (req, res) => {
+  res.setHeader("Cache-Control", "no-cache");
+  res.type("text/javascript");
+  res.sendFile(path.join(__dirname, "public", "js", "chat", "sw.js"));
+});
+
 // Asset-Version (aendert sich bei jedem Container-Start) -> Cache-Busting per ?v=
 app.locals.v = Date.now().toString(36);
 // Anzeigename der Instanz (INSTANCE_NAME aus .env), Default "Relay"
@@ -129,6 +149,8 @@ app.locals.base = BASE;
 const urlencoded = express.urlencoded({ extended: false });
 app.use((req, res, next) => {
   if (req.method === "PUT" && req.path.startsWith(`${BASE}/api/files/`)) return next();
+  // Der Messenger bekommt seine Anfragen unangetastet durchgereicht (circle.js)
+  if (circle.istCirclePfad(req.path)) return next();
   urlencoded(req, res, next);
 });
 
@@ -137,7 +159,7 @@ app.use((req, res, next) => {
 // Verbindung verschluesselt ist. Hinter nginx haengt das an TRUST_PROXY (sonst
 // sieht Express nur die unverschluesselte Strecke Proxy->Backend und liesse
 // die Marke weg); im LAN ohne TLS bleibt alles wie gehabt.
-app.use(session({
+const sitzung = session({
   // Sitzungen liegen in SQLite (sessionstore.js) — sie ueberleben damit einen
   // Neustart und lassen sich gezielt beenden.
   store: new SqliteStore(),
@@ -158,7 +180,8 @@ app.use(session({
     httpOnly: true,
     secure: "auto",
   },
-}));
+});
+app.use(sitzung);
 
 // minimale Flash-Nachrichten ueber die Session (ok/err), einmalig angezeigt
 //
@@ -186,6 +209,15 @@ app.use((req, res, next) => {
   next();
 });
 
+// Darstellung (hell/dunkel/system) fuer alle Vorlagen — braucht die Sitzung
+app.use(require("./theme").themeLocals);
+
+// Messenger: NACH der Session (er braucht den angemeldeten Nutzer), aber VOR
+// dem CSRF-Schutz — circle schuetzt sich selbst: er nimmt nur JSON an, und
+// das kann eine fremde Seite ohne CORS-Freigabe nicht schicken.
+circle.einrichten({ app, sitzung, angemeldet: require("./routes/auth").vollAngemeldet });
+app.use(circle.httpDurchreichen);
+
 // Nachweis gegen faelschende Fremdseiten. NACH der Session (braucht sie) und
 // VOR allen Routern; /api/ und /callback/ sind ausgenommen (siehe csrf.js).
 app.use(csrfSchutz);
@@ -203,7 +235,6 @@ app.use(mount, require("./routes/browse").router);
 app.use(mount, require("./routes/images").router);
 app.use(mount, require("./routes/media").router);
 app.use(mount, require("./routes/notes").router);
-app.use(mount, require("./routes/chat").router);
 app.use(mount, require("./routes/editor").router);
 
 // Komfort: wer die Wurzel trifft, obwohl Relay unter BASE laeuft, wird hingefuehrt
@@ -226,6 +257,24 @@ app.use((err, req, res, next) => {
     .send(status === 400 ? "Ungültige Anfrage." : "Es ist ein Fehler aufgetreten.");
 });
 
+// circles Daten liegen unter STATE_DIR/circle (docker-compose haengt den
+// Ordner dort ein) und fallen damit ins Backup. circle laeuft aber NICHT als
+// root, sondern als node (uid 1000) — ein Ordner, den Docker beim Einhaengen
+// selbst anlegt, gehoert root, und circle koennte nicht hineinschreiben.
+// Relay laeuft als root und raeumt ihm den Ordner ein.
+function circleAblageVorbereiten() {
+  if (!circle.AN) return;
+  const fs = require("fs");
+  const dir = path.join(require("./config").STATE_DIR, "circle");
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const st = fs.statSync(dir);
+    if (st.uid !== 1000) fs.chownSync(dir, 1000, 1000);
+  } catch (e) {
+    console.error("circle: Datenordner nicht vorbereitet:", e.message);
+  }
+}
+
 // Erst lauschen, wenn der Bootstrap-Admin steht (bcrypt laeuft asynchron) —
 // sonst koennte die erste Anfrage auf eine leere Nutzertabelle treffen.
 users.ready.then(() => {
@@ -233,5 +282,13 @@ users.ready.then(() => {
   // mehr selbst loeschen konnte (Absturz, Netzabbruch, Rechner aus). Laeuft
   // einmal beim Hochfahren und danach stuendlich — siehe scratch.js.
   scratch.starteWaechter();
-  app.listen(5000, "0.0.0.0", () => console.log(`backend listening on :5000 (base "${BASE || "/"}")`));
+  circleAblageVorbereiten();
+  internal.starten();
+  const server = app.listen(5000, "0.0.0.0", () => console.log(`backend listening on :5000 (base "${BASE || "/"}")`));
+  // WebSockets laufen an Express vorbei: erst der DocumentServer (nur mit
+  // DS_DURCHREICHEN), alles andere nimmt circle.js an.
+  server.on("upgrade", (req, socket, head) => {
+    if (dsDurchreichen.upgrade(req, socket, head)) return;
+    circle.upgrade(req, socket, head);
+  });
 });

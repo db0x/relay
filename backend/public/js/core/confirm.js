@@ -6,6 +6,29 @@ import { openDlg } from "./dialogs.js";
 
 var confirmDlg = document.getElementById("dlg-confirm");
 var confirmPending = null;
+// Fuer frage(): wer auf die Antwort wartet (statt eines Formulars)
+var frageAntwort = null;
+
+// Rueckfrage ohne Formular, als Promise — true bei "Bestaetigen". Derselbe
+// Dialog wie fuer form[data-confirm]; okText beschriftet den roten Knopf
+// (danach wieder "Bestätigen").
+export function frage(text, okText) {
+  if (!confirmDlg) return Promise.resolve(window.confirm(text));
+  if (frageAntwort) frageAntwort(false);
+  confirmPending = null;
+  document.getElementById("dlg-confirm-text").textContent = text;
+  document.getElementById("dlg-confirm-ok").textContent = okText || "Bestätigen";
+  openDlg(confirmDlg);
+  return new Promise(function (resolve) { frageAntwort = resolve; });
+}
+
+function frageBeenden(ja) {
+  if (!frageAntwort) return;
+  var r = frageAntwort;
+  frageAntwort = null;
+  document.getElementById("dlg-confirm-ok").textContent = "Bestätigen";
+  r(ja);
+}
 
 // root-skopiert: Loeschen-Formulare (Zeilenmenue) und Freigabe-entziehen
 // (Freigabe-Dialog) kommen beim Ordnerwechsel neu und muessen erneut binden.
@@ -31,6 +54,7 @@ export function initConfirmDialog() {
     confirmDlg.close();
   });
   document.getElementById("dlg-confirm-ok").addEventListener("click", function () {
+    frageBeenden(true);
     confirmDlg.close();
     var form = confirmPending;
     confirmPending = null;
@@ -43,5 +67,8 @@ export function initConfirmDialog() {
     // diese Rueckfrage) nicht erneut aus
     else form.submit();
   });
-  confirmDlg.addEventListener("close", function () { confirmPending = null; });
+  confirmDlg.addEventListener("close", function () {
+    confirmPending = null;
+    frageBeenden(false);
+  });
 }

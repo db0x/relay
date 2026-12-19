@@ -1,9 +1,10 @@
-// Notiz-Board: zweites Fenster des Desktops mit drei Status-Spalten.
-// Ziehen einer Notiz in eine andere Spalte setzt ihren Bearbeitungsstand.
+// Notiz-Board: eigene Ansicht (Kopfleiste -> Board) mit drei Status-Spalten.
+// Ziehen einer Notiz in eine andere Spalte setzt ihren Bearbeitungsstand,
+// ebenso das Kontextmenue (Rechtsklick) an einer Karte.
 const { test, expect } = require("@playwright/test");
 const {
   loginAsAdmin, login, logout, createUser, uniqueName, createNote,
-  deskIcon, shareFile, waitAppReady, expectFlash,
+  shareFile, waitAppReady, expectFlash, zeigeAnsicht,
 } = require("./helpers/relay");
 const { BASE_URL } = require("./test-env");
 
@@ -23,11 +24,9 @@ async function dragCardTo(page, title, status) {
   await page.mouse.up();
 }
 
-// Board oeffnen, falls es zugeklappt ist (Vorgabe) — idempotent, damit die
-// Tests nicht von der Startvorgabe abhaengen.
+// In die Ansicht "Board" wechseln (idempotent)
 async function openBoard(page) {
-  if (await page.locator("#board.page-min").count()) await page.click(TOGGLE);
-  await expect(page.locator(BOARD)).toBeVisible();
+  await zeigeAnsicht(page, "board");
 }
 
 // In welcher Spalte liegt die Karte gerade?
@@ -46,23 +45,28 @@ test.describe("Notiz-Board", () => {
     await waitAppReady(page);
   });
 
-  test("startet eingeklappt und laesst sich ueber die Topbar oeffnen", async ({ page }) => {
-    // Offen wuerde es die Dateiliste verdecken -> Zweitansicht startet zu
+  test("ist eine eigene Ansicht, umschaltbar ueber die Kopfleiste", async ({ page }) => {
+    // Relay startet in den Dateien; das Board ist eine Ansicht daneben
     await expect(page.locator(BOARD)).toBeHidden();
-    await expect(page.locator(TOGGLE)).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#page")).toBeVisible();
 
     await page.click(TOGGLE);
     await expect(page.locator(BOARD)).toBeVisible();
-    await expect(page.locator(TOGGLE)).toHaveAttribute("aria-pressed", "true");
-    // "Neue Notiz" ist ins Anwendungs-Menue am Logo umgezogen — im
-    // Board-Kopf steht sie nicht mehr (siehe topbar-appmenu.spec.js)
-    await expect(page.locator("#board #note-new")).toHaveCount(0);
-    await page.click(TOGGLE);
-    await expect(page.locator(BOARD)).toBeHidden();
-    await page.click(TOGGLE);
+    await expect(page.locator("#page")).toBeHidden();
+    await expect(page.locator(TOGGLE)).toHaveAttribute("aria-current", "page");
     // drei Spalten in der erwarteten Reihenfolge
     await expect(page.locator(".board-col")).toHaveCount(3);
     await expect(page.locator(".board-col-title")).toHaveText(["Offen", "In Arbeit", "Erledigt"]);
+
+    await page.click("#page-toggle");
+    await expect(page.locator(BOARD)).toBeHidden();
+    await expect(page.locator(TOGGLE)).not.toHaveAttribute("aria-current", "page");
+  });
+
+  test("„Neue Notiz“ im Kopf des Boards oeffnet den Notiz-Dialog", async ({ page }) => {
+    await openBoard(page);
+    await page.click("#board .note-new");
+    await expect(page.locator("#dlg-note")).toBeVisible();
   });
 
   test("neue Notizen landen in der Spalte „Offen“", async ({ page }) => {
@@ -74,13 +78,11 @@ test.describe("Notiz-Board", () => {
   });
 
   test("auch Notizen OHNE ToDo stehen auf dem Board", async ({ page }) => {
-    // genau die Luecke, die das Board schliesst: ohne ToDo gibt es kein
-    // Desktop-Icon und damit sonst keinen Weg zum Statuswechsel
+    // der Bearbeitungsstand haengt nicht am ToDo-Schalter
     const title = "Ohne ToDo " + uniqueName("n");
     await createNote(page, title, { todo: false });
     await openBoard(page);
     await expect(page.locator(card(title))).toBeVisible();
-    await expect(deskIcon(page, title)).toHaveCount(0);
   });
 
   test("Ziehen in eine andere Spalte aendert den Status dauerhaft", async ({ page }) => {
@@ -129,24 +131,21 @@ test.describe("Notiz-Board", () => {
     await expect(wipCount).toHaveText("1");
   });
 
-  test("Board und Desktop-Icon zeigen denselben Stand", async ({ page }) => {
-    // Eine ToDo-Notiz ist BEIDES: Karte auf dem Board und Icon auf dem Desktop.
-    // Ein Wechsel per Kontextmenue muss auf dem Board ankommen — und umgekehrt.
-    const title = "Sync " + uniqueName("n");
+  test("Rechtsklick auf eine Karte wechselt den Status dauerhaft", async ({ page }) => {
+    const title = "Menue " + uniqueName("n");
     await createNote(page, title, { todo: true });
     await openBoard(page);
-    const icon = deskIcon(page, title);
 
-    // Kontextmenue am Desktop-Icon -> Board sortiert um
-    await icon.click({ button: "right" });
+    await page.locator(card(title)).click({ button: "right" });
+    await expect(page.locator("#note-status-menu")).toBeVisible();
     await page.locator('#note-status-menu [data-status="wip"]').click();
-    await expect(icon).toHaveAttribute("data-status", "wip");
+    await expect(page.locator(card(title))).toHaveAttribute("data-status", "wip");
     expect(await columnOf(page, title)).toBe("wip");
 
-    // Ziehen auf dem Board -> Desktop-Icon zieht nach
-    await dragCardTo(page, title, "closed");
-    await expect(icon).toHaveAttribute("data-status", "closed");
-    await expect(icon).toHaveClass(/note-desk-done/);
+    await page.reload();
+    await waitAppReady(page);
+    await openBoard(page);
+    expect(await columnOf(page, title)).toBe("wip");
   });
 
   test("Klick auf eine Karte oeffnet die Notiz", async ({ page }) => {
@@ -158,41 +157,13 @@ test.describe("Notiz-Board", () => {
     await expect(page.locator("#dlg-note-title")).toHaveText(title);
   });
 
-  test("Fensterlage und Zustand werden gemerkt", async ({ page }) => {
+  test("nach dem Neuladen startet Relay wieder in den Dateien", async ({ page }) => {
+    // Welche Ansicht zuletzt offen war, wird bewusst NICHT gemerkt
     await openBoard(page);
     await page.reload();
     await waitAppReady(page);
-    await expect(page.locator(BOARD)).toBeVisible();
-
-    await page.click("#board-minimize");
+    await expect(page.locator("#page")).toBeVisible();
     await expect(page.locator(BOARD)).toBeHidden();
-    await page.reload();
-    await waitAppReady(page);
-    await expect(page.locator(BOARD)).toBeHidden();
-  });
-
-  test("Fenster liegen ueber den Desktop-Icons, angeklicktes nach vorn", async ({ page }) => {
-    await openBoard(page);
-    const layers = await page.evaluate(() => ({
-      icons: +getComputedStyle(document.querySelector(".note-desktop")).zIndex,
-      page: +document.querySelector("#page").style.zIndex,
-      board: +document.querySelector("#board").style.zIndex,
-    }));
-    // Icons gehoeren auf den Desktop — unter JEDES Fenster
-    expect(layers.icons).toBeLessThan(layers.page);
-    expect(layers.icons).toBeLessThan(layers.board);
-    // zuletzt geoeffnetes Fenster liegt oben
-    expect(layers.board).toBeGreaterThan(layers.page);
-
-    // Klick auf die Dateiliste holt sie nach vorn. Der Punkt liegt bewusst
-    // oben links: das Board startet versetzt (cascade), dieser Streifen der
-    // Dateiliste bleibt also frei — und er ist da, egal wie kurz die Liste ist.
-    await page.locator("#page").click({ position: { x: 20, y: 30 } });
-    const after = await page.evaluate(() => ({
-      page: +document.querySelector("#page").style.zIndex,
-      board: +document.querySelector("#board").style.zIndex,
-    }));
-    expect(after.page).toBeGreaterThan(after.board);
   });
 
   test("nur-lesend freigegebene Notizen sind nicht ziehbar", async ({ page, browser }) => {
@@ -225,12 +196,13 @@ test.describe("Notiz-Board", () => {
   });
 
   test("„Nur eigene Notizen“ blendet Fremdes aus und zaehlt richtig", async ({ page, browser }) => {
+    test.slow(); // zweiter Kontext, Freigabe, mehrere Neuladen
     const mine = "Meins " + uniqueName("n");
     await createNote(page, mine);
     await openBoard(page);
     // ohne Freigaben haette der Filter nichts zu tun -> er wird gar nicht erst
-    // gerendert (dieselbe Regel wie unter der Dateiliste)
-    await expect(page.locator("#board .list-footer")).toHaveCount(0);
+    // gerendert
+    await expect(page.locator("#board-own-only")).toHaveCount(0);
 
     // der Admin gibt uns eine seiner Notizen frei
     const ctx0 = await browser.newContext({ baseURL: BASE_URL });
@@ -252,7 +224,7 @@ test.describe("Notiz-Board", () => {
     await expect(openCount).toHaveText("2");
 
     // Filter an: die fremde Karte verschwindet, der Zaehler zieht nach
-    await page.locator("#board .switch-label").click();
+    await page.locator("#board-own-only").click();
     await expect(page.locator(card(shared))).toBeHidden();
     await expect(page.locator(card(mine))).toBeVisible();
     await expect(openCount).toHaveText("1");

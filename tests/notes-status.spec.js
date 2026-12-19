@@ -1,19 +1,18 @@
 // Bearbeitungsstand einer Notiz: Offen / In Arbeit / Erledigt.
 //
 // Unabhaengig vom ToDo-Schalter. Gesetzt wird er entweder im Notiz-Dialog
-// (Auswahlbox, ueber den normalen Speichern-Weg) oder per Rechtsklick auf ein
-// Desktop-Icon. Beide Wege werden hier abgedeckt — plus der Sicherheitsfall,
-// dass eine nur-lesende Freigabe den Status NICHT umstellen darf.
+// per Rechtsklick auf die Karte der Notiz auf dem Board (der Notiz-Dialog
+// zeigt ihn nur). Dazu der Sicherheitsfall, dass eine nur-lesende Freigabe
+// den Status NICHT umstellen darf.
 const { test, expect } = require("@playwright/test");
 const {
   loginAsAdmin, login, logout, createUser, uniqueName, createNote, openNote,
-  deskIcon, shareFile, fileRow, expectFlash, postForm,
-  csrfToken,
+  boardKarte, shareFile, fileRow, expectFlash, postForm,
+  csrfToken, zeigeAnsicht, waitAppReady,
 } = require("./helpers/relay");
 const { BASE_URL } = require("./test-env");
 
-// Notizen liegen immer im Ordner "Notizen" — nach dem Speichern landet man
-// dort; die Desktop-Icons sind ordnerunabhaengig immer sichtbar.
+// Das Board zeigt alle Notizen ordnerunabhaengig.
 const NOTE_STATUS_BADGE = "#note-view-summary .note-summary-badge";
 
 test.describe("Notiz-Status", () => {
@@ -35,7 +34,7 @@ test.describe("Notiz-Status", () => {
 
   test("der Dialog bietet keine Moeglichkeit, den Status zu aendern", async ({ page }) => {
     // Bewusste Entscheidung: der Bearbeitungsstand laeuft ausschliesslich
-    // ueber das Kontextmenue der Notiz-Icons. Der Dialog ZEIGT ihn nur.
+    // ueber das Kontextmenue der Board-Karten. Der Dialog ZEIGT ihn nur.
     await createNote(page, title, { todo: true });
     await openNote(page, title);
     await expect(page.locator(NOTE_STATUS_BADGE).first()).toBeVisible();
@@ -47,7 +46,8 @@ test.describe("Notiz-Status", () => {
     // Regression: das Formular schickt kein status-Feld mehr mit — wuerde der
     // Server ihn trotzdem daraus lesen, setzte jedes Speichern ihn auf "open".
     await createNote(page, title, { todo: true });
-    const icon = deskIcon(page, title);
+    await zeigeAnsicht(page, "board");
+    const icon = boardKarte(page, title);
     await icon.click({ button: "right" });
     await page.locator('#note-status-menu [data-status="wip"]').click();
     await expect(icon).toHaveAttribute("data-status", "wip");
@@ -61,18 +61,20 @@ test.describe("Notiz-Status", () => {
     await Promise.all([page.waitForNavigation(), page.click("#note-save")]);
     await expectFlash(page, "Notiz gespeichert");
 
-    // Status hat ueberlebt — im Badge wie am Desktop-Icon
+    // Status hat ueberlebt — im Badge wie an der Board-Karte
     await openNote(page, title);
     await expect(page.locator(NOTE_STATUS_BADGE).first()).toHaveText("In Arbeit");
     await page.locator("#dlg-note .dialog-x").click();
-    await expect(deskIcon(page, title)).toHaveAttribute("data-status", "wip");
+    await zeigeAnsicht(page, "board");
+    await expect(boardKarte(page, title)).toHaveAttribute("data-status", "wip");
   });
 
   test("Status ueberlebt auch das Abwaehlen des ToDo-Schalters", async ({ page }) => {
-    // Beweist die Unabhaengigkeit der beiden Eigenschaften: ohne ToDo
-    // verschwindet zwar das Desktop-Icon, der Status bleibt aber bestehen.
+    // Beweist die Unabhaengigkeit der beiden Eigenschaften: ToDo aus, der
+    // Status bleibt bestehen.
     await createNote(page, title, { todo: true });
-    const icon = deskIcon(page, title);
+    await zeigeAnsicht(page, "board");
+    const icon = boardKarte(page, title);
     await icon.click({ button: "right" });
     await page.locator('#note-status-menu [data-status="closed"]').click();
     await expect(icon).toHaveAttribute("data-status", "closed");
@@ -82,15 +84,17 @@ test.describe("Notiz-Status", () => {
     await page.locator("#note-details .switch-label").click(); // ToDo aus
     await Promise.all([page.waitForNavigation(), page.click("#note-save")]);
 
-    await expect(deskIcon(page, title)).toHaveCount(0); // kein Icon mehr …
+    await zeigeAnsicht(page, "board");
+    await expect(boardKarte(page, title)).toHaveAttribute("data-status", "closed");
     await openNote(page, title);
-    // … aber der Status steht weiterhin
+    // … auch im Dialog
     await expect(page.locator(NOTE_STATUS_BADGE).first()).toHaveText("Erledigt");
   });
 
-  test("Rechtsklick auf das Desktop-Icon wechselt den Status", async ({ page }) => {
+  test("Rechtsklick auf die Board-Karte wechselt den Status", async ({ page }) => {
     await createNote(page, title, { todo: true });
-    const icon = deskIcon(page, title);
+    await zeigeAnsicht(page, "board");
+    const icon = boardKarte(page, title);
     await expect(icon).toBeVisible();
     await expect(icon).toHaveAttribute("data-status", "open");
 
@@ -108,7 +112,8 @@ test.describe("Notiz-Status", () => {
 
     // und es haelt auch nach einem Reload
     await page.reload();
-    await expect(deskIcon(page, title)).toHaveClass(/note-desk-done/);
+    await zeigeAnsicht(page, "board");
+    await expect(boardKarte(page, title)).toHaveClass(/note-desk-done/);
   });
 
   test("die Hover-Vorschau zeigt nach einem Statuswechsel den neuen Stand", async ({ page }) => {
@@ -116,7 +121,8 @@ test.describe("Notiz-Status", () => {
     // sicher, solange jede Aenderung ueber einen Formular-Post mit Reload lief
     // — das Kontextmenue aendert den Status aber bewusst OHNE Neuladen.
     await createNote(page, title, { todo: true });
-    const icon = deskIcon(page, title);
+    await zeigeAnsicht(page, "board");
+    const icon = boardKarte(page, title);
     const tip = page.locator("#note-tip");
 
     await icon.hover();
@@ -138,7 +144,8 @@ test.describe("Notiz-Status", () => {
 
   test("Escape schliesst das Kontextmenue ohne Aenderung", async ({ page }) => {
     await createNote(page, title, { todo: true });
-    const icon = deskIcon(page, title);
+    await zeigeAnsicht(page, "board");
+    const icon = boardKarte(page, title);
     await icon.click({ button: "right" });
     await expect(page.locator("#note-status-menu")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -171,8 +178,8 @@ test.describe("Notiz-Status", () => {
 
     // Die Notiz ist sichtbar …
     await expect(fileRow(readerPage, title)).toBeVisible();
-    // … das Desktop-Icon bietet gar kein Kontextmenue an (data-canedit=0) …
-    await expect(deskIcon(readerPage, title)).toHaveAttribute("data-canedit", "0");
+    // … die Board-Karte bietet gar kein Kontextmenue an (data-canedit=0) …
+    await expect(boardKarte(readerPage, title)).toHaveAttribute("data-canedit", "0");
     // … und der direkte Weg am Menue vorbei wird serverseitig abgewiesen.
     const res = await readerPage.request.post("/notes/status", {
       data: { owner: user.username, filename: noteFile, status: "closed" },
@@ -182,13 +189,13 @@ test.describe("Notiz-Status", () => {
 
     // beim Besitzer unveraendert
     await page.reload();
-    await expect(deskIcon(page, title)).toHaveAttribute("data-status", "open");
+    await expect(boardKarte(page, title)).toHaveAttribute("data-status", "open");
     await ctx.close();
   });
 
   test("ein unbekannter Statuswert wird abgewiesen", async ({ page }) => {
     await createNote(page, title, { todo: true });
-    const noteFile = await deskIcon(page, title).getAttribute("data-rel");
+    const noteFile = await boardKarte(page, title).getAttribute("data-rel");
     const res = await page.request.post("/notes/status", {
       data: { owner: user.username, filename: noteFile, status: "erledigt-vielleicht" },
       headers: { "X-CSRF-Token": await csrfToken(page) },

@@ -1,0 +1,340 @@
+// Where the connections come in: the greeting for a new one, every message
+// to its handler, the end of a connection - and the timer that keeps the
+// connections in step with the account file.
+//
+// Nothing that leaves here carries a sign-in name: members are named by
+// their handle (userstore.js), chats by a random id.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import * as chats from './chats.js';
+import { getUser, keyByHandle, listUsers, displayName, publicKey, kemKey, setDnd, setAway, load, tidy, onNewKey } from './userstore.js';
+import { avatarUrl } from './avatars.js';
+import { directoryReady, onDirectory } from './directory.js';
+import * as push from './push.js';
+
+const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+/** connId -> {ws, key, idle} - idle: the page is in the background or untouched for a while */
+const conns = new Map();
+/** Account key -> when its last connection closed. Memory only. */
+const lastSeen = new Map();
+
+function send(ws, msg) {
+  if (ws.readyState === 1) ws.send(JSON.stringify(msg));
+}
+
+function toAccount(key, msg) {
+  for (const c of conns.values()) if (c.key === key) send(c.ws, msg);
+}
+
+// Message throttle per connection (token bucket). Generous for people -
+// typing sends a sign of life every few seconds - but a script flooding the
+// server is cut off.
+export const RATE = { burst: 40, perSecond: 15, dropsBeforeClose: 200 };
+function allowMessage(c) {
+  const now = Date.now();
+  c.tokens = Math.min(RATE.burst, (c.tokens ?? RATE.burst) + (now - (c.refilled ?? now)) / 1000 * RATE.perSecond);
+  c.refilled = now;
+  if (c.tokens >= 1) { c.tokens--; return true; }
+  c.dropped = (c.dropped || 0) + 1;
+  return false;
+}
+
+// ------------------------------------------------------------------- Views
+
+const handleOf = (key) => getUser(key)?.handle || null;
+const online = (key) => [...conns.values()].some(c => c.key === key);
+
+/**
+ * How someone is: offline; online and doing something (active); online but
+ * not at it (idle - every device of theirs says so, or they chose "away"
+ * themselves); or "do not disturb", which they chose themselves.
+ */
+function statusOf(key, user) {
+  const mine = [...conns.values()].filter(c => c.key === key);
+  if (!mine.length) return 'offline';
+  if (user?.dnd) return 'dnd';
+  if (user?.away) return 'idle';
+  return mine.some(c => !c.idle) ? 'active' : 'idle';
+}
+
+/**
+ * A note by Web Push for every other member who is not at circle right now -
+ * no connection, or all of theirs in the background - and has not chosen
+ * "do not disturb". Who is looking at circle gets the message the usual way.
+ */
+function notifyAway(chat, entry, from) {
+  const sender = getUser(from);
+  for (const key of chat.members) {
+    if (key === from) continue;
+    const user = getUser(key);
+    if (!user || user.dnd) continue;
+    // Who said "away" gets the note even with a page in front somewhere.
+    if (!user.away && [...conns.values()].some(x => x.key === key && !x.idle)) continue;
+    push.notify(key, {
+      c: chat.id, s: entry.seq, h: user.handle,
+      f: displayName(from, sender), fh: sender?.handle || '',
+      // A group without a name is called after the others in it, as in the app.
+      g: chat.kind === 'group'
+        ? (chat.name || chat.members.filter(k => k !== key).map(k => displayName(k, getUser(k))).join(', '))
+        : null
+    });
+  }
+}
+
+/** Everyone in the circle, as every member sees them. */
+function membersView() {
+  const users = load().users;
+  return Object.keys(users).map(key => ({
+    handle: users[key].handle,
+    name: displayName(key, users[key]),
+    key: publicKey(key),
+    kem: kemKey(key),
+    avatar: avatarUrl(key),
+    online: online(key),
+    status: statusOf(key, users[key]),
+    seen: lastSeen.get(key) || null
+  })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function entryView(e) {
+  if (!e) return null;
+  const out = { seq: e.seq, at: e.at, from: handleOf(e.from) };
+  if (e.deleted) out.deleted = true;
+  else if (e.sys) out.sys = { t: e.sys.t, ...(e.sys.name != null ? { name: e.sys.name } : {}), ...(e.sys.who ? { who: e.sys.who.map(handleOf).filter(Boolean) } : {}) };
+  else out.env = e.env;
+  return out;
+}
+
+function chatView(chat, me) {
+  const read = {};
+  for (const k of chat.members) { const h = handleOf(k); if (h) read[h] = chat.read[k] || 0; }
+  return {
+    id: chat.id, kind: chat.kind, name: chat.name,
+    members: chat.members.map(handleOf).filter(Boolean),
+    seq: chat.seq || 0, read,
+    unread: chats.unread(me, chat),
+    last: entryView(chats.lastEntry(chat.id)),
+    at: chat.last || chat.created
+  };
+}
+
+/** The chat as it now stands, to every connection of every member. */
+function pushChat(chat) {
+  for (const c of conns.values()) {
+    if (chat.members.includes(c.key)) send(c.ws, { t: 'chat', chat: chatView(chat, c.key) });
+  }
+}
+
+function pushEntry(chat, entry, extra = {}) {
+  const msg = { t: 'msg', chat: chat.id, msg: entryView(entry) };
+  for (const c of conns.values()) if (chat.members.includes(c.key)) send(c.ws, { ...msg, ...extra(c) });
+  pushChat(chat);
+}
+
+// The member list goes out when it changes: someone comes online, makes their
+// key - or an account comes, goes or is renamed in Relay.
+let membersSig = '';
+let accountsSig = '';
+function checkMembers(force = false) {
+  let users;
+  try { users = load().users; } catch (e) { console.error(e.message); return; }
+  const keys = Object.keys(users).sort().join(',');
+  // Without a list from Relay nothing is cleaned up: an empty list would read
+  // as "everybody has gone" and take every chat along.
+  if (keys !== accountsSig && directoryReady()) {
+    const first = !accountsSig;
+    const lost = !first && accountsSig.split(',').some(k => !users[k]);
+    accountsSig = keys;
+    // Accounts deleted in Relay take their chats along. The others get their
+    // chat list anew: a direct chat with them is gone, a group has one
+    // member less.
+    chats.purge(Object.keys(users));
+    tidy();
+    if (lost) {
+      for (const c of conns.values()) send(c.ws, { t: 'chats', chats: chats.chatsOf(c.key).map(ch => chatView(ch, c.key)) });
+    }
+  }
+  const view = membersView();
+  const sig = JSON.stringify(view);
+  if (!force && sig === membersSig) return;
+  membersSig = sig;
+  for (const c of conns.values()) send(c.ws, { t: 'members', members: view });
+}
+
+// ---------------------------------------------------------------- Handlers
+
+const exists = (key) => !!getUser(key);
+const keysOf = (handles) => (Array.isArray(handles) ? handles : []).slice(0, chats.GROUP_MAX).map(keyByHandle);
+
+const HANDLERS = new Map(Object.entries({
+  open({ c, ws }, msg) {
+    const h = chats.history(c.key, msg.chat);
+    send(ws, { t: 'history', chat: msg.chat, messages: h.entries.map(entryView), more: h.more });
+  },
+  more({ c, ws }, msg) {
+    const h = chats.history(c.key, msg.chat, Number(msg.before) || Infinity);
+    send(ws, { t: 'history', chat: msg.chat, messages: h.entries.map(entryView), more: h.more, older: true });
+  },
+  send({ c, ws }, msg) {
+    const { chat, entry } = chats.addMessage(c.key, msg.chat, msg.env);
+    // The sending tab learns which of its pending messages this was.
+    pushEntry(chat, entry, x => (x.ws === ws && msg.ref ? { ref: String(msg.ref).slice(0, 40) } : {}));
+    notifyAway(chat, entry, c.key);
+  },
+  // This device wants notes while circle is closed (Web Push) - or no longer.
+  push({ c }, msg) {
+    if (msg.off) push.unsubscribe(c.key, String(msg.off));
+    else push.subscribe(c.key, msg.sub, { lang: String(msg.lang || ''), preview: msg.preview !== false });
+  },
+  read({ c }, msg) {
+    if (chats.markRead(c.key, msg.chat, msg.seq)) pushChat(chats.getChat(msg.chat));
+  },
+  typing({ c }, msg) {
+    const chat = chats.memberChat(c.key, msg.chat);
+    const from = handleOf(c.key);
+    for (const x of conns.values()) {
+      if (x.key !== c.key && chat.members.includes(x.key)) send(x.ws, { t: 'typing', chat: chat.id, from });
+    }
+  },
+  del({ c }, msg) {
+    const { chat, entry } = chats.deleteMessage(c.key, msg.chat, Number(msg.seq));
+    for (const x of conns.values()) if (chat.members.includes(x.key)) send(x.ws, { t: 'deleted', chat: chat.id, seq: entry.seq });
+    pushChat(chat);
+  },
+  newChat({ c, ws }, msg) {
+    const others = keysOf(msg.members);
+    if (others.some(k => !k)) throw new Error('chat.err.unknownMember');
+    const { chat, created } = chats.createChat(c.key, others, msg.name, exists);
+    if (created) pushChat(chat);
+    send(ws, { t: 'opened', chat: chat.id });
+  },
+  rename({ c }, msg) {
+    const entry = chats.rename(c.key, msg.chat, msg.name);
+    if (entry) pushEntry(chats.getChat(msg.chat), entry, () => ({}));
+  },
+  addMembers({ c }, msg) {
+    const others = keysOf(msg.members);
+    if (others.some(k => !k)) throw new Error('chat.err.unknownMember');
+    const entry = chats.addMembers(c.key, msg.chat, others, exists);
+    if (entry) pushEntry(chats.getChat(msg.chat), entry, () => ({}));
+  },
+  leave({ c }, msg) {
+    const id = msg.chat;
+    const entry = chats.leave(c.key, id);
+    toAccount(c.key, { t: 'chatGone', chat: id });
+    if (entry) pushEntry(chats.getChat(id), entry, () => ({}));
+  },
+  // "Do not disturb" and "away". Name and picture are Relay's ("Mein Konto"
+  // there). The two exclude each other: switching one on switches the other off.
+  profile({ c }, msg) {
+    if (msg.dnd !== undefined) {
+      setDnd(c.key, msg.dnd === true);
+      if (msg.dnd === true) setAway(c.key, false);
+    }
+    if (msg.away !== undefined) {
+      setAway(c.key, msg.away === true);
+      if (msg.away === true) setDnd(c.key, false);
+    }
+    const user = getUser(c.key);
+    // To every device of the account: both hold on all of them.
+    toAccount(c.key, { t: 'profile', name: displayName(c.key, user), avatar: avatarUrl(c.key), dnd: !!user?.dnd, away: !!user?.away });
+    checkMembers();
+  },
+  // This page is in front and in use - or not. Sent by the page when it changes.
+  presence({ c }, msg) {
+    const idle = msg.idle === true;
+    if (c.idle === idle) return;
+    c.idle = idle;
+    checkMembers();
+  }
+}));
+export const MESSAGE_TYPES = [...HANDLERS.keys()];
+
+// ---------------------------------------------------------- Connections
+
+export function attach(wss) {
+  wss.on('connection', (ws, req, session) => {
+    const connId = crypto.randomUUID();
+    const c = { ws, key: session.user, idle: false };
+    conns.set(connId, c);
+    const user = getUser(c.key);
+    send(ws, {
+      t: 'hello', version: VERSION, keepDays: chats.KEEP_DAYS, textMax: chats.TEXT_MAX, groupMax: chats.GROUP_MAX,
+      me: {
+        handle: user?.handle, name: displayName(c.key, user),
+        key: publicKey(c.key), kem: kemKey(c.key), email: user?.email || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd, away: !!user?.away
+      },
+      push: push.vapidPublicKey(),
+      members: membersView(),
+      chats: chats.chatsOf(c.key).map(ch => chatView(ch, c.key))
+    });
+    checkMembers();
+
+    ws.on('message', (raw) => {
+      if (!allowMessage(c)) {
+        if (c.dropped > RATE.dropsBeforeClose) {
+          console.warn(`Connection of ${c.key} closed: message flood`);
+          ws.close(1008, 'rate limit');
+          return;
+        }
+        // A message that was dropped must not look as if it were on its way:
+        // the sender gets it back as failed and can send it again.
+        try {
+          const dropped = JSON.parse(raw.toString());
+          if (dropped?.t === 'send' && dropped.ref) send(ws, { t: 'error', key: 'err.slowDown', ref: String(dropped.ref).slice(0, 40) });
+        } catch { /* not even JSON */ }
+        return;
+      }
+      let msg;
+      try { msg = JSON.parse(raw.toString()); } catch { return; }
+      const handler = HANDLERS.get(msg?.t);
+      if (!handler) return;
+      try { handler({ c, ws }, msg); } catch (e) {
+        // Complaints travel as keys; anything else is a real error.
+        if (/^[a-z]+\.err\.[A-Za-z]+$/.test(e.message)) send(ws, { t: 'error', key: e.message, ref: msg.ref });
+        else {
+          console.error('handler error', msg?.t, e);
+          send(ws, { t: 'error', key: 'err.server', ref: msg.ref });
+        }
+      }
+    });
+
+    ws.on('close', () => {
+      conns.delete(connId);
+      if (!online(c.key)) lastSeen.set(c.key, Date.now());
+      checkMembers();
+    });
+  });
+}
+
+// A new list from Relay, or somebody's first key: send it on right away,
+// not with the next tick.
+onDirectory(() => checkMembers());
+onNewKey(() => checkMembers());
+
+export function startTimers() {
+  let tick = 0;
+  setInterval(() => {
+    tick++;
+    // Accounts Relay deleted or locked lose their socket within a second.
+    // (Signing out and locking close it in Relay already - this is the net.)
+    for (const c of conns.values()) {
+      const u = getUser(c.key);
+      if (directoryReady() && (!u || u.locked)) c.ws.close(4001, 'session');
+    }
+    if (tick % 3 === 0) checkMembers();
+    // Once an hour, old messages leave for good.
+    if (tick % 3600 === 0) {
+      try { chats.flush(); const n = chats.expire(); if (n) console.log(`Chats: ${n} expired message(s) deleted`); } catch (e) { console.error(e.message); }
+    }
+  }, 1000).unref?.();
+}
+
+/** On boot: purge chats of accounts deleted while the server was down, sweep old messages. */
+export function boot() {
+  checkMembers(true);
+  return { accounts: listUsers().length, expired: chats.expire() };
+}
+
+export { VERSION };

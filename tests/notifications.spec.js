@@ -107,11 +107,12 @@ test.describe("Benachrichtigungen", () => {
     await ctx.close();
   });
 
-  test("der Sprung klappt die Dateiliste auf, wenn sie zu ist", async ({ page, browser }) => {
+  test("der Sprung wechselt in die Dateien, wenn eine andere Ansicht offen ist",
+    async ({ page, browser }) => {
     await shareTo(page, filename, recipient.username);
     const { ctx, page: rec } = await asRecipient(browser);
 
-    await rec.click("#page-minimize");
+    await rec.click("#board-toggle");
     await expect(rec.locator("#page")).toBeHidden();
 
     await rec.click("#notif-btn");

@@ -5,6 +5,7 @@
 //   docker compose exec backend node manage.js del thomas
 const readline = require("readline");
 const users = require("./users");
+const { passwortProblem } = require("./passwortregel");
 
 const USAGE = `Nutzerverwaltung:
   node manage.js add <name> "<Anzeigename>"
@@ -35,10 +36,14 @@ function askHidden(prompt) {
   });
 }
 
-async function askPassword() {
+// Dieselbe Regel wie im Browser (passwortregel.js): das Passwort oeffnet auch
+// den Chat-Schluessel, und der laesst sich mit einer Kopie der Daten offline
+// angreifen.
+async function askPassword(name) {
   const pw = await askHidden("Passwort: ");
   if (pw !== await askHidden("Passwort (wiederholen): ")) fail("Passwoerter stimmen nicht ueberein.");
-  if (pw.length < 6) fail("Mindestens 6 Zeichen.");
+  const problem = passwortProblem(pw, name);
+  if (problem) fail(problem);
   return pw;
 }
 
@@ -48,11 +53,14 @@ async function main() {
   const [cmd, ...args] = process.argv.slice(2);
   try {
     if (cmd === "add" && args.length === 2) {
-      await users.addUser(args[0], args[1], await askPassword());
+      await users.addUser(args[0], args[1], await askPassword(args[0]));
       console.log(`Nutzer '${args[0]}' angelegt.`);
     } else if (cmd === "passwd" && args.length === 1) {
-      await users.setPassword(args[0], await askPassword());
-      console.log("Passwort geaendert.");
+      await users.setPassword(args[0], await askPassword(args[0]));
+      // Notausgang fuer ein vergessenes Passwort: der Chat-Schluessel war mit
+      // dem alten verpackt und ist damit verloren (circle legt einen neuen an).
+      users.schluesselVerwerfen(args[0]);
+      console.log("Passwort geaendert. Aeltere Chat-Nachrichten sind fuer dieses Konto nicht mehr lesbar.");
     } else if (cmd === "admin" && args.length === 2 && ["on", "off"].includes(args[1])) {
       users.setAdmin(args[0], args[1] === "on");
       console.log(`'${args[0]}' ist jetzt ${args[1] === "on" ? "Admin" : "kein Admin mehr"}.`);

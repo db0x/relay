@@ -111,9 +111,7 @@ export function initEmoji(config) {
 
   // --- Auswahl oeffnen/schliessen ---
   if (button && panel) {
-    // Befuellt wird NIE der Behaelter selbst: der traegt die Bildlaufleiste,
-    // und OverlayScrollbars haengt seine Huelle da hinein (GRUNDREGEL in
-    // js/core/scrollbars.js). Die Gruppen kommen in den Rumpf darin.
+    // Die Gruppen kommen in den Rumpf, nicht in den rollenden Behaelter.
     var body = panel.querySelector(".emoji-panel-body") || panel;
     fillPanel(body, function (ch) {
       insert(ch);

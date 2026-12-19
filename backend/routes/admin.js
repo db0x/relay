@@ -7,7 +7,6 @@ const express = require("express");
 
 const users = require("../users");
 const notifications = require("../notifications");
-const chat = require("../chat");
 const settings = require("../settings");
 const doclang = require("../doclang");
 const maintenance = require("../maintenance");
@@ -21,6 +20,7 @@ const protokoll = require("../eventlog");
 const { beendeSitzungenVon } = require("../sessionstore");
 const zwei = require("../twofactor");
 const guard = require("../loginguard");
+const { passwortProblem } = require("../passwortregel");
 
 const router = express.Router();
 
@@ -116,8 +116,8 @@ router.post("/users/create", adminRequired, async (req, res) => {
     req.flash("err", "Ungültiger Nutzername — erlaubt sind Buchstaben, Zahlen, Punkt, _ und -.");
   } else if (users.get(name)) {
     req.flash("err", `Nutzer „${name}“ existiert schon.`);
-  } else if (pw.length < 8) {
-    req.flash("err", "Das Startpasswort braucht mindestens 8 Zeichen.");
+  } else if (passwortProblem(pw, name)) {
+    req.flash("err", "Startpasswort: " + passwortProblem(pw, name));
   } else {
     await users.addUser(name, display, pw, isAdmin);
     protokoll.notiere("admin.nutzer.anlegen", req, req.session.user,
@@ -198,7 +198,8 @@ router.post("/users/password", adminRequired, async (req, res) => {
   if (!row) return fertig("err", "Unbekannter Nutzer.");
   if (target === me) return fertig("err", "Das eigene Passwort änderst du in „Mein Konto“.");
   if (row.is_admin) return fertig("err", `${row.display_name} ist Admin — erst die Admin-Rechte entziehen.`);
-  if (pw1.length < 8) return fertig("err", "Das Passwort braucht mindestens 8 Zeichen.");
+  const problem = passwortProblem(pw1, target);
+  if (problem) return fertig("err", problem);
   if (pw1 !== pw2) return fertig("err", "Die beiden Passwörter stimmen nicht überein.");
 
   const ich = users.get(me);
@@ -249,9 +250,6 @@ router.post("/users/delete", adminRequired, (req, res) => {
     beendeSitzungenVon(target);
     protokoll.notiere("admin.nutzer.loeschen", req, req.session.user, target);
     notifications.removeForUser(target);
-    // Chat-Schluessel und Verlauf mit. Ohne das blieben Chiffrate in fremden
-    // Gespraechen liegen, die niemand mehr oeffnen kann.
-    chat.removeForUser(target);
     fs.rmSync(dirFor(target), { recursive: true, force: true });
     req.flash("ok", `${row.display_name} wurde mitsamt allen Dateien gelöscht.`);
   }

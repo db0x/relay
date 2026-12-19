@@ -44,6 +44,8 @@ services:
       # (Zusammenbau passiert in config.js — Compose kann keine verschachtelten
       # Defaults, die auf allen Versionen funktionieren)
       - PUBLIC_DS_URL=${PUBLIC_DS_URL:-}
+      - TZ=${TZ:-Europe/Berlin}                         # Uhrzeiten in der Oberflaeche ("Heute, 11:00"); Node rechnet mit eigenen ICU-Zonendaten
+      - DS_DURCHREICHEN=${DS_DURCHREICHEN:-}            # 1 = Relay reicht den DS selbst unter /ds durch (ohne nginx, z.B. lokal; siehe dsdurchreichen.js)
       - SERVER_HOST=${SERVER_HOST}
       - DS_PORT=${DS_PORT:-5000}
       - HOST_INTERNAL=http://backend:5000               # DocumentServer -> uns
@@ -63,6 +65,7 @@ services:
       - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-}                # Browser-Upload-Limit; leer = 128
       - MAX_FILE_MB=${MAX_FILE_MB:-}                    # harte Datei-Obergrenze (API); leer = 512
       - SHARED_LIB=${SHARED_LIB:-}                      # Host-Pfad der Video-Bibliothek; leer = keine Bibliothek
+      - CIRCLE_SECRET=${CIRCLE_SECRET:-}                # Messenger (circle) hinter /circle/; leer = aus
     # Haertung: keine zusaetzlichen Rechte, keine Capabilities. Der Prozess
     # laeuft weiterhin als root IM Container -- ein Wechsel auf einen eigenen
     # Benutzer braucht ein `chown` der Datenverzeichnisse auf dem Host und
@@ -102,6 +105,26 @@ services:
     # im LAN erreichbar; Browser-Routen sind per Login geschuetzt
     ports: ["${BIND_ADDR:-0.0.0.0}:${UI_PORT:-5001}:5000"]
     depends_on: [documentserver]
+
+  # circle — der Messenger, erreichbar NUR ueber Relay unter /circle/
+  # (backend/circle.js reicht HTTP + WebSocket durch und sagt circle, wer
+  # angemeldet ist). Darum keine ports: — der Container ist von aussen nicht
+  # erreichbar, nur im Docker-Netz. Gebaut aus dem Unterordner circle/.
+  circle:
+    build: ./circle
+    restart: unless-stopped
+    environment:
+      - CIRCLE_SECRET=${CIRCLE_SECRET:-}                # muss dem Wert beim backend gleichen
+      - CIRCLE_RELAY_URL=http://backend:5002            # interne Schnittstelle (backend/internal.js)
+      - CIRCLE_KEEP_DAYS=${CIRCLE_KEEP_DAYS:-365}       # Nachrichten nach so vielen Tagen loeschen; 0 = nie
+      - CIRCLE_PUSH_CONTACT=${CIRCLE_PUSH_CONTACT:-}    # Kontakt fuer die Push-Dienste (VAPID sub), z.B. mailto:admin@example.org
+    # Chats, Schluessel und Push-Abos liegen neben users.db und fallen damit
+    # ins Backup. Den Ordner legt das backend an und uebereignet ihn circle.
+    volumes:
+      - ${STATE_DIR:-./state}/circle:/data
+    # Sonst laeuft node als PID 1 und ueberhoert SIGTERM -> zaeher Stopp
+    init: true
+    depends_on: [backend]
 
 volumes:
   # Euro-Office-DocumentServer

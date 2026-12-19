@@ -1,0 +1,40 @@
+<!doctype html>
+<%# Dateiansicht fuer Formate ohne Editor (zip, exe, ...) — routes/editor.js:
+    dateiAnsicht. Laeuft im Rahmen der Dokument-Ansicht wie die Editoren.
+    Darstellung wie in partials/head.ejs: data-relay-theme = Wahl, das Skript
+    setzt data-bs-theme vor dem ersten Zeichnen. %>
+<% var relayTh = locals.relayTheme || "system"; %>
+<html lang="de" data-relay-theme="<%= relayTh %>" data-bs-theme="<%= relayTh === "dunkel" ? "dark" : "light" %>">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="<%= relayTh === "dunkel" ? "dark" : relayTh === "hell" ? "light" : "light dark" %>">
+<title><%= name %> — <%= appName %></title>
+<script nonce="<%= nonce %>">(function () {
+  var h = document.documentElement, mq = matchMedia("(prefers-color-scheme: dark)");
+  function malen() {
+    var t = h.dataset.relayTheme;
+    h.dataset.bsTheme = (t === "dunkel" || (t === "system" && mq.matches)) ? "dark" : "light";
+  }
+  malen();
+  mq.addEventListener("change", malen);
+})();</script>
+<%- include('partials/favicon') %>
+<link rel="stylesheet" href="<%= base %>/static/vendor/bootstrap.min.css?v=<%= v %>">
+<link rel="stylesheet" href="<%= base %>/static/css/datei.css?v=<%= v %>">
+<main class="datei">
+  <div class="datei-karte">
+    <img class="datei-icon" src="<%= icon %>" alt="" width="72" height="72">
+    <h1 class="datei-name"><%= name %></h1>
+    <p class="datei-meta">
+      <% if (ext) { %><span class="datei-typ"><%= ext %></span><% } %>
+      <span><%= groesse %></span>
+      <span>geändert <%= geaendert %></span>
+      <% if (vonName) { %><span>von <%= vonName %></span><% } %>
+    </p>
+    <p class="datei-hinweis">Für diesen Dateityp gibt es keine Vorschau und keinen Editor.</p>
+    <a class="btn btn-primary datei-knopf" href="<%= download %>" download>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v8.2m0 0L4.8 6.5M8 9.7l3.2-3.2M2.5 11v2.5h11V11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Herunterladen
+    </a>
+  </div>
+</main>

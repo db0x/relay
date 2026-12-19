@@ -9,7 +9,7 @@
 // ausserhalb von #page werden per syncDirFields nachgezogen.
 const { test, expect } = require("@playwright/test");
 const {
-  loginAsAdmin, login, logout, createUser, uniqueName, waitAppReady, fileRow, openApp,
+  loginAsAdmin, login, logout, createUser, uniqueName, waitAppReady, fileRow, ordnerEintrag, openApp,
 } = require("./helpers/relay");
 
 // Legt einen Ordner an und navigiert per AJAX hinein.
@@ -21,7 +21,9 @@ async function enterFolder(page, name) {
     page.click("#dlg-mkdir .dialog-submit"),
   ]);
   await waitAppReady(page);
-  await page.locator(`a.fname[href*="${name}"]`).click();
+  // Ordner stehen zweimal im DOM: als Kachel (Desktop) und als Tabellenzeile
+  // (Telefon) — es gilt die sichtbare
+  await page.locator(`a.fname[href*="${name}"]:visible`).click();
   await expect(page).toHaveURL(new RegExp(name));
 }
 
@@ -38,11 +40,11 @@ test.describe("Ordner-Aktionen im geoeffneten Unterordner", () => {
     await enterFolder(page, folder);
   });
 
-  test("die Ordner-Aktionen sitzen im Fensterkopf, nicht in der Topbar", async ({ page }) => {
-    await expect(page.locator(".page-head .upload-form")).toBeVisible();
-    await expect(page.locator('.page-head [data-dialog="dlg-mkdir"]')).toBeVisible();
-    await expect(page.locator(".toolbar .upload-form")).toHaveCount(0);
-    await expect(page.locator('.toolbar [data-dialog="dlg-mkdir"]')).toHaveCount(0);
+  test("die Ordner-Aktionen sitzen im Kopf der Dateiansicht, nicht in der Kopfleiste", async ({ page }) => {
+    await expect(page.locator("#page .ansicht-aktionen .upload-form")).toBeVisible();
+    await expect(page.locator('#page .ansicht-aktionen [data-dialog="dlg-mkdir"]')).toBeVisible();
+    await expect(page.locator(".relay-kopf .upload-form")).toHaveCount(0);
+    await expect(page.locator('.relay-kopf [data-dialog="dlg-mkdir"]')).toHaveCount(0);
   });
 
   test("Hochladen legt die Datei im geoeffneten Ordner ab", async ({ page }) => {
@@ -135,10 +137,10 @@ test.describe("Ordner-Aktionen im geoeffneten Unterordner", () => {
 
     await page.goto(`/?p=${encodeURIComponent(folder)}`);
     await waitAppReady(page);
-    await expect(fileRow(page, sub)).toBeVisible();
+    await expect(ordnerEintrag(page, sub)).toBeVisible();
     await page.goto("/");
     await waitAppReady(page);
-    await expect(fileRow(page, sub)).toHaveCount(0);
+    await expect(ordnerEintrag(page, sub)).toHaveCount(0);
   });
 
   test("„Neue Datei“ legt das Dokument im geoeffneten Ordner an", async ({ page }) => {

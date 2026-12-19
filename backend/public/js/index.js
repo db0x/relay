@@ -1,8 +1,9 @@
-// Einstiegspunkt der Startseite: Bootstrap + Verdrahtung aller Module.
+// Einstiegspunkt der Startseite: Verdrahtung aller Module.
 // Läuft als ES-Modul (type="module"), daher automatisch erst nach dem
 // Parsen des DOM und nur einmal ausgewertet.
 import { BASE_URL } from "./core/base.js";
-import { createWindow } from "./core/window.js";
+import { initAnsichten, ansicht } from "./core/ansichten.js";
+import { initStatus } from "./core/status.js";
 import { initDialogCore } from "./core/dialogs.js";
 import { initTooltips } from "./core/tooltips.js";
 import { initBoard } from "./board.js";
@@ -13,6 +14,8 @@ import { initAccountDialog } from "./account/account-dialog.js";
 import { initCreateFileDialog } from "./files/create-file.js";
 import { initUpload } from "./files/upload.js";
 import { initOwnFilter } from "./files/own-filter.js";
+import { initZeilenklick } from "./files/zeilenklick.js";
+import { initTheme } from "./core/theme.js";
 import { initImageView } from "./files/image-view.js";
 import { initVideoView } from "./files/video-view.js";
 import { initAudioView } from "./files/audio-view.js";
@@ -21,10 +24,9 @@ import { initNotes } from "./notes/notes.js";
 import { initBackupDialog } from "./backup.js";
 import { initLibraryPicker } from "./library-picker.js";
 import { initFolderNav } from "./folder-nav.js";
-import { initScrollbars } from "./core/scrollbars.js";
 import { initSearch } from "./search.js";
-import { initChat, oeffneChatFenster } from "./chat/chat.js";
-import { initChatPasswordHook } from "./chat/password-hook.js";
+import { initChat } from "./chat/chat.js";
+import { initCircleKeyHook } from "./account/circle-key.js";
 
 // Zurueck-Navigation aus dem Editor: der Browser stellt die Seite sonst aus
 // dem bfcache wieder her — eingefroren mit offenem Dialog und veralteter
@@ -53,44 +55,15 @@ initAccountDialog();
 initCreateFileDialog();
 initUpload();
 initOwnFilter();
+initZeilenklick();
+initTheme();
 initImageView();
 initVideoView();
-  initAudioView();
-// Eigene Bildlaufleisten fuer Menues, Dialoge und Vorschauen. Die FENSTER
-// versorgt createWindow selbst — jede kuenftige Ansicht bekommt sie damit
-// automatisch, ohne hier etwas nachzutragen.
-initScrollbars();
-
-// Fenster des "Desktops" — jedes mit eigenem Schluessel in desktop_layout.
-// MUESSEN vor initNotes() stehen: das Standard-Layout der Notiz-Icons richtet
-// sich nach der Lage der Dateiliste, die hier erst gesetzt wird.
-var pageWindow = createWindow({
-  el: document.getElementById("page"),
-  toggleBtn: document.getElementById("page-toggle"),
-  minBtn: "#page-minimize", key: "page", baseUrl: BASE_URL,
-});
-createWindow({
-  el: document.getElementById("board"),
-  toggleBtn: document.getElementById("board-toggle"),
-  minBtn: "#board-minimize", key: "board", baseUrl: BASE_URL,
-  cascade: 1, // versetzt zur Dateiliste starten, solange keine Lage gemerkt ist
-});
-var chatWindow = createWindow({
-  el: document.getElementById("chat"),
-  toggleBtn: document.getElementById("chat-toggle"),
-  minBtn: "#chat-minimize", key: "chat", baseUrl: BASE_URL,
-  cascade: 2, // drittes Fenster, wieder ein Stueck versetzt
-});
-// Editor-Fenster (Euro-Office). scroll:false — sein Inhalt ist ein iframe und
-// rollt selbst; eine Huelle darum waere nur im Weg. maxBtn: "Auf
-// Fenstergroesse", das Umschalten macht createWindow.
-var editorWindow = createWindow({
-  el: document.getElementById("editor-win"),
-  toggleBtn: document.getElementById("editor-toggle"),
-  minBtn: "#editor-win-minimize", maxBtn: "#editor-win-max",
-  key: "editor", baseUrl: BASE_URL,
-  cascade: 3, scroll: false, minWidth: 480, minHeight: 320,
-});
+initAudioView();
+// Ansichten (Dateien | Board | Chat | Dokument) und die Fusszeile. Relay
+// startet immer in den Dateien.
+initAnsichten();
+initStatus();
 
 // notes-Modul MUSS vor der Ordnernavigation initialisiert sein: die
 // zurueckgegebene bindNoteOpen-Funktion wird beim Rebind nach einem
@@ -101,25 +74,30 @@ initBackupDialog();
 // Ordnerauswahl der Bibliothek (nur im Admin-Dialog vorhanden)
 initLibraryPicker();
 initFolderNav({ bindNoteOpen: notes && notes.bindNoteOpen });
-// Suche im Anwendungs-Menue. Braucht bindNoteOpen aus demselben Grund wie die
+// Suche in der Kopfleiste. Braucht bindNoteOpen aus demselben Grund wie die
 // Ordnernavigation: gefundene Notizen sollen im Notiz-Dialog aufgehen.
 initSearch({ baseUrl: BASE_URL, bindNoteOpen: notes && notes.bindNoteOpen });
 
-// Dokumente in Euro-Office oeffnen, ohne Relay zu verlassen. Braucht sein
-// Fenster, um es beim Oeffnen aufzuklappen und beim Schliessen wegzuraeumen.
-initEditorView({ win: editorWindow });
+// Dokumente in Euro-Office oeffnen, ohne Relay zu verlassen — in der Ansicht
+// "Dokument"; Schliessen fuehrt zurueck in die Dateien.
+initEditorView({ win: ansicht("editor-win") });
 
-// Chat. MUSS vor initNotifications stehen: eine Chat-Nachricht in der Glocke
-// oeffnet das Gespraech ueber oeffneChatFenster, und dafuer muss das Modul
-// sein Fenster kennen.
-var chatEl = document.getElementById("chat");
-initChat({ chatWindow: chatWindow });
-// Passwortwechsel im Konto-Dialog: den Chat-Schluessel mitnehmen, sonst waere
-// der bisherige Verlauf danach nicht mehr zu oeffnen (js/chat/password-hook.js).
-initChatPasswordHook(chatEl && chatEl.dataset.me);
+// Chat: Relays Oberflaeche fuer den Messenger circle (js/chat/chat.js).
+// circle selbst ist nur noch Server hinter /circle/; ver- und entschluesselt
+// wird hier im Browser.
+initChat({ chatWindow: ansicht("chat") });
+// Passwortwechsel im Konto-Dialog: den Schluessel des Messengers (circle)
+// mitnehmen, sonst waere der Verlauf danach nicht mehr zu oeffnen
+// (js/account/circle-key.js).
+initCircleKeyHook();
 
-// Nachrichten (Glocke am Avatar). Braucht das Fenster der Dateiliste, um beim
-// Sprung zu einer Datei ein eingeklapptes Fenster wieder aufzuklappen — und
-// den Chat, weil Chat-Nachrichten dorthin fuehren statt in die Dateiliste.
-initNotifications({ pageWindow: pageWindow, openChat: oeffneChatFenster });
+// Nachrichten (Glocke am Avatar). Braucht die Ansicht "Dateien", um fuer den
+// Sprung zu einer Datei dorthin zu wechseln.
+// (Chat-Nachrichten meldet circle selbst — am Chat-Knopf und per Web Push.)
+initNotifications({ pageWindow: ansicht("page") });
 highlightFromUrl();
+
+// Alles gebunden: Marke fuer die E2E-Suite (tests/helpers/relay.js,
+// waitAppReady). Das server-gerenderte Markup ist schon vor diesem Modul
+// klickbar — ein Klick davor verpufft ohne Handler.
+document.body.classList.add("app-ready");

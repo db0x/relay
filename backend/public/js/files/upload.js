@@ -6,6 +6,7 @@
 // data-max-mb und data-max-files am Formular). Beides prüft das Backend
 // nochmal; hier geht es darum, einen aussichtslosen Upload gar nicht erst zu
 // starten und zu sagen, WORAN es liegt.
+import { aufgabe } from "../core/status.js";
 import { showNotice } from "../core/dialogs.js";
 
 // Typ-Icon zum Dateinamen. Wie bei den Verweisen im Notiztext fragt auch der
@@ -118,14 +119,22 @@ export function bindUpload(root) {
       // selben Moment mit. Also erst hochladen, wenn er weggeklickt ist.
       var dlg = document.getElementById("dlg-notice");
       if (dlg && dlg.open) {
-        dlg.addEventListener("close", function () { uploadForm.submit(); }, { once: true });
+        dlg.addEventListener("close", function () { hochladen(uploadForm, uploadInput); }, { once: true });
         return;
       }
       // ohne Dialog (Rueckfallebene window.alert): direkt weiter
     }
 
-    uploadForm.submit();
+    hochladen(uploadForm, uploadInput);
   });
+}
+
+// Absenden; bis die Seite nach dem Hochladen neu kommt, steht der Vorgang in
+// der Fusszeile (core/status.js).
+function hochladen(form, input) {
+  var n = input.files.length;
+  aufgabe(n === 1 ? "Lädt „" + input.files[0].name + "“ hoch …" : "Lädt " + n + " Dateien hoch …");
+  form.submit();
 }
 
 export function initUpload() {

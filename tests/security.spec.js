@@ -78,7 +78,7 @@ test.describe("Sicherheits-Zusicherungen", () => {
 
   test("Fehler geben keine Stapelspur nach draussen", async ({ page }) => {
     await loginAsAdmin(page);
-    const res = await page.request.post(`${BASE_URL}/notes/desktop`, {
+    const res = await page.request.post(`${BASE_URL}/notes/status`, {
       headers: { "Content-Type": "application/json", "X-CSRF-Token": await csrfToken(page) },
       data: "{kaputt",
       maxRedirects: 0,
@@ -107,12 +107,22 @@ test.describe("Sicherheits-Zusicherungen", () => {
     });
 
   test("der Editor oeffnet nur Formate, die Euro-Office kennt", async ({ page }) => {
+    // Alles andere bekommt unter /edit nur die Dateiansicht mit Herunterladen
+    // (views/datei.ejs): KEINE Editor-Config und vor allem KEIN signierter
+    // /files-Link — der waere ein Weg zu beliebigen Inhalten ohne Sitzung.
     await loginAsAdmin(page);
     const name = uniqueName("seite") + ".html";
     await uploadFile(page, name, "<h1>kein Dokument</h1>");
-    // 404 statt 403: verraet nicht einmal, dass die Datei da ist
     const res = await page.request.get(`${BASE_URL}/edit/admin/${name}`, { maxRedirects: 0 });
-    expect(res.status()).toBe(404);
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+    expect(html).toContain(`/download/admin/${name}`);
+    expect(html).not.toContain("editor-config");
+    expect(html).not.toContain("/files/");
+    expect(html).not.toContain("<h1>kein Dokument</h1>");
+    // eine fremde bzw. nicht vorhandene Datei bleibt 404 — verraet nichts
+    const weg = await page.request.get(`${BASE_URL}/edit/admin/gibtsnicht.html`, { maxRedirects: 0 });
+    expect(weg.status()).toBe(404);
   });
 
   test("das Anmelde-Ziel bleibt innerhalb von Relay", async ({ page }) => {
@@ -229,7 +239,7 @@ test.describe("Erstinstallation", () => {
     await expect(page.locator("form")).toBeVisible();
 
     // und mit einem richtigen Passwort geht es weiter
-    const neu = "ein-langes-eigenes-passwort";
+    const neu = "Ein-Langes-Eigenes-Passwort-1";
     await page.fill("input[name=new1]", neu);
     await page.fill("input[name=new2]", neu);
     await Promise.all([page.waitForNavigation(), page.click("form button")]);
@@ -301,7 +311,7 @@ test.describe("Admin-Zugaenge nur aus dem Heimnetz", () => {
     async ({ page }) => {
       await loginAsAdmin(page);
       const res = await page.request.post(`${BASE_URL}/users/create`, {
-        form: { username: uniqueName("x"), display: "X", password: "geheim123",
+        form: { username: uniqueName("x"), display: "X", password: "Start-Passwort-42",
                 _csrf: await csrfToken(page) },
         headers: VON_AUSSEN,
         maxRedirects: 0,
@@ -537,7 +547,7 @@ test.describe("Zweite Stufe für Admins (TOTP)", () => {
     await zweiPost(page, { code: await frischerCode() });
 
     // Zielnutzer anlegen
-    const opfer = { username: "opfer", pw: "erstes-passwort" };
+    const opfer = { username: "opfer", pw: "Erstes-Passwort-1" };
     await page.request.post(`${URL}/users/create`, {
       form: {
         username: opfer.username, display: "Opfer", password: opfer.pw,
@@ -561,14 +571,14 @@ test.describe("Zweite Stufe für Admins (TOTP)", () => {
     };
 
     // falscher Code -> nichts passiert
-    await setze({ pw1: "zweites-passwort", pw2: "zweites-passwort", code: "000000" });
+    await setze({ pw1: "Zweites-Passwort-2", pw2: "Zweites-Passwort-2", code: "000000" });
     expect(await kommtRein(opfer.pw), "altes Passwort gilt weiter").toBe("/");
-    expect(await kommtRein("zweites-passwort"), "neues gilt NICHT").toBe("");
+    expect(await kommtRein("Zweites-Passwort-2"), "neues gilt NICHT").toBe("");
 
     // richtiger Code -> gesetzt, und der Nutzer muss es selbst neu waehlen
-    await setze({ pw1: "zweites-passwort", pw2: "zweites-passwort", code: await frischerCode() });
+    await setze({ pw1: "Zweites-Passwort-2", pw2: "Zweites-Passwort-2", code: await frischerCode() });
     expect(await kommtRein(opfer.pw), "altes Passwort ist weg").toBe("");
-    expect(await kommtRein("zweites-passwort"), "Einmal-Passwort fuehrt zum Wechsel")
+    expect(await kommtRein("Zweites-Passwort-2"), "Einmal-Passwort fuehrt zum Wechsel")
       .toBe("/passwort-setzen");
   });
 
@@ -578,11 +588,11 @@ test.describe("Zweite Stufe für Admins (TOTP)", () => {
       await zweiPost(page, { code: await frischerCode() });
       const nachweis = await nachweisVon(page, `${URL}/`);
       await page.request.post(`${URL}/users/create`, {
-        form: { username: "zweiadmin", display: "Zweit", password: "start-passwort", admin: "1", _csrf: nachweis },
+        form: { username: "zweiadmin", display: "Zweit", password: "Start-Passwort-3", admin: "1", _csrf: nachweis },
       });
       const res = await page.request.post(`${URL}/users/password`, {
         form: {
-          target: "zweiadmin", pw1: "neues-passwort", pw2: "neues-passwort",
+          target: "zweiadmin", pw1: "Neues-Passwort-4", pw2: "Neues-Passwort-4",
           code: await frischerCode(), _csrf: await nachweisVon(page, `${URL}/`),
         },
         maxRedirects: 0,
@@ -591,7 +601,7 @@ test.describe("Zweite Stufe für Admins (TOTP)", () => {
       // das alte Passwort gilt weiter
       const ctx = await page.context().browser().newContext();
       const p = await ctx.newPage();
-      const an = await anmelden(p, URL, { username: "zweiadmin", password: "start-passwort" });
+      const an = await anmelden(p, URL, { username: "zweiadmin", password: "Start-Passwort-3" });
       // Admin ohne eigene zweite Stufe landet auf deren Einrichtung — Hauptsache
       // NICHT auf der Anmeldung: das Passwort wurde also nicht veraendert.
       expect(an.headers()["location"]).not.toContain("/login");
@@ -638,7 +648,7 @@ test.describe("Etappe 3: Nachweis, Sitzungen, Protokoll", () => {
     async ({ page }) => {
       await loginAsAdmin(page);
       const token = await csrfToken(page);
-      const mitKopf = await page.request.post(`${BASE_URL}/notes/desktop`, {
+      const mitKopf = await page.request.post(`${BASE_URL}/notes/status`, {
         headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
         data: "{}",
       });

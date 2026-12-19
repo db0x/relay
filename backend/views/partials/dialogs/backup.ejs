@@ -1,5 +1,5 @@
 <% if (isAdmin) { %>
-<dialog id="dlg-backup" class="dialog dialog-xwide dialog-glass">
+<dialog id="dlg-backup" class="dialog dialog-xwide">
   <header class="dialog-head">
     <img src="<%= base %>/static/img/backup.svg" alt="" width="22" height="22">
     <h2>Backup</h2>
@@ -15,7 +15,7 @@
     <form class="stack-form" id="backup-form" action="<%= base %>/backup/run" method="post" data-ajax="1"
           data-confirm="Backup ausführen? Relay ist währenddessen für alle kurz nicht erreichbar, und der bisherige Inhalt des Backup-Verzeichnisses wird durch den aktuellen Stand ersetzt.">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <button class="btn btn-sm" id="backup-run-btn">Backup ausführen</button>
+      <button class="btn btn-primary btn-sm" id="backup-run-btn">Backup ausführen</button>
     </form>
   </section>
   <section class="account-section" id="backup-result" <%- lastBackup ? "" : "hidden" %>>

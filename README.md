@@ -27,13 +27,19 @@ through and passes things on — documents between family members.
   - `routes/api.js` — session-authenticated file API for Voltage incl. forcesave
   - `routes/browse.js` — home page, file/folder actions, shares
   - `routes/editor.js` — Euro-Office: `/edit`, signed `/files` links, `/callback`
+  - `circle.js` / `internal.js` — the messenger behind `/circle/` (proxy) and
+    its internal interface (user list, password check; port 5002, Docker
+    network only)
   - `db.js`/`users.js`/`shares.js` (SQLite), `manage.js` (CLI),
     `views/` (EJS templates), `blank/` (empty Office templates for "New file")
 - **documents/** — the files live **directly on local disk** here, one
   subfolder per user (`documents/<username>/`) with arbitrary nested folders
   inside. Everyone sees only their own files and the ones shared with them;
   files placed directly in `documents/` are invisible.
-- **state/** — database (`users.db`: hashed passwords, sessions, shares).
+- **circle** — the messenger (see "Chat" below), no published port; reachable
+  only through the backend at `/circle/`.
+- **state/** — database (`users.db`: hashed passwords, sessions, shares) and
+  `state/circle/` (the messenger's encrypted messages and keys).
 
 ## First start
 
@@ -48,6 +54,8 @@ through and passes things on — documents between family members.
    The DocumentServer is reachable directly on port `5000` by default; to put
    it behind nginx as well (`PUBLIC_DS_URL=http://moria/ds`, only port 80
    exposed via `BIND_ADDR=127.0.0.1`), see the same example file.
+   Without nginx, `DS_DURCHREICHEN=1` lets Relay serve the DocumentServer
+   itself under `/ds` (same origin as Relay, WebSockets included).
 2. `docker compose up -d --build`
 3. On the very first start with an empty user database, Relay creates the
    admin account **`admin` with a random one-time password** and prints it
@@ -110,7 +118,7 @@ docker compose exec backend node manage.js del <name>
 
 Every user can change their own password, display name and an **optional
 e-mail address** on the home page (menu → "Mein Konto"; password needs old +
-2× new; the e-mail is format-checked client- and server-side, leaving it
+2× new and must pass the password rule, see "Chat"; the e-mail is format-checked client- and server-side, leaving it
 empty removes it). `manage.js passwd` remains the emergency path in case
 someone forgot their password.
 
@@ -130,9 +138,9 @@ the embedded user list via the `onRequestUsers` API event.
 
 Clicking a document name opens Euro-Office **inside Relay**, in a window of the
 desktop — draggable, minimizable, resizable, and switchable to full screen. Before this, it was a full-page
-navigation: the desktop, note icons, open windows and — since it exists — the
-chat event stream were all gone for the duration of the edit. Now the page
-never unloads, so chat messages and the bell keep arriving while you work, and
+navigation: the desktop, note icons, open windows and the chat were all gone
+for the duration of the edit. Now the page never unloads, so chat messages and
+the bell keep arriving while you work, and
 closing the document puts you back exactly where you were.
 
 The window's content is an **iframe on the very same `/edit/...` page** that
@@ -280,57 +288,50 @@ routes (`/edit`, `/download`, `/delete`); read-only mode is additionally baked
 into the **JWT-signed** Euro-Office config and cannot be tampered with
 client-side.
 
-## Chat (end-to-end encrypted)
+## Chat (circle, end-to-end encrypted)
 
-Users can exchange **text messages** one-to-one. The chat is a window on the
-desktop like the file list and the note board (toggle in the topbar), with the
-contact list on the left and the conversation on the right.
+Relay's messenger is **circle**, which lives in [`circle/`](circle/readme.md).
+It runs as its own container next to the backend and exists **only behind
+Relay**: Relay proxies `/circle/*` (HTTP and WebSocket, `backend/circle.js`) and
+is the identity. circle has no accounts, login or account tool of its own.
 
-**The server never sees a message.** It stores only ciphertext and delivers it:
+- **The chat window is Relay's own.** It sits on the desktop like the other
+  windows, toggled in the topbar, with an unread counter on the button
+  (`backend/public/js/chat/*`). Encryption happens there in the browser
+  (`js/chat/crypto.js`, ML-KEM bundled in `public/vendor/ml-kem.js`); circle
+  only sees ciphertext. On a phone it follows Relay's mobile mode: list or
+  conversation, one at a time.
+- **Notifications** come by Web Push through Relay's service worker
+  (`BASE/sw.js`, push only: no cache, no request interception). A tap opens
+  Relay with that chat. circle's own page under `/circle/` is on its way out.
+- **Accounts come from Relay.** Every Relay user is in the chat and has a
+  **handle** (6 characters, `users.handle`). On the wire only handles appear,
+  never login names. Names and avatars come from Relay too; locking or deleting
+  a user in Relay throws them out at once.
+- **End-to-end encryption:** X25519 *and* ML-KEM-768 per message and member,
+  like Signal's PQXDH. The private keys are wrapped with the **Relay password**
+  (PBKDF2, 600k rounds, random salt) and stored by circle. Details are in
+  [circle/doc/development.de.md](circle/doc/development.de.md).
+- **Password rule.** Because the password guards that key, Relay enforces a
+  rule everywhere (`backend/passwortregel.js`): at least 12 characters, with
+  lower and upper case, a digit and a special character, and not containing
+  the login name. Older, weaker passwords must be changed at the next login;
+  until then the chat stays closed. The exception is the bootstrap admin's
+  `ADMIN_PASSWORD`.
+- **Password change.** Changing the password in the account dialog carries the
+  key over: the browser rewraps it and Relay hands it to circle.
+- **Password reset.** An admin reset (or `manage.js passwd`) increments
+  `key_epoch`, and circle drops the key. Older messages are then lost for that
+  account; nobody can rewrap without the old password.
+- **Logging out** removes the key and the service worker from the device.
+- **Switching it on.** Set `CIRCLE_SECRET` in `.env`. Without it there is no
+  chat window and `/circle/` answers 404.
+- **HTTPS (or localhost) is required**, because browsers offer the crypto only
+  on a secure origin. The reverse proxy must pass WebSocket upgrades through
+  (see `deploy/nginx-relay*.conf.example`).
 
-- Every user has an **ECDH P-256 key pair** (WebCrypto, no third-party
-  library). The public key is stored in the clear (`chat_keys.pub_jwk`) — it is
-  meant to be handed out. The private key is stored **wrapped only**: AES-GCM
-  with a key the browser derives from the login password (PBKDF2, 310k
-  iterations, SHA-256, salt derived from the username). The server knows the
-  password only as a bcrypt hash and cannot open the wrapper — not even from a
-  stolen `users.db` in the NAS backup.
-- For a conversation both sides derive the **same** AES-GCM key from their own
-  private and the other's public key (ECDH → HKDF). One ciphertext therefore
-  serves both; nothing is encrypted twice.
-- Sender and recipient go into the encryption as **additional authenticated
-  data**. They are stored in the clear (the server needs them to deliver), but
-  relabelling a row makes it undecryptable.
-- What the server does see, unavoidably: **who wrote to whom, when, and
-  roughly how long** the message was.
-
-The key derived from the password lives in the browser as a **non-extractable**
-`CryptoKey` in IndexedDB — injected script could use it, but not read it out.
-It is derived on the **login page** (the only place the password exists in the
-browser) and handed to the app across that one navigation.
-
-Consequences of real end-to-end encryption — by design, not oversights:
-
-- **HTTPS (or localhost) is required.** Browsers expose `crypto.subtle` only on
-  a secure origin; over plain HTTP in the LAN the chat stays off and says so.
-- **A password change carries the key over.** The browser rewraps the private
-  key and sends the new wrapper along with the password form; the server
-  applies it only after the change succeeded. Both the account dialog and the
-  initial-password page do this.
-- **An admin password reset loses the history.** Nobody can rewrap without the
-  old password. The chat then offers "set up again" — a new key pair, and the
-  old (unreadable) messages are deleted with it.
-- **No forward secrecy.** That is the price of a history the server
-  synchronises across devices.
-- **No server-side search** in chat messages.
-
-Delivery is live over **Server-Sent Events** (`GET /chat/stream`) — plain HTTP,
-no extra dependency, no nginx special case beyond buffering (the route sends
-`X-Accel-Buffering: no`). After a dropped connection the browser reconnects on
-its own and sends `Last-Event-ID`; the server replays exactly the gap. A new
-message also raises a **notification** on the avatar bell ("X hat dir
-geschrieben"), which opens the conversation when clicked; opening it marks
-everything from that sender as read.
+How Relay and circle talk to each other, plus settings and data, is described
+in [circle/doc/hosting.de.md](circle/doc/hosting.de.md).
 
 ## Shared library (videos, read-only)
 
@@ -613,6 +614,14 @@ shared file, a non-admin cannot reach the admin routes. These checks bypass
 the UI (`page.request`) so they verify the server, not just a hidden button.
 CI runs the same suite on every push (`.github/workflows/e2e.yml`).
 
+The suite starts **circle** next to the backend (own Docker network, as in
+`docker-compose.yml`). `circle.spec.js` covers access, the chat window
+(counter, read only when visible), a password change and logout. Test users
+get passwords that pass the password rule (`STARTPASSWORT` in
+`tests/helpers/relay.js`). circle's own unit and server tests live in
+`circle/test` (`.github/workflows/circle.yml`); locally without Node 24:
+`docker run --rm --entrypoint npm relay-circle test`.
+
 ## Security / status
 
 - **Login** (session cookie, valid 90 days) protects all browser routes
@@ -629,8 +638,11 @@ CI runs the same suite on every push (`.github/workflows/e2e.yml`).
   CSRF check like every form.
 - **`frame-ancestors 'self'`** (not `'none'`): Relay embeds its own editor page
   in a dialog. Foreign origins still cannot embed Relay.
-- **Chat messages are end-to-end encrypted** — the server stores ciphertext
-  only and cannot read them (see "Chat" above). Requires HTTPS/localhost.
+- **Chat messages are end-to-end encrypted** — circle stores ciphertext only
+  and cannot read them (see "Chat" above). Requires HTTPS/localhost. Relay
+  proves its requests to circle with `CIRCLE_SECRET` and strips any
+  `X-Circle-*` headers a browser sends; the WebSocket is accepted only from
+  Relay's own origin.
 - Secrets in `.env` are sensitive — don't share them, don't commit them.
 - Intended for the **home network** only: no TLS, no protection against
   brute force from the internet. Exposing it externally would require a

@@ -1,7 +1,10 @@
-<!doctype html><meta charset="utf-8"><title><%= appName %> — Bearbeiten</title>
+<!doctype html><html lang="de" data-relay-theme="<%= locals.relayTheme || "system" %>"><meta charset="utf-8">
+<%# Ohne das legt ein Telefon die Seite 980px breit an und verkleinert sie
+    ("Eigener Tab", Voltage) — Euro-Office saesse dann winzig in der Ecke. %>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title><%= appName %> — Bearbeiten</title>
 <%- include('partials/favicon') %>
 <link rel="stylesheet" href="<%= base %>/static/css/edit.css?v=<%= v %>">
-<div id="editor" data-ds-origin="<%= dsOrigin %>" data-theme="<%= theme %>"></div>
+<div id="editor" data-ds-origin="<%= dsOrigin %>" data-theme="<%= theme %>" data-zoom="<%= locals.zoom || 100 %>"></div>
 <!-- api.js vom DocumentServer, dann Config (JWT-signiert, als JSON) und Editor-Start -->
 <script src="<%= ds_api %>"></script>
 <script nonce="<%= nonce %>" type="application/json" id="editor-config"><%- config %></script>

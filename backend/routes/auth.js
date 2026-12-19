@@ -6,8 +6,9 @@ const users = require("../users");
 const guard = require("../loginguard");
 const zwei = require("../twofactor");
 const protokoll = require("../eventlog");
-const chat = require("../chat");
 const { darfVonHier } = require("../zone");
+const { passwortProblem, MIN: PW_MIN } = require("../passwortregel");
+const circle = require("../circle");
 const { BASE, ADMIN_2FA } = require("../config");
 
 // Meldung fuer Admins, die von ausserhalb des Heimnetzes anklopfen. Bewusst
@@ -65,6 +66,20 @@ function loginRequired(req, res, next) {
   next();
 }
 
+// Dieselbe Pruefung wie loginRequired, nur als Ja/Nein: die Nutzerzeile, wenn
+// die Sitzung zu ALLEM berechtigt ist (angemeldet, nicht gesperrt, aus der
+// richtigen Zone, kein ausstehender Passwortwechsel, keine ausstehende zweite
+// Stufe), sonst null. Fuer den Messenger-Proxy (circle.js), der keine
+// Weiterleitung schicken kann, wenn ein WebSocket anklopft.
+function vollAngemeldet(req) {
+  if (!req.session || !req.session.user) return null;
+  const row = users.get(req.session.user);
+  if (!row || row.locked) return null;
+  if (!darfVonHier(req, row)) return null;
+  if (row.must_change || req.session.pending2fa || brauchtEinrichtung(row)) return null;
+  return row;
+}
+
 // Ziel nach dem Login: nur INNERHALB dieser Anwendung. Statt auf Zeichenketten
 // zu pruefen (dabei rutschte "/\fremde.example" durch — Browser machen daraus
 // "//fremde.example" und verlassen damit unsere Herkunft) wird die Adresse
@@ -95,6 +110,7 @@ router.get("/login", (req, res) => {
   res.render("login", {
     error: req.query.zone ? ZONE_MELDUNG : null,
     next: req.query.next || "",
+    bye: req.query.bye === "1", // gerade abgemeldet: circle raeumt auf (circle-bye.js)
   });
 });
 
@@ -129,12 +145,26 @@ router.post("/login", async (req, res) => {
   }
   if (row) {
     guard.erfolg(name);
+    // Bestandszugang mit einem Passwort, das die heutige Regel nicht erfuellt
+    // (frueher reichten 8 Zeichen): jetzt, wo es im Klartext vorliegt, merken
+    // wir es — und schicken den Nutzer zum Wechsel. Ausgenommen ist nur das
+    // Passwort aus ADMIN_PASSWORD: das hat der Betreiber bewusst gesetzt
+    // (Erstinstallation, Tests), siehe users.js bootstrap().
+    const pw = req.body.password || "";
+    const fest = process.env.ADMIN_PASSWORD || "";
+    const pwRegel = !row.must_change && !!passwortProblem(pw, row.username) && !(fest && pw === fest);
+    if (pwRegel) {
+      users.setMustChange(row.username);
+      row.must_change = 1;
+      protokoll.notiere("login.pwregel", req, row.username, "Passwort zu schwach, Wechsel verlangt");
+    }
     // Sitzungs-ID nach dem Anmelden neu vergeben (gegen Session Fixation):
     // ein vorher untergeschobenes Cookie ist damit wertlos.
     return req.session.regenerate((err) => {
       if (err) return zeigeFehler("Anmeldung fehlgeschlagen, bitte erneut versuchen.");
       req.session.user = row.username;
       req.session.name = row.display_name;
+      if (pwRegel) req.session.pwRegel = true; // Passwort-setzen-Seite erklaert dann, warum
       protokoll.notiere("login.ok", req, row.username,
         row.is_admin ? "Admin" : "");
       if (row.must_change) return res.redirect(BASE + PW_SETZEN);
@@ -161,48 +191,35 @@ router.post("/login", async (req, res) => {
   setTimeout(() => zeigeFehler("Name oder Passwort falsch."), 400); // bremst zusaetzlich
 });
 
-// Chat-Schluessel beim Passwortwechsel MITNEHMEN.
-//
-// Der private Chat-Schluessel liegt umhuellt in der Datenbank; die Huelle
-// haengt am Passwort (chat.js). Aendert sich das Passwort, muss die Huelle
-// erneuert werden — sonst waere der gesamte bisherige Verlauf verloren.
-// Aufmachen und neu zumachen kann das nur der Browser (er allein kennt beide
-// Passwoerter), darum schickt er die fertige neue Huelle als verstecktes Feld
-// mit dem Formular mit (public/js/chat/password-hook.js).
-//
-// Wird ANGEWENDET, nachdem das Passwort tatsaechlich geaendert wurde — bei
-// einem abgelehnten Wechsel bleibt die alte Huelle stehen und passt weiter.
-// Fehlt das Feld (kein Chat eingerichtet, JS aus), passiert schlicht nichts.
-function chatSchluesselMitnehmen(req) {
-  const b = req.body || {};
-  const iv = b.chat_priv_iv, ct = b.chat_priv_ct;
-  if (!chat.gueltigesChiffrat(iv, ct)) return;
-  let kdf;
-  try { kdf = JSON.parse(b.chat_kdf || ""); } catch (e) { return; }
-  if (!kdf || typeof kdf !== "object") return;
-  chat.rewrap(req.session.user, iv, ct, JSON.stringify(kdf));
+// --- Erstpasswort setzen (must_change) ----------------------------------
+// Zwei Anlaesse fuehren hierher: ein Einmal-Passwort (vom Admin oder beim
+// Bootstrap) oder ein eigenes, das die heutige Regel nicht mehr erfuellt
+// (session.pwRegel, gesetzt beim Login). Die Seite erklaert, welcher es ist.
+function pwSeite(req, res, error) {
+  res.render("password-change", {
+    error, me: req.session.user, user: req.session.name || req.session.user,
+    regel: !!req.session.pwRegel, pwMin: PW_MIN,
+  });
 }
 
-// --- Erstpasswort setzen (must_change) ----------------------------------
-router.get(PW_SETZEN, loginRequired, (req, res) => {
-  res.render("password-change", { error: null, me: req.session.user, user: req.session.name || req.session.user });
-});
+router.get(PW_SETZEN, loginRequired, (req, res) => pwSeite(req, res, null));
 
 router.post(PW_SETZEN, loginRequired, async (req, res) => {
   const { new1, new2 } = req.body;
-  const fehler = (msg) =>
-    res.render("password-change", { error: msg, me: req.session.user, user: req.session.name || req.session.user });
+  const fehler = (msg) => pwSeite(req, res, msg);
   if (new1 !== new2) return fehler("Die Passwörter stimmen nicht überein.");
-  if ((new1 || "").length < 12) return fehler("Das Passwort braucht mindestens 12 Zeichen.");
+  const problem = passwortProblem(new1, req.session.user);
+  if (problem) return fehler(problem);
   await users.setPassword(req.session.user, new1); // loescht must_change mit
-  chatSchluesselMitnehmen(req);
+  delete req.session.pwRegel;
   req.flash("ok", "Passwort gesetzt. Willkommen!");
   res.redirect(`${BASE}/`);
 });
 
 router.get("/logout", (req, res) => {
   if (req.session.user) protokoll.notiere("logout", req, req.session.user);
-  req.session.destroy(() => res.redirect(`${BASE}/login`));
+  circle.trenneSitzung(req.sessionID); // offener Chat dieses Browsers endet mit
+  req.session.destroy(() => res.redirect(`${BASE}/login?bye=1`));
 });
 
 router.post("/password", loginRequired, async (req, res) => {
@@ -223,9 +240,12 @@ router.post("/password", loginRequired, async (req, res) => {
   }
   guard.erfolg(req.session.user);
   if (new1 !== new2) return fail("new", "Die neuen Passwörter stimmen nicht überein.");
-  if ((new1 || "").length < 8) return fail("new", "Das neue Passwort braucht mindestens 8 Zeichen.");
+  const problem = passwortProblem(new1, req.session.user);
+  if (problem) return fail("new", problem);
   await users.setPassword(req.session.user, new1);
-  chatSchluesselMitnehmen(req);
+  // Der Schluessel des Messengers geht mit (circle.js) — erst JETZT, wo der
+  // Wechsel feststeht. Abwarten, damit circle ihn hat, bevor die Seite neu laedt.
+  await circle.schluesselNachreichen(req.session.user, req.body.circle_e2e);
   protokoll.notiere("passwort.geaendert", req, req.session.user);
   req.flash("ok", "Passwort geändert.");
   res.redirect(`${BASE}/`);
@@ -251,11 +271,16 @@ router.post("/profile", loginRequired, (req, res) => {
   users.setDisplayName(req.session.user, name);
   req.session.name = name; // Session sofort nachziehen, nicht erst beim naechsten Login
   users.setEmail(req.session.user, email || null);
-  // Schalter: unangehakte Checkboxen schicken gar nichts mit — fehlt das Feld,
-  // ist er aus. Er steht im selben Formular, also EIN Speichern fuer alles.
-  users.setDeskNotes(req.session.user, req.body.deskNotes === "1");
   req.flash("ok", "Profil gespeichert.");
   res.redirect(`${BASE}/`);
 });
 
-module.exports = { router, loginRequired };
+// Darstellung waehlen (Profilmenue, js/core/theme.js) — per fetch, ohne Neuladen
+router.post("/theme", loginRequired, (req, res) => {
+  const t = req.body.theme;
+  if (!require("../theme").WAHLEN.includes(t)) return res.sendStatus(400);
+  users.setTheme(req.session.user, t);
+  res.sendStatus(204);
+});
+
+module.exports = { router, loginRequired, vollAngemeldet };
