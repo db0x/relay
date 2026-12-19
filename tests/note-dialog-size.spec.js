@@ -157,7 +157,10 @@ test.describe("Vergroessern-Ecke", () => {
       // corner-shape kann nicht jeder Browser — die Bedienung haengt nicht
       // daran, der Knopf erscheint auch ohne. Wo es geht, wird es geprueft.
       const kann = await page.evaluate(() => CSS.supports("corner-shape", "scoop"));
-      if (kann) expect(await eckenform(page)).toContain("scoop");
+      // "scoop" ist laut CSS-Spezifikation superellipse(-1); neuere Chromium
+      // melden den berechneten Wert in dieser Langform statt als Schluesselwort
+      const SCOOP = /scoop|superellipse\(-1\)/;
+      if (kann) expect(await eckenform(page)).toMatch(SCOOP);
 
       // Die Ecke muss auch WIRKLICH uebergehen. Sie stand einmal in einer
       // Regel, welche die spaetere .dialog-Basisregel bei gleicher Spezifitaet
@@ -183,6 +186,6 @@ test.describe("Vergroessern-Ecke", () => {
       // Zeiger weg -> Knopf verschwindet, Ecke wird wieder rund
       await page.mouse.move(5, 5);
       await expect.poll(() => deckkraft(page), { timeout: 3000 }).toBe("0");
-      if (kann) expect(await eckenform(page)).not.toContain("scoop");
+      if (kann) expect(await eckenform(page)).not.toMatch(SCOOP);
     });
 });
