@@ -33,6 +33,8 @@
     Frontend lesen ihn hier heraus und schicken ihn als X-CSRF-Token mit;
     Formulare tragen ihn als verstecktes Feld. %>
 <meta name="csrf-token" content="<%= csrf %>">
+<%# Pfad-Praefix (BASE_PATH) fuer die Module, gelesen von js/core/base.js %>
+<meta name="relay-base" content="<%= base %>">
 <%- include('favicon') %>
 <%# Bootstrap 5.3 (MIT), lokal ausgeliefert — kein CDN, die CSP bleibt 'self'.
     MUSS vor index.css stehen: Relays Ergaenzungen sollen gewinnen. %>
