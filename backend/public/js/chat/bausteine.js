@@ -34,13 +34,13 @@ export function h(tag, attrs, ...children) {
 }
 
 // --- Sieht jemand hin? ----------------------------------------------------
-// "Ausgewaehlt" ist nicht "gesehen": das Chat-Fenster kann eingeklappt und der
+// "Ausgewaehlt" ist nicht "gesehen": eine andere Ansicht kann vorn und der
 // Tab im Hintergrund sein, waehrend ein Gespraech offen ist. Gelesen wird nur,
 // was wirklich vor jemandem steht.
 const fenster = () => document.getElementById("chat");
 export function versteckt() {
   const w = fenster();
-  return document.hidden || !w || w.classList.contains("page-min");
+  return document.hidden || !w || w.hidden;
 }
 export function initSichtbarkeit() {
   const w = fenster();
@@ -51,7 +51,7 @@ export function initSichtbarkeit() {
     vorher = jetzt;
     emit("sichtbar", !jetzt);
   };
-  if (w) new MutationObserver(melde).observe(w, { attributes: true, attributeFilter: ["class"] });
+  if (w) new MutationObserver(melde).observe(w, { attributes: true, attributeFilter: ["hidden"] });
   document.addEventListener("visibilitychange", melde);
 }
 

@@ -65,7 +65,7 @@ function set(owner, filename, { isTodo, dueDate, people, ort, color, status, tit
     JSON.stringify({ known, extra }), ort || null, color || null, st, tt || null);
 }
 
-// Nur den Status wechseln (Kontextmenue der Desktop-Icons): ueber get+set,
+// Nur den Status wechseln (Kontextmenue der Board-Karten): ueber get+set,
 // damit die uebrigen Felder unangetastet bleiben UND die Aufraeumregel aus
 // set() automatisch greift (Status zurueck auf "open" bei sonst leerem Meta
 // -> Zeile faellt weg).
@@ -74,16 +74,14 @@ function setStatus(owner, filename, status) {
   set(owner, filename, { ...meta, status: normalizeStatus(status) });
 }
 
-// Datei wurde umbenannt/verschoben: Meta UND Desktop-Positionen ziehen mit um
+// Datei wurde umbenannt/verschoben: die Meta zieht mit um
 function rename(owner, from, to) {
   db().prepare("UPDATE note_meta SET filename=? WHERE owner=? AND filename=?").run(to, owner, from);
-  db().prepare("UPDATE note_desktop SET filename=? WHERE owner=? AND filename=?").run(to, owner, from);
 }
 
-// Notiz geloescht: Meta UND alle Desktop-Positionen (jedes Nutzers) entfernen
+// Notiz geloescht: ihre Meta entfernen
 function remove(owner, filename) {
   db().prepare("DELETE FROM note_meta WHERE owner=? AND filename=?").run(owner, filename);
-  db().prepare("DELETE FROM note_desktop WHERE owner=? AND filename=?").run(owner, filename);
 }
 
 // --- Helligkeit einer Notiz-Farbe --------------------------------------
@@ -112,50 +110,7 @@ function isDark(color) {
   return /^#[0-9a-f]{6}$/i.test(color || "") && lightness(color) < 0.62;
 }
 
-// Alle ToDo-Notizen eines Besitzers (fuer die Desktop-Icons), je mit Farbe
-// und Status (erledigte Icons zeigt der Desktop gedaempft)
-function listTodos(owner) {
-  return db().prepare("SELECT filename, color, status, title FROM note_meta WHERE owner=? AND is_todo=1")
-    .all(owner).map((r) => ({
-      filename: r.filename, color: r.color || "", status: normalizeStatus(r.status),
-      title: r.title || "",
-    }));
-}
-
-// --- Desktop-Positionen der Notiz-Icons (je Betrachter) -----------------
-function desktopPositions(username) {
-  return db().prepare("SELECT owner, filename, x, y FROM note_desktop WHERE username=?").all(username);
-}
-function setDesktopPos(username, owner, filename, x, y) {
-  db().prepare(
-    `INSERT INTO note_desktop (username, owner, filename, x, y) VALUES (?,?,?,?,?)
-     ON CONFLICT(username, owner, filename) DO UPDATE SET x=excluded.x, y=excluded.y`
-  ).run(username, owner, filename, x, y);
-}
-
-// --- Freie Position anderer UI-Elemente je Nutzer (key -> x,y) -----------
-// minimized: das Element ist zum Taskleisten-Icon eingeklappt. Die Position
-// wird trotzdem mitgefuehrt, damit es beim Wiederherstellen dort auftaucht,
-// wo es zuletzt lag.
-function getLayout(username, key) {
-  const r = db().prepare(
-    "SELECT x, y, minimized, w, h FROM desktop_layout WHERE username=? AND key=?"
-  ).get(username, key);
-  // w/h sind NULL, solange niemand an der Ecke gezogen hat — dann gilt das
-  // Mass aus dem CSS, und die Vorlage schreibt kein data-w/data-h.
-  return r ? { x: r.x, y: r.y, minimized: !!r.minimized, w: r.w, h: r.h } : null;
-}
-function setLayout(username, key, x, y, minimized = false, w = null, h = null) {
-  db().prepare(
-    `INSERT INTO desktop_layout (username, key, x, y, minimized, w, h) VALUES (?,?,?,?,?,?,?)
-     ON CONFLICT(username, key) DO UPDATE SET
-       x=excluded.x, y=excluded.y, minimized=excluded.minimized,
-       w=excluded.w, h=excluded.h`
-  ).run(username, key, x, y, minimized ? 1 : 0, w, h);
-}
-
 module.exports = {
-  get, set, setStatus, rename, remove, listTodos, isDark,
+  get, set, setStatus, rename, remove, isDark,
   STATUS, STATUS_DEFAULT, normalizeStatus,
-  desktopPositions, setDesktopPos, getLayout, setLayout,
 };

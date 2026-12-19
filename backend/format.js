@@ -9,6 +9,22 @@ function formatDate(ms) {
   });
 }
 
+// Zeitstempel -> kurz und relativ fuer Listen: "Heute, 11:00", "Gestern, 18:20",
+// "3. Dez." (dieses Jahr), "14. Okt. 2025" (frueher). Das volle Datum steht
+// als Tooltip daneben (formatDate). Tag-Grenzen in der Zeitzone des Servers —
+// dieselbe, in der formatDate schon immer rechnet.
+function formatRelative(ms, jetzt = Date.now()) {
+  const d = new Date(ms), n = new Date(jetzt);
+  const tag = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffTage = Math.round((tag(n) - tag(d)) / 86400000);
+  const zeit = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  if (diffTage === 0) return `Heute, ${zeit}`;
+  if (diffTage === 1) return `Gestern, ${zeit}`;
+  const opt = { day: "numeric", month: "short" };
+  if (d.getFullYear() !== n.getFullYear()) opt.year = "numeric";
+  return d.toLocaleDateString("de-DE", opt);
+}
+
 // Dauer (ms) -> "12,3 s" bzw. "2 min 5 s"
 function formatDuration(ms) {
   const s = ms / 1000;
@@ -30,4 +46,12 @@ function labelFromName(name) {
   return m ? (m[1].replace(/_/g, " ") || "Notiz") : base;
 }
 
-module.exports = { formatDate, formatDuration, NOTE_RE, labelFromName };
+// Dateigroesse menschenlesbar (deutsche Schreibweise: Komma als Dezimaltrenner)
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toLocaleString("de-DE", { maximumFractionDigits: 1 })} KB`;
+  return `${(kb / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB`;
+}
+
+module.exports = { formatDate, formatRelative, formatDuration, formatSize, NOTE_RE, labelFromName };

@@ -1,281 +1,534 @@
+/* ==========================================================================
+   Relay — was Bootstrap nicht hat
+   ==========================================================================
+   Die Grundlage ist Bootstrap 5.3 im hellen Thema (vendor/bootstrap.min.css,
+   in views/partials/head.ejs VOR dieser Datei geladen). Hier steht nur, was
+   Relay darueber hinaus braucht: der Seitenaufbau (Kopfleiste, Ansichten,
+   Fusszeile) und Relays eigene Bausteine (Dateiliste, Board, Chat, Notiz-
+   Editor, Dialoge, Medien).
+
+   Farben, Raender und Radien kommen aus Bootstraps Variablen — die alten
+   Namen (--brand, --line, ...) bleiben als Verweise darauf stehen, damit die
+   Bausteine unveraendert weiterlaufen. Wer am Ton dreht, dreht an Bootstrap. */
 :root{
-  /* Hoehe darf zu "auto" animieren (einklappbare Konto-Abschnitte) */
-  interpolate-size:allow-keywords;
-  --bg:#eef1f5;
-  /* Grundton des Desktop-Bildes — die Farbe, die steht, solange das Bild noch
-     nicht da ist. MUSS mit dem kritischen Inline-Stil in
-     views/partials/head.ejs uebereinstimmen: der faerbt die Seite, bevor
-     dieses Stylesheet ueberhaupt geladen ist. Zwei Werte, eine Farbe. */
-  --desk-bg:#375998;
-  --card:#ffffff;
-  --ink:#1f2937;
-  --muted:#6b7280;
-  --line:#e5e7eb;
-  --line-soft:#f1f3f5;
-  --brand:#2563eb;
-  --brand-dark:#1d4ed8;
-  --danger:#dc2626;
-  --radius:14px;
-  --radius-sm:9px;
-  /* Abstands-Raster der Dateikarte: --page-pad ist der Abstand zum Kartenrand
-     (alle vier Seiten), --page-gap der Abstand um die Trennlinien darin.
-     Zwei Werte statt frueher fuenf verschiedener — siehe .page/.page-head/
-     .files/.list-footer. */
-  --page-pad:22px;
-  --page-gap:12px;
-  /* Fensterschatten in der Anmutung von macOS. Der Trick dort ist nicht EIN
-     Schatten, sondern drei uebereinander: ein hauchduenner dunkler Saum direkt
-     an der Kante (zeichnet das Fenster gegen helle Bildbereiche ab), ein
-     kurzer "Kontakt"-Schatten dicht darunter und ein grosser, weit nach unten
-     versetzter Umgebungsschatten, der das Fenster vom Hintergrund abhebt.
-     Das VORDERSTE Fenster wirft deutlich mehr — daran erkennt man bei macOS
-     das aktive Fenster (Key Window). */
-  --win-shadow:
-    0 0 0 .5px rgba(16,24,40,.13),
-    0 2px 5px rgba(16,24,40,.09),
-    0 9px 20px rgba(16,24,40,.11),
-    0 24px 52px rgba(16,24,40,.17);
-  --win-shadow-active:
-    0 0 0 .5px rgba(16,24,40,.17),
-    0 3px 8px rgba(16,24,40,.12),
-    0 15px 32px rgba(16,24,40,.17),
-    0 38px 80px rgba(16,24,40,.30);
+  interpolate-size:allow-keywords;      /* Hoehe darf zu "auto" animieren */
+  --bg:var(--bs-tertiary-bg);
+  --card:var(--bs-body-bg);
+  --ink:var(--bs-body-color);
+  --muted:var(--bs-secondary-color);
+  --line:var(--bs-border-color);
+  --line-soft:var(--bs-tertiary-bg);
+  --brand:var(--bs-primary);
+  --brand-dark:#0a58ca;
+  /* Flaechen in drei Stufen — Dunkelmodus stellt sie am Dateiende um */
+  --fl-0:#fff;      /* Popover, Felder, Karten */
+  --fl-1:#f7f8fa;   /* Dialogkopf, Seitenleisten, Codebloecke */
+  --fl-2:#f1f3f5;   /* Chips, Hover, Inline-Code */
+  --danger:var(--bs-danger);
+  --radius:var(--bs-border-radius-lg);
+  --radius-sm:var(--bs-border-radius);
+  --page-pad:1rem;
+  --page-gap:.75rem;
+  --win-shadow:var(--bs-box-shadow);
 }
-
 *{box-sizing:border-box}
-/* Desktop-Hintergrundbild (hinter Karte + Notiz-Icons).
-   Die Farbe DARUNTER ist --desk-bg, nicht --bg: sie ist zwischen dem Parsen
-   dieses Stylesheets und dem Eintreffen des Bildes ganzflaechig zu sehen.
-   Mit dem hellen --bg gab das beim Neuladen einen weissen Blitz — mit dem
-   Grundton des Bildes ist der Moment nahtlos. */
-html{
-  background:var(--desk-bg) url(../img/background/desktop.jpg) center/cover fixed no-repeat;
+
+/* --- Seitenaufbau ----------------------------------------------------------
+   Kopfleiste, Ansichten, Fusszeile als Raster ueber die volle Hoehe. Gerollt
+   wird nur <main>; Kopf und Fuss stehen. 100dvh statt 100vh: auf dem Telefon
+   ist das die Hoehe OHNE die ein- und ausfahrende Adressleiste. */
+.relay-seite{
+  height:100vh;height:100dvh;margin:0;overflow:hidden;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  grid-template-columns:minmax(0,1fr); /* nichts darf die Seite verbreitern */
+  background:var(--bs-tertiary-bg);
 }
-body{
-  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  margin:0;min-height:100vh;background:transparent;color:var(--ink);
-  line-height:1.45;
+.relay-ansichten{
+  min-height:0;overflow:auto;overscroll-behavior:contain;
+  padding:1rem clamp(.75rem,2.5vw,2rem);
 }
 
-/* Karte mit dem Seiteninhalt — frei verschiebbar (position + Ziehen: index.js).
-   Position wird von index.js gesetzt (Default zentriert unter der Titelleiste);
-   max-height + overflow, damit lange Listen INNERHALB der Karte scrollen und
-   sie nicht aus dem Viewport waechst. */
-.page{
-  position:fixed;z-index:10;top:96px;
-  /* Default ungefaehr zentriert (JS setzt danach die genaue/gemerkte Position;
-     so blitzt die Karte nicht kurz oben-links auf) */
-  left:max(16px, (100vw - min(840px, 100vw - 32px)) / 2);
-  width:min(840px,calc(100% - 32px));
-  /* Kopf- und Fusszeile eines Fensters sind Rahmen und bleiben stehen: das
-     Fenster selbst rollt NICHT (overflow:hidden), gerollt wird allein der
-     Rumpf .page-body darin. Vorher scrollte die ganze Karte, die Titelleiste
-     wanderte also aus dem Blick. */
-  max-height:calc(100vh - 112px);overflow:hidden;
-  display:flex;flex-direction:column;
-  background:var(--card);
-  border:1px solid var(--line);border-radius:var(--radius);
-  box-shadow:var(--win-shadow);
-  /* Ein einziges Mass zum Kartenrand — auf ALLEN vier Seiten. Zusammen mit
-     den buendigen Aussenkanten der Tabelle (siehe .files th/td :first/:last-
-     child) stehen Titel, Spaltenkoepfe, Dateinamen und Fusszeile auf
-     derselben Linie. Abstaende INNERHALB der Karte laufen ueber --page-gap. */
-  padding:var(--page-pad);
+/* --- Kopfleiste ------------------------------------------------------------ */
+.relay-kopf{padding-block:.35rem;z-index:30}
+.relay-kopf .navbar-brand{font-weight:600;font-size:1.1rem}
+.relay-kopf .navbar-brand img{display:block}
+.relay-nav{flex-direction:row;gap:.15rem;min-width:0}
+.relay-nav .nav-link{
+  display:flex;align-items:center;gap:.45rem;position:relative;
+  padding:.4rem .7rem;border:0;border-radius:var(--bs-border-radius);
+  background:none;color:var(--bs-secondary-color);font-weight:500;
+  white-space:nowrap;transition:background .12s,color .12s;
 }
-/* Beim Laden positioniert index.js Karte UND Notiz-Icons erst per JS. Bis
-   dahin bleiben sie unsichtbar und blenden dann zusammen weich ein — so sieht
-   man nicht mehr, wie die Karte an der Default-Stelle auftaucht und auf ihre
-   gemerkte Position springt. body.desk-ready wird nach dem Platzieren gesetzt.
-   Ohne JS (dann kein Platzieren) sofort sichtbar lassen. */
-body:not(.desk-ready) .page,
-body:not(.desk-ready) .note-desktop{opacity:0}
-.note-desktop{transition:opacity .3s ease}
-/* Der rollende Teil zwischen Kopf/Brotkrumen und Fusszeile. min-height:0 ist
-   Pflicht: ein Flex-Kind darf sonst nicht unter seine Inhaltshoehe schrumpfen
-   und wuerde die Karte aufblaehen, statt zu rollen. Die Bildlaufleiste haengt
-   an diesem Element (js/core/window.js) — so laeuft ihre Bahn auch nicht mehr
-   hinter der Titelleiste durch.
+.relay-nav .nav-link img{display:block;flex:0 0 auto}
+.relay-nav .nav-link:hover{background:var(--bs-secondary-bg);color:var(--bs-body-color)}
+.relay-nav .nav-link.active{background:var(--bs-primary-bg-subtle);color:var(--bs-primary-text-emphasis)}
+.relay-nav .nav-link[hidden]{display:none}
+/* Der Dokument-Knopf traegt den Dateinamen — lang wird gekuerzt */
+#editor-toggle .relay-nav-text{max-width:14rem;overflow:hidden;text-overflow:ellipsis}
+/* Ungelesen-Zaehler am Chat-Knopf (js/chat/hinweise.js) */
+.view-badge{
+  position:absolute;top:2px;right:2px;min-width:17px;height:17px;padding:0 4px;
+  border-radius:9px;background:var(--bs-danger);color:#fff;
+  font-size:.62rem;font-weight:700;line-height:17px;text-align:center;
+  box-shadow:0 0 0 2px var(--bs-body-bg);pointer-events:none;
+}
+.view-badge[hidden]{display:none}
+.relay-kopf-ende .menu-btn{flex:0 0 auto}
+.relay-kopf-ende .profil-menu{margin-left:.15rem}
 
-   Seitlich reicht der Rumpf bis an die KARTENKANTE und holt sich das
-   Kartenmass als eigenes padding zurueck. Zwei Dinge auf einmal:
-   die Leiste liegt damit im Randstreifen (--page-pad 22px gegen 12px Leiste)
-   statt auf dem Inhalt — sonst deckt sie die Zeilenmenues rechts zu —, und
-   der Inhalt steht trotzdem exakt unter Titelleiste und Fusszeile.
-   (Vor dem stehenden Rahmen war das ganze Fenster der Scroller, dessen
-   padding sorgte fuer dasselbe.) */
-.page-body{
-  flex:1 1 auto;min-height:0;overflow:auto;
-  margin-inline:calc(-1 * var(--page-pad));
-  padding-inline:var(--page-pad);
+/* Suche: Feld mit Lupe, Treffer im Ausklapp-Kasten darunter (js/search.js) */
+.relay-suche{position:relative;width:clamp(8rem,24vw,18rem)}
+.relay-suche .form-control{padding-left:2rem}
+.relay-suche .form-control::-webkit-search-cancel-button{-webkit-appearance:none}
+.relay-suche-icon{
+  position:absolute;left:.65rem;top:50%;transform:translateY(-50%);
+  opacity:.5;pointer-events:none;
 }
-/* Die Bahn endet jetzt zwischen Kopf und Fuss, nicht mehr an den runden
-   Kartenecken — der grosse Endabstand von .page waere hier verschenkter Weg. */
-.page-body .os-scrollbar{--os-padding-axis:4px}
-/* OverlayScrollbars gibt seinem Viewport `position:relative;z-index:0` — und das
-   ist ein STAPELKONTEXT. Alles darin wird damit als eine Schicht gemalt, auch
-   die Menues, die per position:fixed daraus ausbrechen (Zeilenkebab z-index:35,
-   Notiz-Status z-index:46): ihre Zahlen zaehlen nur noch INNERHALB des Viewports.
-   Gegen die Fusszeile "Nur eigene Dateien" verloren sie deshalb — sie ist ein
-   Geschwister von .page-body, steht im DOM danach, und ihr Schalter ist
-   position:relative. Sichtbar wurde es als Schalter MITTEN im offenen Kebab-Menue.
-   z-index:auto nimmt dem Viewport den Stapelkontext; die Menues konkurrieren
-   wieder direkt in .page. Die Rollbalken selbst bleiben oben: sie sind
-   Geschwister des Viewports und stehen im DOM nach ihm. */
-.page-body [data-overlayscrollbars-viewport]{z-index:auto}
-.page{transition:opacity .3s ease,box-shadow .22s ease}
-/* Vorderstes Fenster: kraeftigerer Schatten (js/core/window.js vergibt die
-   Klasse beim Stapeln neu). Der weiche Uebergang macht den Wechsel beim
-   Anklicken eines anderen Fensters unaufdringlich. */
-.page.win-active{box-shadow:var(--win-shadow-active)}
-@media (scripting:none){
-  body:not(.desk-ready) .page,
-  body:not(.desk-ready) .note-desktop{opacity:1}
+.relay-suche-treffer{
+  position:absolute;top:calc(100% + 6px);right:0;left:auto;
+  width:min(92vw,26rem);max-height:min(60vh,26rem);overflow-y:auto;padding:.35rem;
 }
-@media (prefers-reduced-motion:reduce){
-  .page,.note-desktop{transition:none}
+.relay-suche-treffer[hidden]{display:none !important}
+.app-search-results{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px}
+.app-search-results[hidden]{display:none}
+.app-search-empty{margin:.35rem .5rem;color:var(--muted);font-size:.86rem}
+.app-hit{
+  display:flex;align-items:center;gap:.5em;width:100%;
+  padding:.4rem .5rem;border:0;border-radius:var(--bs-border-radius-sm);background:none;
+  font:inherit;font-size:.9rem;color:var(--ink);text-align:left;text-decoration:none;cursor:pointer;
 }
-.page.dragging{user-select:none}
-.page.resizing{user-select:none}
-
-/* --- Fenstergroesse ziehen ---------------------------------------------
-   Den Griff erzeugt core/window.js selbst, damit ihn JEDES Fenster bekommt
-   (dieselbe Regel wie bei den Bildlaufleisten — vier Vorlagen anzufassen
-   hiesse, die fuenfte zu vergessen). Er liegt in der unteren rechten Ecke,
-   ueber dem Inhalt, aber unter den Dialogen.
-   Zurueckhaltend gezeichnet: zwei Striche, die erst beim Ueberfahren des
-   Fensters deutlich werden. */
-.win-resize{
-  position:absolute;right:0;bottom:0;width:18px;height:18px;z-index:3;
-  cursor:nwse-resize;touch-action:none;
-  opacity:0;transition:opacity .15s ease;
-}
-.page:hover .win-resize,.page.resizing .win-resize{opacity:.45}
-.win-resize:hover{opacity:.85 !important}
-/* Die zwei Striche: als Hintergrund gezeichnet, spart ein Bild */
-.win-resize::after{
-  content:"";position:absolute;right:3px;bottom:3px;width:11px;height:11px;
-  background:
-    linear-gradient(135deg,transparent 0 45%,currentColor 45% 60%,transparent 60%),
-    linear-gradient(135deg,transparent 0 70%,currentColor 70% 85%,transparent 85%);
-  color:var(--ink);
-}
-/* Maximiert gibt es nichts zu ziehen — der Griff waere nur im Weg */
-.page.win-max .win-resize{display:none}
-
-/* Auf Fenstergroesse: die Masse setzt core/window.js (passeMaxAn), hier nur
-   die Anmutung — randlos, damit kein heller Rahmen ums Dokument bleibt. */
-.page.win-max{border-radius:0;border:0;box-shadow:none}
-
-/* --- Bildlaufleisten ---------------------------------------------------
-   OverlayScrollbars (public/vendor/, verdrahtet in js/core/scrollbars.js).
-   Hier nur die Anmutung: schlanker Griff in der Tinte der Oberflaeche statt
-   des mitgelieferten Schwarz, damit sie zu den ruhigen Karten passt. */
-.os-scrollbar{
-  --os-size:12px;
-  --os-padding-perpendicular:3px;
-  /* Abstand an den ENDEN der Bahn. Muss mindestens so gross sein wie der
-     Eckenradius des Behaelters, sonst laeuft die Leiste bis in die runde Ecke
-     und zerschneidet sie optisch. Hier der Wert fuer --radius-sm (9px)
-     tragende Behaelter (Menues, Dropdowns) plus etwas Luft. */
-  --os-padding-axis:11px;
-  --os-handle-border-radius:999px;
-  --os-handle-bg:rgba(31,41,55,.22);
-  --os-handle-bg-hover:rgba(31,41,55,.34);
-  --os-handle-bg-active:rgba(31,41,55,.45);
-  --os-handle-min-size:28px;
-}
-/* Fenster runden mit --radius (14px) — die Bahn entsprechend weiter einruecken,
-   damit sie sichtbar VOR der Rundung endet statt sie anzuschneiden */
-.page .os-scrollbar{--os-padding-axis:18px}
-/* In Menues und schmalen Dropdowns eine Spur zierlicher */
-.notif-panel .os-scrollbar,.emoji-panel .os-scrollbar{--os-size:10px}
-
-/* Der Notiz-Editor ist der eine Bereich, der KEIN OverlayScrollbars bekommen
-   kann: CodeMirror vermisst und verwaltet sein Innenleben selbst, eine fremde
-   Huelle darin bricht das. Es bringt aber ein eigenes Leisten-Modell mit
-   (vendor/cm-scrollbars.js, scrollbarStyle:"overlay") — hier auf dieselbe
-   Anmutung gebracht, damit im Dialog nicht zwei verschiedene Leisten stehen.
-   Die Strukturregeln (position/z-index) gehoeren zum Addon und muessen sein;
-   sein mitgeliefertes Stylesheet vendoren wir dafuer nicht. */
-.CodeMirror-overlayscroll .CodeMirror-scrollbar-filler,
-.CodeMirror-overlayscroll .CodeMirror-gutter-filler{display:none}
-.CodeMirror-overlayscroll-vertical,
-.CodeMirror-overlayscroll-horizontal{position:absolute;z-index:6}
-/* 6px Griff, 3px vom Rand — dieselben Masse wie --os-size 12 mit 3px Polster */
-.CodeMirror-overlayscroll-vertical{right:3px;top:0;width:6px}
-.CodeMirror-overlayscroll-horizontal{bottom:3px;left:0;height:6px}
-/* Ausblenden wie bei den uebrigen Leisten (autoHide:"leave", siehe
-   js/core/scrollbars.js): ohne Zeiger im Editor unsichtbar. Das Addon kennt
-   dafuer keine Option — es geht aber ohne JS, weil "Zeiger im Bereich" genau
-   das ist, was :hover beschreibt. Der Nachlauf steckt im transition-delay des
-   RUHEZUSTANDS: sie geht verzoegert weg (wie autoHideDelay), kommt aber sofort. */
-.CodeMirror-overlayscroll-vertical div,
-.CodeMirror-overlayscroll-horizontal div{
-  position:absolute;border-radius:999px;background:rgba(31,41,55,.22);
-  opacity:0;transition:opacity .2s ease .7s,background .12s ease;
-}
-.note-editor-pane:hover .CodeMirror-overlayscroll-vertical div,
-.note-editor-pane:hover .CodeMirror-overlayscroll-horizontal div{
-  opacity:1;transition:opacity .1s ease,background .12s ease;
-}
-.CodeMirror-overlayscroll-vertical div{right:0;width:100%}
-.CodeMirror-overlayscroll-horizontal div{bottom:0;height:100%}
-.CodeMirror-overlayscroll-vertical:hover div,
-.CodeMirror-overlayscroll-horizontal:hover div{background:rgba(31,41,55,.34)}
-
-/* Titelleiste der Dateiliste: Icon, Titel, Minimieren-Knopf. Zugleich die
-   bequemste Greif-Flaeche zum Verschieben (der Knopf ist davon ausgenommen). */
-/* margin:0 — der Abstand UNTER der Trennlinie kommt aus dem padding-top der
-   Spaltenkoepfe (bzw. der Brotkrumen), damit er genauso gross ist wie der
-   darueber und nicht beides addiert wird. */
-/* Titelleiste eines Fensters — dieselbe Anmutung wie der Kopf eines Dialogs
-   (.dialog-head): schmal und als getoenter Streifen abgesetzt, damit beide
-   Fensterarten gleich gelesen werden.
-   Die negativen Raender ziehen sie bis an die Fensterkanten (oben, links,
-   rechts); nur so laeuft die Toenung ueber die volle Breite und nimmt die
-   Rundung mit. Waagerecht bleibt --page-pad als padding stehen: Titel und
-   Aktionen behalten damit dieselbe Linie wie Spaltenkoepfe, Dateinamen und
-   Zeilenmenues darunter — das Raster der Karte gilt weiter.
-   Nur HIER wird gezogen (core/window.js); touch-action:none, damit das auch
-   mit dem Finger geht statt zu scrollen. */
-.page-head{
-  display:flex;align-items:center;gap:.6rem;
-  margin:calc(var(--page-pad) * -1) calc(var(--page-pad) * -1) var(--page-gap);
-  /* .45rem statt .65rem wie im Dialogkopf: dort sitzt ein 22px-Icon, hier
-     34px hohe Knoepfe — mit gleichem Polster waere die Leiste hoeher. So
-     kommen beide Fensterarten auf dieselbe Bauhoehe. */
-  padding:.45rem var(--page-pad);
-  border-bottom:1px solid var(--line);background:#f7f8fa;
-  border-radius:var(--radius) var(--radius) 0 0;
-  cursor:move;touch-action:none;
-}
-.page-head img{display:block;flex:0 0 auto}
-.page-title{
-  margin:0;flex:0 1 auto;min-width:0;font-size:1rem;font-weight:600;color:var(--ink);
+.app-hit-icon{flex:0 0 auto;display:block}
+.app-hit-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-hit-hint{
+  flex:0 0 auto;max-width:40%;color:var(--muted);font-size:.78rem;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
-/* Ab hier rechtsbuendig: der Titel steht links, Aktionen und Minimieren
-   rechts. Genau EIN Element traegt das auto — sonst verteilte sich der freie
-   Platz zwischen mehreren. */
-.page-head-end{margin-left:auto}
-/* Ordner-Aktionen (Hochladen, Neuer Ordner) rechts im Fensterkopf, mit etwas
-   Abstand vor dem Minimieren-Knopf — der gehoert zum Fenster, nicht zum Inhalt */
-.page-actions{display:flex;align-items:center;gap:.4rem;flex:0 0 auto;margin-right:.2rem}
-.page-actions .upload-form{display:flex;align-items:center}
-/* etwas kleiner als die Topbar-Knoepfe — die Karte ist der ruhigere Bereich */
-.page-min-btn{width:28px;height:28px;flex:0 0 auto;cursor:pointer}
+.app-hit:hover,.app-hit-active{background:var(--bs-tertiary-bg)}
 
-/* Eingeklappt: die Karte verschwindet, vertreten durch den Umschalter in der
-   Topbar (.view-btn). display:none (nicht nur opacity), damit sie weder Platz
-   noch Klicks abfaengt — placePage() rechnet in dem Zustand bewusst nicht. */
-.page.page-min{display:none}
+/* Profil: EIN Knopf rechts oben — Avatar mit Statusring (wie in circle),
+   die Zahl der Nachrichten unten rechts daran. Das Menue dahinter traegt
+   Status, Nachrichten, Konto, Verwaltung und Abmelden. */
+.avatar-btn{
+  position:relative;display:block;padding:3px;border:0;background:none;
+  cursor:pointer;line-height:0;border-radius:50%;
+}
+.avatar-btn .chat-av{--av:30px;display:block}
+.avatar-btn .chat-av-ini{line-height:1}
+.avatar-btn:hover .chat-av-face,.avatar-btn[aria-expanded="true"] .chat-av-face{filter:brightness(.93)}
+.avatar-btn:focus-visible{outline:none;box-shadow:0 0 0 .2rem rgba(var(--bs-primary-rgb),.25)}
+.avatar{border-radius:50%;object-fit:cover;display:block}
+.notif-badge{position:absolute;right:-5px;bottom:-3px;font-size:.6rem;pointer-events:none}
+
+.profil-panel{width:min(92vw,340px);max-height:min(80vh,560px);overflow-y:auto}
+.profil-kopf{display:flex;align-items:center;gap:.75rem;padding:.5rem .65rem .6rem}
+.profil-kopf .chat-av{--av:44px;--av-bg:var(--bs-body-bg);margin:4px}
+.profil-wer{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.profil-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profil-status{display:flex;align-items:center;gap:.4rem;color:var(--muted);font-size:.82rem}
+.profil-handle{display:flex;align-items:center;gap:.25rem;margin-top:.1rem}
+.profil-handle code{font-size:.8rem;color:var(--bs-body-color);background:var(--bs-tertiary-bg);padding:.05rem .35rem;border-radius:.3rem;letter-spacing:.03em}
+.iconbtn.profil-kopieren{width:26px;height:26px}
+.profil-kopieren .kopiert-ico{display:none}
+.iconbtn.profil-kopieren.kopiert{color:var(--bs-success)}
+.profil-kopieren.kopiert .kopieren-ico{display:none}
+.profil-kopieren.kopiert .kopiert-ico{display:block}
+.profil-punkt{width:8px;height:8px;border-radius:50%;background:var(--status,#bdb6aa);flex:0 0 auto}
+/* Status-Auswahl: Punkt in der Farbe des Rings, Haken am gewaehlten */
+.menu-item.profil-zustand{display:flex;align-items:center;gap:.6em}
+.profil-zustand .profil-punkt{width:10px;height:10px}
+.profil-zustand-hinweis{color:var(--muted);font-size:.75rem;margin-left:.15rem}
+.profil-zustand[aria-checked="true"]{font-weight:600}
+.profil-zustand[aria-checked="true"]::after{
+  content:"";margin-left:auto;width:14px;height:14px;flex:0 0 auto;background:var(--brand);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.profil-zustand:disabled{opacity:.5;cursor:default}
+.profil-abschnitt{
+  display:flex;align-items:center;justify-content:space-between;gap:.5rem;
+  padding:.35rem .65rem .2rem;font-size:.75rem;font-weight:600;
+  text-transform:uppercase;letter-spacing:.04em;color:var(--muted);
+}
+.notif-badge[hidden]{display:none}
+
+/* --- Ansichten -------------------------------------------------------------
+   Jede Ansicht ist eine <section class="ansicht"> in <main>; sichtbar ist
+   genau eine (js/core/ansichten.js). Oben ein Kopf mit Titel und Aktionen. */
+.ansicht{max-width:1280px;margin:0 auto}
+.ansicht-kopf{
+  display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;
+  margin-bottom:.75rem;min-height:31px;
+}
+.ansicht-titel{flex:1 1 auto;min-width:0}
+.ansicht-aktionen{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.ansicht-aktionen[hidden]{display:none}
+.ansicht-aktionen .upload-form{display:flex;margin:0}
+
+/* ===== Buttons: Stil "Werkzeugleiste" =====================================
+   Hauptaktion (btn-primary) gefuellt; Nebenaktionen (btn-outline-secondary)
+   weiss mit Haarlinie und Hauch Schatten; mehrere zusammengehoerige
+   Nebenaktionen teilen sich EINE Leiste (.btn-leiste) statt je einen Rahmen;
+   Gefahr ohne Rahmen (btn-outline-danger) bzw. gefuellt (btn-danger) nur fuer
+   die endgueltige Bestaetigung. Alles ueber Bootstraps --bs-btn-* Variablen,
+   damit Hover/Active/Disabled/Focus aus EINER Quelle kommen. */
+.btn{
+  --bs-btn-font-weight:500;
+  --bs-btn-border-radius:10px;
+  --bs-btn-focus-box-shadow:0 0 0 3px rgba(var(--bs-primary-rgb),.25);
+  display:inline-flex;align-items:center;justify-content:center;gap:.45em;
+  white-space:nowrap;
+  /* inline-flex kennt keine Zeilenhoehe: ohne das schrumpft ein Knopf, der
+     (z.B. auf dem Telefon) nur ein Symbol traegt, auf Symbolhoehe */
+  min-height:calc(var(--bs-btn-line-height) * var(--bs-btn-font-size) + 2 * var(--bs-btn-padding-y) + 2 * var(--bs-btn-border-width));
+  transition:background-color .15s,border-color .15s,box-shadow .15s,color .15s;
+}
+.btn-sm{--bs-btn-border-radius:8px;--bs-btn-padding-x:.7rem}
+.btn-outline-secondary{
+  --bs-btn-color:var(--bs-emphasis-color);
+  --bs-btn-bg:var(--bs-body-bg);
+  --bs-btn-border-color:rgba(var(--bs-emphasis-color-rgb),.13);
+  --bs-btn-hover-color:var(--bs-emphasis-color);
+  --bs-btn-hover-bg:rgba(var(--bs-emphasis-color-rgb),.045);
+  --bs-btn-hover-border-color:rgba(var(--bs-emphasis-color-rgb),.2);
+  --bs-btn-active-color:var(--bs-emphasis-color);
+  --bs-btn-active-bg:rgba(var(--bs-emphasis-color-rgb),.08);
+  --bs-btn-active-border-color:rgba(var(--bs-emphasis-color-rgb),.2);
+  --bs-btn-disabled-color:var(--bs-secondary-color);
+  --bs-btn-disabled-bg:var(--bs-body-bg);
+  --bs-btn-disabled-border-color:rgba(var(--bs-emphasis-color-rgb),.1);
+  box-shadow:0 1px 2px rgba(15,23,42,.05);
+}
+/* Gefahr als Nebenaktion (Schliessen): nur rote Schrift, Flaeche erst beim Hover */
+.btn-outline-danger{
+  --bs-btn-color:#b42332;
+  --bs-btn-border-color:transparent;
+  --bs-btn-hover-color:#b42332;
+  --bs-btn-hover-bg:rgba(var(--bs-danger-rgb),.09);
+  --bs-btn-hover-border-color:transparent;
+  --bs-btn-active-color:#b42332;
+  --bs-btn-active-bg:rgba(var(--bs-danger-rgb),.15);
+  --bs-btn-active-border-color:transparent;
+}
+.btn-primary,.btn-danger{box-shadow:0 1px 2px rgba(15,23,42,.12)}
+
+/* Leiste: zusammengehoerige Nebenaktionen in einem Rahmen, darin flache
+   Segmente mit feiner Trennlinie. Gleiche Hoehe wie ein .btn-sm (31px).
+   Kinder duerfen in Formularen stecken (Hochladen). */
+.btn-leiste{
+  display:inline-flex;align-items:center;gap:3px;padding:2px;
+  background:var(--bs-body-bg);
+  border:1px solid rgba(var(--bs-emphasis-color-rgb),.13);border-radius:10px;
+  box-shadow:0 1px 2px rgba(15,23,42,.05);
+}
+.btn-leiste[hidden],.btn-leiste.d-none{display:none}
+.btn-leiste > form{display:contents}
+.btn-leiste .btn{
+  --bs-btn-border-radius:7px;--bs-btn-border-width:0;
+  --bs-btn-bg:transparent;--bs-btn-disabled-bg:transparent;
+  height:25px;min-height:0;padding-block:0;box-shadow:none;position:relative;
+}
+.btn-leiste .btn + .btn::before,
+.btn-leiste > form + .btn::before{
+  content:"";position:absolute;left:-2px;top:5px;bottom:5px;width:1px;
+  background:rgba(var(--bs-emphasis-color-rgb),.1);
+}
+
+/* Symbole in Buttons: einfarbig in Textfarbe (Maske), nicht die bunten
+   Datei-Icons — die bleiben in der Dateiliste, wo Farbe Dateiarten trennt. */
+.btn-ico{width:16px;height:16px;flex:none;background:currentColor;
+  -webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+.btn-ico-hochladen{--ico:url(../img/ui/hochladen.svg)}
+.btn-ico-ordner-neu{--ico:url(../img/ui/ordner-neu.svg)}
+.btn-ico-eigener-tab{--ico:url(../img/ui/eigener-tab.svg)}
+.btn-ico-notiz-neu{--ico:url(../img/ui/notiz-neu.svg)}
+.btn-ico-hell{--ico:url(../img/ui/hell.svg)}
+.btn-ico-dunkel{--ico:url(../img/ui/dunkel.svg)}
+.btn-ico-system{--ico:url(../img/ui/system.svg)}
+/* Darstellung im Profilmenue: Segmentleiste ueber die volle Breite */
+.profil-darstellung{display:flex;margin:.15rem .75rem .5rem}
+.profil-darstellung .btn{flex:1 1 0;gap:.35em;padding-inline:.4rem}
+.profil-darstellung .btn[aria-checked="true"]{
+  background:rgba(var(--bs-emphasis-color-rgb),.08);color:var(--bs-emphasis-color);font-weight:600;
+}
+.breadcrumb{font-size:1rem;align-items:baseline}
+.breadcrumb .crumb{text-decoration:none}
+.breadcrumb .crumb:hover{text-decoration:underline}
+/* Chat und Dokument fuellen die Hoehe zwischen Kopf und Fuss — sie rollen
+   innen, nicht als ganze Ansicht */
+.ansicht-chat:not([hidden]),.ansicht-editor:not([hidden]){
+  display:flex;flex-direction:column;height:100%;
+}
+/* Das Dokument nutzt die volle Breite, der Chat bleibt im Mass der anderen */
+.ansicht-editor:not([hidden]){max-width:none}
+.relay-ansichten:has(> .ansicht-chat:not([hidden]),> .ansicht-editor:not([hidden])){overflow:hidden}
+/* Das Dokument sitzt buendig zwischen Kopf und Fuss: kein Rand der Ansichten,
+   keine Karte drumherum — Euro-Office bringt seine eigene Leiste mit. Der Kopf
+   mit Titel und Knoepfen behaelt seinen Innenabstand und wird zur Leiste. */
+.relay-ansichten:has(> .ansicht-editor:not([hidden])){padding:0}
+.ansicht-editor .ansicht-kopf{
+  margin:0;padding:.4rem clamp(.75rem,2.5vw,2rem);
+  background:var(--bs-body-bg);border-bottom:1px solid var(--bs-border-color);
+}
+/* ohne eigenen Titel (den zeigt Euro-Office) stehen die Knoepfe rechts */
+.ansicht-editor .ansicht-kopf{justify-content:flex-end}
+.ansicht-editor .editor-win-body{border:0;border-radius:0}
+/* Groesse der Bedienelemente: der Wert in der Mitte ist Anzeige, kein Knopf */
+/* Dateiansicht (zip & Co., views/datei.ejs) hat nichts zu vergroessern */
+.ohne-zoom .editor-zoom{display:none !important}
+.editor-zoom .editor-zoom-wert{cursor:default;min-width:4.2em;justify-content:center;font-variant-numeric:tabular-nums;color:var(--muted)}
+.editor-zoom .editor-zoom-wert:hover{background:transparent;color:var(--muted)}
+.editor-zoom .btn:not(.editor-zoom-wert){width:28px;padding:0;justify-content:center}
+
+/* --- Fusszeile -------------------------------------------------------------- */
+.relay-fuss{padding:.3rem 0;color:var(--bs-secondary-color);min-height:2rem}
+.relay-fuss .container-fluid{min-width:0}
+.fuss-teil{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.fuss-aufgaben{display:flex;gap:1rem;color:var(--bs-body-color)}
+.fuss-aufgabe{display:inline-flex;align-items:center;gap:.4rem}
+.fuss-aufgabe .spinner-border-sm{--bs-spinner-width:.8rem;--bs-spinner-height:.8rem;--bs-spinner-border-width:.15em}
+.fuss-chat{
+  display:inline-flex;align-items:center;gap:.4rem;flex:0 0 auto;
+  padding:.05rem .4rem;border:0;border-radius:var(--bs-border-radius-sm);
+  background:none;color:inherit;font:inherit;cursor:pointer;
+}
+.fuss-chat:hover{background:var(--bs-secondary-bg);color:var(--bs-body-color)}
+.fuss-punkt{width:8px;height:8px;border-radius:50%;background:#adb5bd;flex:0 0 auto}
+.fuss-chat[data-zustand="online"] .fuss-punkt{background:var(--bs-success)}
+.fuss-chat[data-zustand="idle"] .fuss-punkt{background:var(--bs-warning)}
+.fuss-chat[data-zustand="dnd"] .fuss-punkt{background:var(--bs-danger)}
+.fuss-chat[data-zustand="gesperrt"] .fuss-punkt{background:none;box-shadow:inset 0 0 0 1.5px var(--bs-warning)}
+
+/* --- Menues ----------------------------------------------------------------
+   Relays eigene Mechanik (js/core/dialogs.js), Bootstraps dropdown-Anmutung. */
+.menu{position:relative}
+.menu-panel{
+  position:absolute;right:0;top:calc(100% + 6px);z-index:1000;min-width:200px;
+  background:var(--bs-body-bg);border:var(--bs-border-width) solid var(--bs-border-color-translucent);
+  border-radius:var(--bs-border-radius);box-shadow:var(--bs-box-shadow);padding:.35rem;
+  display:flex;flex-direction:column;gap:1px;
+}
+.menu-panel[hidden]{display:none}
+.menu-panel .dropdown-header{padding:.3rem .65rem .35rem;font-size:.78rem}
+.menu-item{
+  display:block;width:100%;text-align:left;padding:.4rem .65rem;border:0;background:none;
+  color:var(--ink);font:inherit;font-size:.92rem;border-radius:var(--bs-border-radius-sm);
+  cursor:pointer;text-decoration:none;
+}
+.menu-item:hover{background:var(--bs-tertiary-bg);color:var(--ink)}
+.menu-item:disabled{opacity:.45;cursor:default;background:none}
+.menu-item-active{background:var(--bs-primary-bg-subtle);font-weight:600}
+.menu-sep{border-top:1px solid var(--bs-border-color-translucent);margin:.3rem -.35rem}
+.menu-item.menu-item-ico{display:flex;align-items:center;gap:.55em;white-space:nowrap}
+.menu-item-ico img{display:block;flex:0 0 auto}
+.menu-item.menu-item-danger{color:var(--danger)}
+.menu-item.menu-item-danger:hover{background:var(--bs-danger-bg-subtle)}
+.row-menu{display:flex;justify-content:flex-end}
+.menu-panel.row-menu-panel{position:fixed;inset:auto;z-index:1000;min-width:180px;width:max-content}
+.row-menu-panel .del-form{margin:0}
+.note-status-menu{position:fixed;right:auto;top:auto;min-width:150px;z-index:1000}
+
+/* Nachrichten (Freigaben) im Menue am Avatar */
+
+.notif-list{list-style:none;margin:0;padding:0}
+.notif-item{display:block;white-space:normal;font-size:.88rem;line-height:1.35}
+.notif-text{display:block}
+.notif-when{display:block;margin-top:.1rem;color:var(--muted);font-size:.76rem}
+.notif-empty{margin:.4rem .65rem .6rem;font-size:.86rem;text-align:center}
+.notif-panel form{margin:0}
+.notif-read-all{
+  margin-top:2px;padding-top:.5rem;border-top:1px solid var(--bs-border-color-translucent);
+  border-radius:0;color:var(--muted);font-size:.82rem;text-align:center;
+}
+
+/* --- Dateiliste ------------------------------------------------------------- */
+.ansicht-karte{overflow:hidden}
+.files{margin:0}
+.files th{
+  font-size:.8rem;color:var(--muted);font-weight:500;white-space:nowrap;
+}
+.files th .sort{
+  display:inline-flex;align-items:center;gap:.35em;color:inherit;text-decoration:none;cursor:pointer;
+}
+.files th .sort:hover,.files th .sort.active{color:var(--ink)}
+.files th .arrow{font-size:.85em}
+.files th:first-child,.files td:first-child{padding-left:1rem}
+.files th:last-child,.files td:last-child{padding-right:.75rem}
+.files tbody tr:last-child td{border-bottom:0}
+.col-size,.col-date{white-space:nowrap;color:var(--muted);font-size:.86rem;width:1%}
+.col-name{width:100%;max-width:0}
+.col-actions{width:1%;white-space:nowrap}
+.file-cell{display:flex;align-items:center;gap:.6em;min-width:0}
+.ficon{width:28px;height:28px;flex:0 0 auto;display:block}
+.ficon-thumb{object-fit:cover;border-radius:5px;border:1px solid var(--line);background:var(--line-soft)}
+.fname-wrap{display:flex;align-items:center;gap:.5em;min-width:0}
+.fname{color:var(--ink);font-weight:500;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fname:hover{color:var(--ink)}
+.fext{color:var(--muted);font-weight:400}
+button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align:left;cursor:pointer}
+.files .empty{color:var(--muted);text-align:center;padding:2.5rem 0}
+
+/* Ruhige Liste: ganze Zeile ist Ziel (js/files/zeilenklick.js), Name in
+   Textfarbe statt als Link, Symbol 24px, Zeilen ~46px. */
+/* Masse wie im abgenommenen Vorschlag (Variante B): Karte 12px Radius,
+   Rand und Trennlinien zart (9 %), Schrift 15px, Zeilen 46px. */
+.ansicht-karte{
+  --bs-card-border-radius:12px;--bs-card-inner-border-radius:11px;
+  --bs-card-border-color:rgba(var(--bs-emphasis-color-rgb),.09);
+}
+.table.files{--bs-table-border-color:rgba(var(--bs-emphasis-color-rgb),.09);font-size:.9375rem}
+.files tbody tr{height:46px}
+.files tbody tr{cursor:pointer}
+.files tbody tr:has(td.empty){cursor:default}
+.files td{padding-top:.4rem;padding-bottom:.4rem}
+.files .ficon{width:24px;height:24px}
+.files .note-ico{width:24px;height:24px}
+.col-size,.col-date{font-variant-numeric:tabular-nums}
+/* Bootstraps Tabellenfarbe (--bs-table-color an jeder Zelle) schlaegt sonst
+   das Grau der Nebenangaben; dazu ein leiserer Hover-Ton */
+.table.files{--bs-table-hover-bg:rgba(var(--bs-emphasis-color-rgb),.035)}
+.table.files > tbody > tr > td.col-size,
+.table.files > tbody > tr > td.col-date{color:var(--muted)}
+.breadcrumb a.crumb{color:var(--muted);text-decoration:none}
+.breadcrumb a.crumb:hover{color:var(--ink)}
+.files td.col-size{text-align:right}
+.files th.col-size{text-align:right}
+.files th.col-size .sort{justify-content:flex-end}
+
+/* Das Zeilenmenue erscheint erst beim Ueberfahren — mit Maus. Ohne Maus
+   (Touch) und mit Tastatur bleibt es sichtbar. */
+@media (hover:hover) and (pointer:fine){
+  .files tbody tr .row-menu-btn,.ordner-kachel .row-menu-btn{opacity:0;transition:opacity .12s}
+  .files tbody tr:hover .row-menu-btn,.ordner-kachel:hover .row-menu-btn,
+  .row-menu-btn[aria-expanded="true"],.row-menu-btn:focus-visible{opacity:1}
+}
+
+/* Rechner: Ordner als Kacheln ueber der Liste, in der Liste nur Dateien */
+.liste-abschnitt{font-size:.8rem;font-weight:600;color:var(--muted);margin:0 0 .5rem}
+.ordner-kacheln{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.6rem;margin-bottom:1.25rem}
+.ordner-kachel{
+  display:flex;align-items:center;gap:.7rem;min-width:0;
+  padding:.7rem .4rem .7rem .85rem;cursor:pointer;font-size:.9375rem;
+  background:var(--bs-body-bg);
+  border:1px solid rgba(var(--bs-emphasis-color-rgb),.09);border-radius:12px;
+  transition:border-color .12s,box-shadow .12s;
+}
+.ordner-kachel:hover{border-color:rgba(var(--bs-emphasis-color-rgb),.2);box-shadow:0 2px 8px rgba(15,23,42,.06)}
+.ordner-kachel .ficon{width:28px;height:28px}
+.ordner-text{display:flex;flex-direction:column;min-width:0;flex:1 1 auto;line-height:1.45}
+.ordner-meta{font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:768px){
+  .files tr.row-dir{display:none}
+  .ansicht-karte.nur-ordner{display:none}
+}
+.files tbody tr.row-highlight > *{animation:row-blink 2.4s ease-out}
+@keyframes row-blink{0%,40%{background:#ffeaa0}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){.files tbody tr.row-highlight > *{animation:none}}
+
+/* Zeilen-Kebab und andere reine Symbol-Knoepfe: ohne Rahmen und Flaeche,
+   erst beim Zeigen ein zarter Grund (wie Bootstraps btn-light, nur leiser).
+   Offen (aria-expanded) bleibt der Grund stehen, damit man sieht, zu welcher
+   Zeile das Menue gehoert. */
+.iconbtn{
+  display:inline-grid;place-items:center;width:32px;height:32px;padding:0;
+  border:0;border-radius:var(--bs-border-radius);background:transparent;
+  color:var(--muted);line-height:1;cursor:pointer;text-decoration:none;
+  transition:background-color .12s ease,box-shadow .12s ease;
+}
+.iconbtn img{display:block;opacity:.6;transition:opacity .12s ease}
+.iconbtn:hover,.iconbtn[aria-expanded="true"]{background:rgba(var(--bs-emphasis-color-rgb),.08);color:var(--ink)}
+.iconbtn:hover img,.iconbtn[aria-expanded="true"] img{opacity:.9}
+.iconbtn:focus-visible{outline:0;box-shadow:0 0 0 .2rem rgba(var(--bs-primary-rgb),.25)}
+.iconbtn:disabled{opacity:.4;cursor:default;background:transparent}
+.iconbtn-danger:hover{background:var(--bs-danger-bg-subtle)}
+.iconbtn[hidden]{display:none}
+
+/* Konto-Dialog: Profilbild-Vorschau und Zwei-Faktor-Abschnitt */
+.avatar-preview{width:96px;height:96px;border-radius:50%;object-fit:cover;display:block}
+.avatar-empty{
+  display:flex;align-items:center;justify-content:center;
+  background:var(--bs-secondary-bg);color:var(--muted);font-size:.8rem;
+}
+.zwei-box{padding:.55rem .9rem .9rem;display:flex;flex-direction:column;gap:.6em}
+.zwei-aktionen{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem}
+.zwei-aktionen form{margin:0}
+
+/* Abzeichen: Relays .badge ist ruhiger als Bootstraps (zarte Toene statt
+   Vollfarbe). Wo Bootstraps gemeint ist, steht text-bg-* daneben. */
+.badge:not([class*="text-bg-"]){
+  flex:0 0 auto;font-size:.7rem;font-weight:500;padding:.2em .55em;border-radius:999px;
+  background:var(--bs-primary-bg-subtle);color:var(--bs-primary-text-emphasis);white-space:nowrap;
+}
+.badge-soft:not([class*="text-bg-"]){background:var(--bs-secondary-bg);color:var(--muted)}
+.badge.badge-von{background:var(--fl-2);color:#475569}
+/* Freigaben als Avatar-Stapel (Dateiliste) */
+.share-stapel{display:inline-flex;align-items:center;position:relative;flex:0 0 auto;border-radius:999px}
+.share-stapel:focus-visible{outline:2px solid rgba(var(--bs-primary-rgb),.5);outline-offset:2px}
+.stapel-av{
+  width:22px;height:22px;border-radius:50%;border:2px solid var(--bs-body-bg);margin-left:-6px;
+  display:grid;place-items:center;object-fit:cover;
+  font-size:.62rem;font-weight:600;color:#fff;line-height:1;
+}
+.stapel-av:first-child{margin-left:0}
+.stapel-mehr{background:#e5e7eb;color:#475569}
+.badge.badge-todo{background:#fef3c7;color:#92400e}
+.badge.badge-todo-over{background:#fdecec;color:#991b1b}
+.badge-status-open{background:#e8f0fe;color:#1a4fa0}
+.badge-status-wip{background:#ede9fe;color:#5b21b6}
+.badge-status-closed{background:#e7f6ec;color:#166534}
+.badge.badge-ok{background:#e7f6ec;color:#166534}
+.badge.badge-err,.badge.badge-lock{background:#fdecec;color:#991b1b}
+.badge.badge-lib{background:#ede9fe;color:#5b21b6}
+
+/* Statusmeldungen nach einer Aktion (Hochladen, Loeschen ...), ueber der Fusszeile */
+.flash-tray{
+  position:fixed;left:50%;bottom:3rem;transform:translateX(-50%);
+  z-index:1080;display:flex;flex-direction:column;gap:8px;align-items:center;
+  max-width:min(92vw,560px);pointer-events:none;
+  transition:opacity .4s ease,transform .4s ease;
+}
+.flash-tray.flash-hide{opacity:0;transform:translateX(-50%) translateY(8px)}
+.flash-tray[hidden]{display:none}
+.flash{
+  padding:.55em .95em;border-radius:var(--bs-border-radius);font-size:.9em;
+  box-shadow:var(--bs-box-shadow);border:1px solid transparent;
+}
+.flash.ok{background:var(--bs-success-bg-subtle);color:var(--bs-success-text-emphasis);border-color:var(--bs-success-border-subtle)}
+.flash.err{background:var(--bs-danger-bg-subtle);color:var(--bs-danger-text-emphasis);border-color:var(--bs-danger-border-subtle)}
+@media (prefers-reduced-motion:reduce){
+  .flash-tray{transition:opacity .4s ease}
+  .flash-tray.flash-hide{transform:translateX(-50%)}
+}
+
+/* --- Dokument (Euro-Office) -------------------------------------------------- */
+.editor-win-body{flex:1 1 auto;min-height:0;position:relative;overflow:hidden}
+#editor-win-frame{display:block;width:100%;height:100%;border:0}
+.editor-busy{
+  position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.82);font-size:.9rem;color:var(--muted);
+}
+.editor-busy[hidden]{display:none}
+.editor-busy-text{padding:.45rem .9rem;border-radius:999px;background:var(--card);box-shadow:var(--bs-box-shadow)}
+
+/* --- Formularfelder ----------------------------------------------------------
+   .field ist Relays Feld in Dialogen — angeglichen an Bootstraps form-control. */
+.field{
+  padding:.375rem .75rem;border:var(--bs-border-width) solid var(--bs-border-color);
+  border-radius:var(--bs-border-radius);font:inherit;background:var(--bs-body-bg);color:var(--ink);
+}
+.field:focus{outline:none;border-color:#86b7fe;box-shadow:0 0 0 .25rem rgba(13,110,253,.25)}
+.field-invalid,.field-invalid:focus{border-color:var(--danger);box-shadow:0 0 0 .25rem rgba(220,53,69,.2)}
+.field-sm{padding:.25rem .5rem;font-size:.875rem}
+.grow{flex:1;min-width:140px}
+.del-form{margin:0;display:flex}
+.btn-ghost{color:var(--muted);text-decoration:none;font-size:.9rem;padding:.35rem .6rem;border-radius:var(--radius-sm)}
+.btn-ghost:hover{background:var(--bs-secondary-bg);color:var(--ink)}
+
+
 
 /* --- Notiz-Board -------------------------------------------------------
-   Zweites Fenster nach demselben Muster wie die Dateiliste (.page), nur mit
-   drei Status-Spalten als Inhalt. Etwas schmaler als die Dateiliste und mit
-   eigener Mindesthoehe, damit die Spalten auch leer als Ablageflaeche
+   Eigene Ansicht neben den Dateien, drei Status-Spalten als Inhalt. Die
+   Spalten haben eine Mindesthoehe, damit sie auch leer als Ablageflaeche
    erkennbar sind. */
-.page.board{width:min(760px,calc(100% - 32px))}
 .board-cols{
   display:grid;grid-template-columns:repeat(3,1fr);gap:var(--page-gap);
   margin-top:var(--page-gap);
@@ -283,10 +536,10 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 .board-col{
   display:flex;flex-direction:column;min-width:0;
   border:1px solid var(--line-soft);border-radius:var(--radius-sm);
-  background:#fafbfc;transition:background .12s ease,border-color .12s ease;
+  background:var(--bs-tertiary-bg);transition:background .12s ease,border-color .12s ease;
 }
 /* Spalte unter dem Zeiger waehrend des Ziehens */
-.board-col-over{background:#eef4ff;border-color:var(--brand)}
+.board-col-over{background:var(--bs-primary-bg-subtle);border-color:var(--brand)}
 .board-col-head{
   display:flex;align-items:center;gap:.4em;margin:0;
   padding:.5rem .6rem;border-bottom:1px solid var(--line-soft);
@@ -336,203 +589,6 @@ body:not(.desk-ready) .note-desktop{opacity:0}
   text-align:center;pointer-events:none;
 }
 
-/* Bedienelemente behalten ihren Zeiger. Wichtig auch in der Titelleiste: die
-   traegt cursor:move, und ein <button> haette von sich aus gar keinen Zeiger */
-.page a,.page button,.page summary,.page label,.page .fname,.page .crumb{cursor:pointer}
-.page input,.page select,.page textarea{cursor:auto}
-
-/* --- Titelleiste --------------------------------------------------------
-   Hier stehen nur Aufbau und Lage. Die Glas-Anmutung der Leiste (Fuellung,
-   Filter, helle Inhalte) steht gesammelt am Dateiende unter „Rauchglas" —
-   zusammen mit der der Menues und der Dialoge. Am Ton wird dort gedreht,
-   und nur dort. */
-.topbar{
-  position:sticky;top:0;z-index:30;
-  display:flex;justify-content:space-between;align-items:center;gap:1rem;
-  padding:.5rem clamp(16px,4vw,36px);
-}
-/* Brand + Werkzeugleiste zusammen links; Nutzer bleibt rechts */
-.topbar-left{display:flex;align-items:center;gap:clamp(.6rem,2vw,1.5rem);min-width:0}
-.brand{
-  display:flex;align-items:center;gap:.55em;font-size:1.2rem;font-weight:650;
-  color:inherit;text-decoration:none;cursor:pointer;
-  transition:opacity .12s ease;
-}
-.brand:hover{opacity:.7}
-/* Logo und Name eng zusammen — der weite Abstand aus .topbar-left greift
-   erst dahinter, zur Werkzeugleiste */
-.brand-group{display:flex;align-items:center;gap:.55em;min-width:0}
-/* Das Logo ist ein Knopf: es oeffnet das Anwendungs-Menue (der Name daneben
-   laedt weiterhin die Startseite) */
-.brand-btn{
-  display:grid;place-items:center;padding:3px;border:0;background:none;
-  border-radius:9px;cursor:pointer;transition:background .12s ease;
-}
-.brand-btn:hover{background:#f2f4f7}
-.brand-btn img{display:block}
-
-/* Anwendungs-Menue: je Anwendung eine Gruppe mit ihren Aktionen als
-   48px-Icons mit Unterschrift. Oeffnet nach LINKS — die Basisregel
-   .menu-panel haengt an right:0, das liefe hier am linken Rand aus dem Bild. */
-/* Doppelte Klasse mit Absicht: die Basisregel .menu-panel steht weiter unten
-   in dieser Datei und wuerde right/min-width sonst zurueckerobern. Ohne die
-   Breite hier lief die dritte Kachel aus dem Panel heraus. */
-.menu-panel.app-panel{
-  right:auto;left:0;padding:1rem 1.1rem 1.1rem;
-  /* FESTE Breite mit Absicht: das Panel soll beim Tippen nicht mitzappeln.
-     Lange Dateinamen in der Trefferliste kuerzen per Ellipse, statt das Panel
-     zu dehnen. min-width setzt die Basisregel .menu-panel — hier ueberstimmt,
-     sonst koennte sie die Breite doch noch anfassen. */
-  width:min(92vw,660px);min-width:0;max-width:none;
-}
-/* Suchfeld in der Anmutung von macOS/GNOME: abgerundete Kapsel, dezent
-   gefuellt, Lupe INNEN links — und bewusst OHNE jeden Rahmen, auch im Fokus.
-   Den Fokus zeigt allein die etwas kraeftigere Fuellung: das Feld bekommt den
-   Fokus beim Oeffnen des Menues automatisch, ein Ring waere darum staendig zu
-   sehen und genau das laute Element, das hier nicht hingehoert.
-   Die Lupe liegt als eigenes <img> darueber (kein background-image): so bleibt
-   sie unabhaengig vom Feld skalierbar und per alt="" aus dem Vorlesefluss. */
-.app-search{position:relative;display:flex;align-items:center}
-.app-search-icon{
-  position:absolute;left:.85rem;pointer-events:none;opacity:.5;
-}
-.app-search-input{
-  width:100%;padding:.62rem .9rem .62rem 2.6rem;
-  border:0;border-radius:999px;
-  background:var(--line-soft);color:var(--ink);
-  font:inherit;font-size:1.02rem;line-height:1.3;
-  transition:background .12s ease;
-}
-.app-search-input::placeholder{color:var(--muted)}
-.app-search-input:focus{outline:none;background:#eceff3}
-/* das native Kreuz von type=search unterdruecken — Chrome zeichnet es grau
-   und quadratisch, das passt nicht zur Kapsel */
-.app-search-input::-webkit-search-cancel-button{-webkit-appearance:none}
-
-/* Auf- und Zufahren der Trefferliste. Den Zielwert setzt js/search.js als
-   Pixelwert — damit laeuft der Uebergang auch beim Wechsel der Trefferzahl,
-   nicht nur beim Erscheinen und Verschwinden. */
-.app-search-out{height:0;overflow:hidden;transition:height .22s ease}
-@media (prefers-reduced-motion:reduce){.app-search-out{transition:none}}
-/* Gescrollt wird der Wrapper (traegt die Bildlaufleiste), befuellt die Liste */
-.app-search-scroll{max-height:min(46vh,300px);overflow-y:auto}
-/* Die Leiste liegt UEBER dem Inhalt (so arbeitet OverlayScrollbars). Sobald
-   sie gebraucht wird, den Treffern rechts Platz machen — sonst laeuft der
-   Hinweis (Ordner/Besitzer) unter den Griff. os-scrollbar-unusable traegt die
-   Leiste, solange es nichts zu scrollen gibt. */
-.app-search-scroll:has(.os-scrollbar-vertical:not(.os-scrollbar-unusable))
-  .app-search-results{padding-right:16px}
-.app-search-results{
-  list-style:none;margin:.45rem 0 0;padding:0;
-  display:flex;flex-direction:column;gap:1px;
-}
-.app-search-results[hidden]{display:none}
-.app-search-empty{
-  margin:.5rem .2rem .1rem;color:var(--muted);font-size:.84rem;
-}
-.app-hit{
-  display:flex;align-items:center;gap:.5em;width:100%;
-  padding:.4rem .5rem;border:0;border-radius:8px;background:none;
-  font:inherit;color:var(--ink);text-align:left;text-decoration:none;
-  cursor:pointer;
-}
-.app-hit-icon{flex:0 0 auto;display:block}
-.app-hit-label{
-  flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
-/* Ordner bzw. Besitzer — beantwortet, WELCHES von mehreren gleichnamigen */
-.app-hit-hint{
-  flex:0 0 auto;max-width:40%;color:var(--muted);font-size:.78rem;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
-.app-hit:hover,.app-hit-active{background:#f2f4f7}
-/* Trennlinie zur ersten Kategorie darunter. Der Ausfahr-Behaelter steht IMMER
-   im DOM und ist damit verlaesslich das Element davor. */
-.app-search-out + .app-group{
-  margin-top:.9rem;padding-top:.85rem;border-top:1px solid var(--line-soft);
-}
-
-.app-group{display:flex;flex-direction:column;gap:.5rem}
-.app-group + .app-group{
-  margin-top:1rem;padding-top:.9rem;border-top:1px solid var(--line-soft);
-}
-/* Kategoriezeile: kleines Anwendungs-Icon vor dem Namen, Typografie wie die
-   Spaltenkoepfe des Boards */
-.app-group-title{
-  display:flex;align-items:center;gap:.45em;margin:0;padding:0 .2rem;
-  font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;
-  color:var(--muted);font-weight:600;
-}
-.app-group-title img{display:block;flex:0 0 auto}
-.app-icons{display:flex;align-items:flex-start;gap:.5rem}
-/* Reines Icon ohne Zusatz-Overlay: hier steht die Anwendung im Vordergrund,
-   nicht das Anlegen. Feste Breite, damit die Unterschriften aller Eintraege
-   auf einer Grundlinie stehen — auch das lange "Textdokument".
-   ZUR BREITE: die haengt an der Schrift, und system-ui loest je nach System
-   verschieden auf. Gemessen bei 12,16px: "Textdokument" braucht 76px in
-   Liberation, 82px in Noto und 86px in DejaVu Sans — letzteres nimmt der
-   GitHub-Runner, und mit den frueheren 92px (= 84px netto) rutschte es dort
-   in die Ellipse. 112px lassen 104px netto und damit reichlich Luft. */
-.app-btn{
-  display:flex;flex-direction:column;align-items:center;gap:.35rem;
-  width:112px;padding:.55rem .25rem .5rem;
-  border:0;background:none;border-radius:10px;cursor:pointer;
-  font:inherit;color:var(--ink);
-  transition:background .12s ease,transform .12s ease;
-}
-.app-btn img{display:block;width:48px;height:48px}
-.app-label{
-  max-width:100%;font-size:.76rem;line-height:1.3;text-align:center;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
-.app-btn:hover,.app-btn:focus-visible{background:#f2f4f7}
-.app-btn:active{transform:scale(.96)}
-.user{display:flex;align-items:center;gap:.9em}
-/* Avatar als Knopf: er oeffnet die Nachrichten. position:relative traegt das
-   Glocken-Overlay. */
-.avatar-btn{
-  position:relative;display:block;padding:0;border:0;background:none;
-  cursor:pointer;line-height:0;border-radius:50%;
-}
-.avatar-btn:hover .avatar,.avatar-btn:focus-visible .avatar{filter:brightness(.92)}
-/* Der globale Fokus-Ring (eckiger Umriss) schnitte hier durch das
-   Glocken-Overlay, das ueber die Knopfflaeche hinausragt. Stattdessen ein
-   runder Ring direkt am Avatar: gleiche Farbe und Staerke, folgt aber der
-   Rundung und laesst die Glocke frei. Tastaturbedienung bleibt damit
-   sichtbar — einfach abschalten waere keine Loesung. */
-.avatar-btn:focus-visible{outline:none}
-.avatar-btn:focus-visible .avatar{
-  box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--brand);
-}
-/* ohne Profilbild: Initiale im Kreis, gleiche Groesse wie das Bild */
-.avatar-initial{
-  display:grid;place-items:center;width:32px;height:32px;border-radius:50%;
-  background:var(--brand);color:#fff;font-size:.9rem;font-weight:600;line-height:1;
-}
-/* Glocke mit Anzahl, angeschnitten unten rechts am Avatar. Die Zahl liegt IM
-   Glockenkoerper — darum die Verschiebung nach unten (die Glocke laeuft oben
-   spitz zu) und weisse, fette Schrift auf dem roten Grund. */
-.notif-badge{
-  position:absolute;right:-16px;bottom:-8px;width:20px;height:20px;
-  display:grid;place-items:center;pointer-events:none;
-}
-.notif-badge[hidden]{display:none}
-.notif-badge img{width:20px;height:20px;display:block;
-  filter:drop-shadow(0 1px 2px rgba(16,24,40,.35))}
-.notif-count{
-  position:absolute;top:52%;left:50%;transform:translate(-50%,-50%);
-  color:#fff;font-size:.62rem;font-weight:700;line-height:1;
-}
-.uname{color:var(--muted);font-size:.92rem}
-.avatar{border-radius:50%;object-fit:cover;display:block;margin-right:-.5em}
-.avatar-preview{
-  width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;
-}
-.avatar-empty{
-  display:flex;align-items:center;justify-content:center;
-  background:#f1f3f5;color:var(--muted);font-size:.8rem;
-}
-
 /* Konto-Dialog: Profilbild, Anzeigename, Passwort und API-Token als Abschnitte */
 .dialog-wide{width:min(92vw,460px)}
 .account-section{border-top:1px solid var(--line);margin-top:.55rem}
@@ -577,78 +633,13 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 .avatar-wrap{position:relative;width:96px;margin:0 auto}
 .avatar-edit{
   position:absolute;right:-6px;bottom:-2px;width:30px;height:30px;padding:0;
-  border:1px solid var(--line);border-radius:50%;background:#fff;cursor:pointer;
+  border:1px solid var(--line);border-radius:50%;background:var(--fl-0);cursor:pointer;
   display:flex;align-items:center;justify-content:center;
   box-shadow:0 1px 3px rgba(16,24,40,.18);
 }
-.avatar-edit:hover{background:#f2f4f7}
+.avatar-edit:hover{background:var(--fl-2)}
 .avatar-edit img{display:block}
 
-/* Buttons */
-.btn{
-  display:inline-flex;align-items:center;gap:.45em;
-  padding:.5rem .95rem;border:1px solid transparent;border-radius:var(--radius-sm);
-  background:var(--brand);color:#fff;font:inherit;font-weight:550;
-  cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s,box-shadow .12s;
-  /* Auch ein <a> kann ein Knopf sein (z.B. "Jetzt einrichten" im Konto).
-     Ohne diese Zeile schlaegt der Browser-Standard durch und unterstreicht
-     den Text — bei einem <button> faellt das nie auf, bei einem Link sofort. */
-  text-decoration:none;
-}
-.btn:hover{background:var(--brand-dark)}
-.btn-secondary{background:#fff;color:var(--ink);border-color:var(--line)}
-.btn-secondary:hover{background:#f7f8fa;border-color:#d5d9df}
-.btn-danger{background:var(--danger);color:#fff}
-.btn-danger:hover{background:#b91c1c}
-.btn-icon{display:block}
-.btn-ghost{
-  color:var(--muted);text-decoration:none;font-size:.9rem;
-  padding:.35rem .6rem;border-radius:var(--radius-sm);
-}
-.btn-ghost:hover{background:#f2f4f7;color:var(--ink)}
-:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-
-/* Formularfelder */
-.field{
-  padding:.55rem .65rem;border:1px solid var(--line);border-radius:var(--radius-sm);
-  font:inherit;background:#fff;color:var(--ink);
-}
-.field:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
-/* fehlerhaftes Feld (falsches/nicht uebereinstimmendes Passwort) */
-.field-invalid,.field-invalid:focus{
-  border-color:var(--danger);box-shadow:0 0 0 3px rgba(220,38,38,.12);
-}
-.grow{flex:1;min-width:140px}
-
-/* Werkzeugleiste (Neu / Hochladen / Ordner) */
-/* Werkzeugleiste sitzt jetzt in der Titelleiste — kompakt, ohne eigenen Kasten */
-.toolbar{
-  display:flex;gap:.35rem;align-items:center;
-}
-/* Ansicht-Umschalter als eine Reihe gleichartiger Symbole */
-.tool-icons{display:flex;align-items:center;gap:.1rem}
-/* Ansicht-Umschalter (Dateiliste ein/aus). Der Zoom liegt auf dem Bild statt
-   auf dem Knopf — ein transform auf dem Knopf
-   machte ihn zum Bezugsrahmen des position:fixed-Tooltips. */
-.view-btn{
-  width:40px;height:40px;padding:0;border:0;background:none;cursor:pointer;
-  display:grid;place-items:center;border-radius:10px;
-  transition:background .12s ease;
-}
-/* 26px statt der 30px der Erstellen-Icons — NICHT willkuerlich: file-manager.svg
-   fuellt seine Box zu 93% aus, die Dokument-Icons nur zu 80%. Bei gleicher Box
-   waere das Ordner-Icon sichtbar klobiger; so sind die GEZEICHNETEN Hoehen
-   gleich (je ~24px) und die Reihe wirkt einheitlich. */
-.view-btn img{width:26px;height:26px;transition:transform .12s ease}
-.view-btn:hover,.view-btn:focus-visible{background:var(--line-soft)}
-.view-btn:hover img,.view-btn:focus-visible img{transform:scale(1.12)}
-.view-btn:active img{transform:scale(1.04)}
-/* Bewusst KEINE optische Unterscheidung nach aria-pressed: das Icon sieht bei
-   offenem wie bei ausgeblendetem Fenster gleich aus (Nutzerwunsch). Das
-   Attribut bleibt fuer Screenreader gesetzt. */
-
-.tool-sep{width:1px;height:26px;background:var(--line);margin:0 .3rem;flex:0 0 auto}
-.upload-form{display:flex;align-items:center}
 
 /* Notiz-Editor: modaler Dialog, fuellt die Seite zu 90% in alle Richtungen.
    Doppelklasse: die spaeter definierte .dialog-Basisregel (width 380px)
@@ -662,58 +653,6 @@ body:not(.desk-ready) .note-desktop{opacity:0}
    ueber die runden Ecken hinaus (nachgesehen, nicht vermutet). */
 .dialog.dialog-note{overflow:visible}
 
-/* --- Editor-Fenster (Euro-Office) --------------------------------------
-   Ein Fenster wie Dateiliste, Board und Chat (.page) — nur groesser: ein
-   Textverarbeitungs-Fenster mit Menueband braucht Flaeche. Verschieben,
-   Minimieren, Maximieren und das Ziehen der Groesse kommen aus
-   js/core/window.js; hier steht nur die Anmutung. */
-.page.editor-win{
-  width:min(1180px,92vw);height:82vh;max-width:none;
-  padding:0;                      /* der Editor fuellt bis an den Rand */
-}
-/* Die Titelleiste holt sich ihren Innenabstand zurueck (padding:0 oben) und
-   bleibt die einzige Greif-Flaeche zum Ziehen. */
-.page.editor-win .page-head{
-  margin:0;padding:.45rem var(--page-gap) .45rem 14px;
-  border-radius:var(--radius) var(--radius) 0 0;
-}
-.page.editor-win.win-max .page-head{border-radius:0}
-.page.editor-win .page-title{font-size:.95rem}
-/* Schliessen sitzt ganz rechts und faerbt sich beim Ueberfahren warnend —
-   es ist die einzige Aktion hier, die etwas beendet. */
-.editor-win-close:hover{color:var(--danger)}
-
-/* Der Rumpf traegt den iframe. Bewusst NICHT .page-body: dessen
-   Bildlaufleiste (createWindow) waere eine Huelle um etwas, das selbst rollt —
-   darum wird das Fenster mit scroll:false erzeugt. */
-.editor-win-body{
-  flex:1 1 auto;min-height:0;position:relative;background:#fff;
-  border-radius:0 0 var(--radius) var(--radius);overflow:hidden;
-}
-.page.editor-win.win-max .editor-win-body{border-radius:0}
-#editor-win-frame{display:block;width:100%;height:100%;border:0}
-
-/* Waehrend des Ziehens schluckt der iframe die Zeigerereignisse — ohne das
-   bliebe der Griff beim ersten Pixel im Dokument haengen. */
-.page.editor-win.resizing #editor-win-frame,
-.page.editor-win.dragging #editor-win-frame{pointer-events:none}
-
-/* Liegt beim Schliessen ueber dem Editor, solange der DocumentServer
-   speichert. Deckend, damit in diesem Moment niemand weiterschreibt. */
-.editor-busy{
-  position:absolute;inset:0;z-index:2;
-  display:flex;align-items:center;justify-content:center;
-  background:rgba(255,255,255,.82);
-  font-size:.9rem;color:var(--muted);
-}
-/* display:flex oben schluege sonst das hidden-Attribut (js schaltet es um) */
-.editor-busy[hidden]{display:none}
-.editor-busy-text{
-  padding:.45rem .9rem;border-radius:999px;
-  background:var(--card);box-shadow:var(--win-shadow);
-}
-/* Der Umschalter in der Topbar ist nur da, solange ein Dokument offen ist */
-.view-btn[hidden]{display:none}
 
 /* Bild-Vorschau: waechst mit dem Bild, bleibt aber im Fenster. Der dunkle
    Grund laesst freigestellte PNGs und helle Fotos gleichermassen wirken. */
@@ -923,7 +862,6 @@ body:not(.desk-ready) .note-desktop{opacity:0}
   color:var(--muted);border:1px solid var(--line);border-radius:999px;
   padding:.05rem .4rem;cursor:help;
 }
-.dialog-glass .lib-gekuerzt{color:var(--glass-ink-muted);border-color:var(--glass-line)}
 /* von einer Freigabe weiter oben abgedeckt: angehakt, aber nicht aenderbar
    (js/library-picker.js) — gedaempft, damit klar ist, dass es mitgilt */
 .lib-node-abgedeckt{opacity:.5}
@@ -1025,9 +963,8 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 /* Loeschen steht abgesetzt ganz aussen: die Luecke ist der Schutz davor, es
    beim Zielen auf die harmlosen Nachbarn mitzunehmen. */
 .note-view-actions .iconbtn-danger{margin-left:.9rem}
-/* Der Netz-Knopf zeigt, dass sein Modus laeuft. Anders als bei den Umschaltern
-   der Topbar, wo genau das NICHT gewollt war (siehe .view-btn): hier gibt es
-   drei Ansichten derselben Notiz, und man muss sehen, in welcher man steckt.
+/* Der Netz-Knopf zeigt, dass sein Modus laeuft: es gibt drei Ansichten
+   derselben Notiz, und man muss sehen, in welcher man steckt.
    Das Icon ist ein <img> und folgt keinem currentColor — es wird darum per
    filter auf Weiss gezogen (brightness(0) macht daraus Schwarz, invert(1)
    Weiss). Dasselbe Mittel wie bei der Lupe im dunklen Anwendungs-Menue. */
@@ -1037,13 +974,14 @@ body:not(.desk-ready) .note-desktop{opacity:0}
      merkliche Fuellung — Rand und Icon bleiben unveraendert.
      ::before, NICHT ::after: das ::after jedes [data-tip] ist der Tooltip
      (siehe [data-tip]::after weiter unten), das waere sonst weg. */
-  position:relative;background:#f4f8ff;
+  position:relative;background:var(--bs-primary-bg-subtle);
 }
+.note-view-actions .iconbtn[aria-pressed="true"] img{opacity:.9}
 .note-view-actions .iconbtn[aria-pressed="true"]::before{
   content:"";position:absolute;left:50%;transform:translateX(-50%);
   bottom:4px;width:14px;height:2px;border-radius:2px;background:var(--brand);
 }
-.note-view-actions .iconbtn[aria-pressed="true"]:hover{background:#eaf1ff}
+.note-view-actions .iconbtn[aria-pressed="true"]:hover{background:var(--bs-primary-border-subtle)}
 .dialog-note[open]{display:flex;flex-direction:column}
 /* Ein einheitlicher vertikaler Abstand (--note-gap) fuer ALLE Zonen-Abstaende:
    Vorschau|Metadaten|Fuss und die Trennlinien liegen dadurch gleichmaessig.
@@ -1080,15 +1018,12 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 .emoji-panel{
   position:absolute;z-index:6;left:.4rem;top:100%;margin-top:4px;
   width:min(320px,calc(100% - .8rem));max-height:260px;overflow-y:auto;
-  padding:.5rem .6rem;background:#fff;
+  padding:.5rem .6rem;background:var(--fl-0);
   border:1px solid var(--line);border-radius:var(--radius-sm);
   box-shadow:0 8px 28px rgba(16,24,40,.16);
 }
-/* [hidden] allein reicht NICHT: OverlayScrollbars setzt seinem Behaelter
-   display:flex !important (GRUNDREGEL in js/core/scrollbars.js) — ohne das
-   !important bliebe die Auswahl nach dem Klick offen stehen. */
 .emoji-panel[hidden]{display:none !important}
-/* Rumpf: hier landen die Gruppen, damit die Huelle der Leiste heil bleibt */
+/* Rumpf: hier landen die Gruppen */
 .emoji-panel-body{width:100%}
 
 /* Verlinken per @: dieselben Trefferzeilen wie die Suche im Anwendungs-Menue
@@ -1096,7 +1031,7 @@ body:not(.desk-ready) .note-desktop{opacity:0}
    Die Lage setzt js/notes/mention.js. */
 .mention-panel{
   position:absolute;z-index:7;width:min(340px,calc(100% - .8rem));
-  padding:.25rem;background:#fff;
+  padding:.25rem;background:var(--fl-0);
   border:1px solid var(--line);border-radius:var(--radius-sm);
   box-shadow:0 8px 28px rgba(16,24,40,.16);
 }
@@ -1130,12 +1065,9 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 .note-tb-sep{width:1px;height:18px;background:var(--line);margin:0 .35rem}
 .note-preview{
   flex:1 1 0;min-width:0;overflow:auto;
-  background:#fff;padding:.4rem 1rem .4rem .2rem;
+  background:var(--fl-0);padding:.4rem 1rem .4rem .2rem;
 }
-/* [hidden] allein reicht hier NICHT: OverlayScrollbars setzt seinem Behaelter
-   display:flex !important (die GRUNDREGEL in js/core/scrollbars.js nennt es).
-   Ohne dieses !important stand im Netz-Modus die Textvorschau weiter daneben,
-   statt ihm Platz zu machen. */
+/* Im Netz-Modus macht die Textvorschau dem Netz Platz */
 .note-preview[hidden]{display:none !important}
 /* Splitter zwischen Editor und Vorschau: ziehen aendert die Aufteilung
    (index.js, persistiert im localStorage); im Nur-Lesen-Modus unsichtbar */
@@ -1152,11 +1084,11 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 /* Fallback-Textarea (falls CodeMirror nicht laedt) */
 .note-text{
   flex:1;min-height:0;resize:none;width:100%;
-  padding:.4rem .2rem;border:0;background:#fff;color:var(--ink);
+  padding:.4rem .2rem;border:0;background:var(--fl-0);color:var(--ink);
   font:.92rem/1.55 ui-monospace,"Cascadia Code",Consolas,monospace;
 }
 .note-text:focus{outline:none}
-.note-text[readonly]{background:#f7f8fa;color:var(--muted)}
+.note-text[readonly]{background:var(--fl-1);color:var(--muted)}
 /* CodeMirror rahmenlos — der Splitter uebernimmt die optische Trennung */
 .note-editor-pane .CodeMirror{
   flex:1;height:100%;min-width:0;
@@ -1266,13 +1198,13 @@ body:not(.desk-ready) .note-desktop{opacity:0}
   display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;
   flex:1 1 0;min-width:0;
   padding:.15rem .3rem;border:1px solid var(--line);border-radius:var(--radius-sm);
-  background:#fff;
+  background:var(--fl-0);
 }
 .chips:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 .chip{
   display:inline-flex;align-items:center;gap:.3em;
   padding:.1rem .15rem .1rem .3rem;border-radius:999px;
-  background:#f1f3f5;font-size:.82rem;line-height:1.5;
+  background:var(--fl-2);font-size:.82rem;line-height:1.5;
 }
 .chip-text{padding-left:.5rem}
 .chip-x{
@@ -1287,7 +1219,7 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 .chips-dropdown{
   position:absolute;left:22px;top:100%;z-index:5;margin-top:2px;
   min-width:170px;max-height:190px;overflow-y:auto;padding:.2rem;
-  background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);
+  background:var(--fl-0);border:1px solid var(--line);border-radius:var(--radius-sm);
   box-shadow:0 8px 28px rgba(16,24,40,.14);
 }
 .chips-dropdown[hidden]{display:none}
@@ -1318,7 +1250,7 @@ body:not(.desk-ready) .note-desktop{opacity:0}
    Zeile um, statt einzeln zu schrumpfen */
 .note-summary-badge{
   padding:.32em .7em;border-radius:999px;flex:0 0 auto;max-width:100%;
-  background:#f1f3f5;color:var(--ink);
+  background:var(--fl-2);color:var(--ink);
 }
 .note-people{display:flex;flex-wrap:wrap;align-items:center;gap:.45em .55em}
 .note-ort{display:flex;align-items:center;gap:.4em}
@@ -1339,12 +1271,12 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 .md-render h3{font-size:1.1em}
 .md-render p,.md-render ul,.md-render ol{margin:.5em 0}
 .md-render pre{
-  background:#f6f8fa;border:1px solid var(--line-soft);border-radius:8px;
+  background:var(--fl-1);border:1px solid var(--line-soft);border-radius:8px;
   padding:.7em .85em;overflow:auto;
 }
 .md-render code{
   font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:.88em;
-  background:#f1f3f5;padding:.1em .35em;border-radius:5px;
+  background:var(--fl-2);padding:.1em .35em;border-radius:5px;
 }
 .md-render pre code{background:none;padding:0}
 .md-render blockquote{
@@ -1441,34 +1373,8 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 .netz-leer[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){.netz-knoten{transition:none}}
 
-/* Frei platzierbare Notiz-Icons ("Desktop") neben der Liste --------------
-   Overlay-Ebene ueber die ganze Seite, laesst Klicks durch (pointer-events:
-   none); nur die Icons selbst fangen Zeiger ab.
-   Ebene BEWUSST unter den Fenstern (.page, z-index ab 10): Icons liegen auf
-   dem Desktop, Fenster darueber — sonst schauen sie durch ein Fenster
-   hindurch, das ueber ihnen liegt. */
-.note-desktop{position:fixed;inset:0;z-index:5;pointer-events:none}
-.note-desk{
-  position:fixed;pointer-events:auto;
-  display:flex;flex-direction:column;align-items:center;gap:3px;width:76px;
-  padding:5px 2px;border:0;border-radius:10px;background:none;
-  cursor:grab;touch-action:none;font:inherit;
-  transition:background .12s ease;
-}
-/* grauer Overlay-Hover funktioniert auf hellem UND dunklem Hintergrund */
-.note-desk:hover{background:rgba(127,127,127,.16)}
-.note-desk.dragging{cursor:grabbing;opacity:.85}
-/* Erledigte Notizen bleiben liegen — der Fortschritt bleibt sichtbar und ein
-   versehentliches Schliessen ist per Rechtsklick sofort ruecknehmbar.
-   Kenntlich gemacht wird das mit dem Haken-Overlay weiter unten, NICHT mehr
-   ueber Transparenz: gedaempfte Icons wirkten eher wie "kaputt geladen" als
-   wie "abgehakt", und auf dem Board waren sie in der Spalte "Erledigt"
-   doppelt gemoppelt. */
-.note-desk .note-ico{
-  width:46px;height:46px;display:block;pointer-events:none;
-  filter:drop-shadow(0 2px 4px rgba(16,24,40,.3));
-}
-/* --- Overlays am Notiz-Icon (Desktop UND Board) --------------------------
+
+/* --- Overlays am Notiz-Icon (Board und Dateiliste) --------------------
    Zwei Stueck, und sie koennen ZUSAMMEN auftreten (eine freigegebene Notiz,
    die erledigt ist). Regel:
      unten rechts = der Standardplatz. Ist nur EIN Overlay da, sitzt es hier.
@@ -1488,7 +1394,7 @@ body:not(.desk-ready) .note-desktop{opacity:0}
   content:"";position:absolute;z-index:1;width:16px;height:16px;
   right:-3px;bottom:-1px; /* Standardplatz */
   border-radius:50%;border:1px solid var(--line);
-  background-color:#fff;background-repeat:no-repeat;background-position:center;
+  background-color:var(--fl-0);background-repeat:no-repeat;background-position:center;
   box-shadow:0 1px 3px rgba(16,24,40,.18);pointer-events:none;
   display:none; /* nur die Zustaende unten schalten sie ein */
 }
@@ -1502,15 +1408,6 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 }
 /* beide da -> der Haken weicht nach oben aus */
 .note-shared.note-desk-done .note-ico-wrap::before{bottom:auto;top:-2px}
-/* Label als halbtransparenter weisser Chip mit dunklem Text -> lesbar auf
-   hellem App-Hintergrund wie auf dunklem (Voltage-)Fensterhintergrund */
-.note-desk-label{
-  max-width:76px;font-size:.71rem;line-height:1.4;text-align:center;
-  color:var(--ink);background:rgba(255,255,255,.82);
-  padding:0 6px;border-radius:6px;box-shadow:0 1px 2px rgba(16,24,40,.14);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;
-}
-
 /* Farbige Notiz-Icons: note.svg liegt einmal als <symbol> im Dokument
    (index.ejs), jedes Icon ist ein <use> darauf. Custom Properties erben in
    den Schatten-Baum eines <use> hinein — nur darueber laesst sich jede
@@ -1538,7 +1435,7 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 .note-tip{
   position:fixed;z-index:40;width:360px;max-height:280px;overflow:hidden;
   display:flex;flex-direction:column;
-  background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);
+  background:var(--fl-0);border:1px solid var(--line);border-radius:var(--radius-sm);
   box-shadow:0 8px 28px rgba(16,24,40,.14);padding:.8rem .95rem;
   font-size:.85rem;
   opacity:0;visibility:hidden;pointer-events:none;
@@ -1569,19 +1466,7 @@ body:not(.desk-ready) .note-desktop{opacity:0}
 }
 .doc-tip-shares-title{color:var(--muted);font-size:.78rem}
 
-/* Notiz-Namen sind Buttons, sollen aber wie die Datei-Links aussehen */
-button.fname{
-  background:none;border:0;padding:0;margin:0;font:inherit;
-  text-align:left;cursor:pointer;
-}
 
-/* Fusszeile unter der Dateiliste: Filter "Nur eigene Dateien" */
-/* padding rechts/unten 0: der Schalter sitzt buendig zur Kartenkante wie die
-   Zeilenmenues darueber; nach unten sorgt die Kartenpolsterung fuer Abstand. */
-.list-footer{
-  display:flex;justify-content:flex-end;align-items:center;
-  margin-top:0;padding:var(--page-gap) 0 0;border-top:1px solid var(--line-soft);
-}
 /* Schalter im Konto-Dialog: etwas Luft nach oben, damit er sich von den
    Eingabefeldern darueber absetzt (das Formular hat sonst gleiche Abstaende) */
 .account-switch{margin:.25rem 0 .1rem}
@@ -1607,59 +1492,44 @@ button.fname{
 .switch-label input:focus-visible + .switch-ui{outline:2px solid var(--brand);outline-offset:2px}
 .switch-label:hover{color:var(--ink)}
 
+
 /* --- Chat -------------------------------------------------------------
-   Relays Oberflaeche fuer den Messenger circle (js/chat/*). Gebaut wie das
-   Editor-Fenster: randlos, die Titelleiste holt sich ihren Abstand zurueck.
-   Im Rumpf zwei Flaechen — links die Chats, rechts das Gespraech; jede rollt
-   fuer sich. Ist das Fenster schmal (Telefon, klein gezogen), setzt
+   Relays Oberflaeche fuer den Messenger circle (js/chat/*), als Ansicht
+   zwischen Kopf und Fuss. Zwei Flaechen — links die Chats, rechts das
+   Gespraech; jede rollt fuer sich. Ist die Ansicht schmal (Telefon), setzt
    js/chat/chat.js .chat-schmal, und es steht nur eine Flaeche da: die Liste,
    oder mit .chat-offen das Gespraech. */
-.page.chat{
-  width:min(860px,calc(100% - 32px));height:min(80vh,660px);max-width:none;
-  padding:0;
-}
-.page.chat .page-head{
-  margin:0;padding:.45rem var(--page-gap) .45rem 14px;
-  border-radius:var(--radius) var(--radius) 0 0;
-}
-.page.chat.win-max .page-head{border-radius:0}
 .chat-win-body{
-  flex:1 1 auto;min-height:0;position:relative;background:#fff;
-  border-radius:0 0 var(--radius) var(--radius);overflow:hidden;
-  display:grid;grid-template-columns:minmax(230px,290px) 1fr;
+  flex:1 1 auto;min-height:0;position:relative;overflow:hidden;
+  display:grid;grid-template-columns:minmax(230px,300px) 1fr;
 }
-.page.chat.win-max .chat-win-body{border-radius:0}
 /* Was hier display setzt, darf [hidden] nicht ueberstimmen */
 #chat [hidden],.dialog-chat [hidden]{display:none !important}
 
-/* "Nicht stoeren" in der Titelleiste: durchgestrichene Glocke, rot */
-#chat-dnd{color:var(--muted)}
-#chat-dnd .chat-dnd-strike{display:none}
-#chat-dnd[aria-pressed="true"]{color:var(--danger);border-color:#f3caca;background:#fef2f2}
-#chat-dnd[aria-pressed="true"] .chat-dnd-strike{display:inline}
+/* "Nicht stoeren" im Kopf der Ansicht: durchgestrichene Glocke, rot */
 
 /* links: die Chats */
 .chat-side{
   display:flex;flex-direction:column;min-width:0;min-height:0;
-  background:#f8fafc;border-right:1px solid var(--line);
+  background:var(--fl-1);border-right:1px solid var(--line);
 }
-.chat-side-tools{display:flex;gap:6px;padding:10px 10px 8px}
-.chat-side-tools .field{flex:1;min-width:0}
+.chat-side-tools{display:flex;align-items:center;gap:6px;padding:10px 10px 8px}
+.chat-side-tools .form-control{flex:1;min-width:0}
 .chat-chips{display:flex;gap:6px;padding:0 10px 8px;flex-wrap:wrap}
 .chat-chip{
   font:inherit;font-size:.76rem;padding:2px 10px;cursor:pointer;
-  border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--muted);
+  border:1px solid var(--line);border-radius:999px;background:var(--fl-0);color:var(--muted);
 }
 .chat-chip:hover{border-color:#cbd5e1;color:var(--ink)}
 .chat-chip[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
-.chat-list-scroll{flex:1 1 auto;min-height:0}
+.chat-list-scroll{flex:1 1 auto;min-height:0;overflow-y:auto}
 .chat-list{list-style:none;margin:0;padding:0 6px 8px}
 .chat-row{
   display:flex;align-items:center;gap:10px;width:100%;
   padding:7px 8px;border:0;border-radius:var(--radius-sm);
   background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer;
 }
-.chat-row:hover{background:#eef2f7}
+.chat-row:hover{background:var(--fl-2)}
 .chat-row-active,.chat-row-active:hover{background:#e3ecfd}
 .chat-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .chat-row-top,.chat-row-bottom{display:flex;align-items:baseline;gap:6px;min-width:0}
@@ -1694,9 +1564,12 @@ button.fname{
 
 /* Avatare: Bild oder Initialen auf einer Farbe je Person (--hue), dazu ein
    Ring fuer den Zustand — grau abgemeldet, gruen da, orange abwesend, rot
-   "Nicht stoeren". */
+   "Nicht stoeren". Der Ring ist der aus circle: zwei Ebenen, hinten der Ring
+   (img/status.svg als Maske, eingefaerbt ueber --status), vorn das Gesicht;
+   ein schmaler Rand in der Farbe der Flaeche (--av-bg) haelt beide auseinander. */
 .chat-av{
-  --av:40px;position:relative;flex:0 0 auto;width:var(--av);height:var(--av);
+  --av:40px;--av-gap:2px;--av-dicke:max(2px,calc(var(--av) * .065));
+  position:relative;flex:0 0 auto;width:var(--av);height:var(--av);
 }
 .chat-av-klein{--av:30px}
 .chat-av-mini{--av:22px}
@@ -1712,15 +1585,26 @@ button.fname{
 .chat-av-gruppe svg{width:62%;height:62%}
 .chat-av-gruppe svg circle{fill:currentColor}
 .chat-av-gruppe svg path{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-.chat-av-ring{position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent}
-.chat-av-mini .chat-av-ring{inset:-2px;border-width:1.5px}
-.chat-ring-offline{border-color:#cbd5e1}
-.chat-ring-active{border-color:#22c55e}
-.chat-ring-idle{border-color:#f59e0b}
-.chat-ring-dnd{border-color:var(--danger)}
+.chat-av-mini{--av-gap:1.5px}
+/* Der Ring in status.svg hat seine Aussenkante bei 7/16 des Bildes: so gross
+   gemacht, liegt sie Abstand + Dicke ausserhalb des Gesichts. */
+.chat-av-ring{
+  --ring:calc((var(--av) / 2 + var(--av-gap) + var(--av-dicke)) / .4375);
+  position:absolute;left:50%;top:50%;width:var(--ring);height:var(--ring);
+  transform:translate(-50%,-50%);background:var(--status,transparent);
+  -webkit-mask:url(../img/status.svg) center / 100% 100% no-repeat;
+  mask:url(../img/status.svg) center / 100% 100% no-repeat;
+  transition:background-color .3s;
+}
+.chat-av-ring[hidden]{display:none}
+.chat-av-ring + .chat-av-face{box-shadow:0 0 0 var(--av-gap) var(--av-bg,var(--bs-body-bg))}
+.chat-ring-offline{--status:#bdb6aa}
+.chat-ring-active{--status:#1f9d55}
+.chat-ring-idle{--status:#d98a0b}
+.chat-ring-dnd{--status:#cf3a3a}
 .chat-faces{display:flex}
 .chat-faces .chat-av + .chat-av{margin-left:-7px}
-.chat-faces .chat-av-face{box-shadow:0 0 0 2px #fff}
+.chat-faces .chat-av-face{box-shadow:0 0 0 2px var(--fl-0)}
 
 /* rechts: das Gespraech */
 .chat-main{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0}
@@ -1750,7 +1634,7 @@ button.fname{
 .chat-title-text small{font-size:.75rem;color:var(--muted)}
 .chat-thread .chat-banner{margin:8px 12px 0}
 
-.chat-log-scroll{flex:1 1 auto;min-height:0}
+.chat-log-scroll{flex:1 1 auto;min-height:0;overflow-y:auto}
 .chat-log{display:flex;flex-direction:column;padding:10px 16px 6px}
 .chat-more,.chat-start,.chat-sys{
   align-self:center;max-width:85%;margin:8px 0;text-align:center;
@@ -1776,7 +1660,7 @@ button.fname{
   font-size:.9rem;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;
   cursor:pointer;
 }
-.chat-msg-theirs .chat-bubble{background:#f1f3f5;color:var(--ink)}
+.chat-msg-theirs .chat-bubble{background:var(--fl-2);color:var(--ink)}
 .chat-msg-mine .chat-bubble{background:var(--brand);color:#fff}
 /* Folgen einer Person kleben aneinander: die Ecken zur Nachbarblase sind spitz */
 .chat-msg-mine:not(.chat-msg-first) .chat-bubble{border-top-right-radius:5px}
@@ -1797,7 +1681,7 @@ button.fname{
 .chat-msg-failed .chat-bubble,.chat-msg-mine.chat-msg-failed .chat-bubble{
   opacity:1;background:#fef2f2;color:#991b1b;outline:1px solid #f3caca;cursor:pointer;
 }
-.chat-msg-selected .chat-bubble{box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(37,99,235,.45)}
+.chat-msg-selected .chat-bubble{box-shadow:0 0 0 2px var(--fl-0),0 0 0 4px rgba(37,99,235,.45)}
 .chat-seen{margin:2px 4px 0;font-size:.7rem;color:var(--muted)}
 .chat-msg-actions{display:flex;gap:6px;margin-top:5px}
 
@@ -1808,7 +1692,7 @@ button.fname{
 }
 .chat-compose-field{
   flex:1;min-width:0;display:flex;align-items:flex-end;gap:2px;
-  padding:3px 6px 3px 3px;border:1px solid var(--line);border-radius:20px;background:#fff;
+  padding:3px 6px 3px 3px;border:1px solid var(--line);border-radius:20px;background:var(--fl-0);
 }
 .chat-compose-field:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 .chat-emoji-btn{border-color:transparent;border-radius:50%;color:var(--muted)}
@@ -1840,12 +1724,12 @@ button.fname{
 .chat-toast-bad{background:var(--danger)}
 
 /* schmal: eine Flaeche auf einmal */
-.page.chat.chat-schmal .chat-win-body{grid-template-columns:1fr}
-.page.chat.chat-schmal .chat-side{border-right:0}
-.page.chat.chat-schmal.chat-offen .chat-side,
-.page.chat.chat-schmal:not(.chat-offen) .chat-main{display:none}
-.page.chat.chat-schmal .chat-back{display:inline-flex}
-.page.chat.chat-schmal .chat-bubble{max-width:85%}
+#chat.chat-schmal .chat-win-body{grid-template-columns:1fr}
+#chat.chat-schmal .chat-side{border-right:0}
+#chat.chat-schmal.chat-offen .chat-side,
+#chat.chat-schmal:not(.chat-offen) .chat-main{display:none}
+#chat.chat-schmal .chat-back{display:inline-flex}
+#chat.chat-schmal .chat-bubble{max-width:85%}
 
 /* Der Dialog fuer alles Weitere (js/chat/dialoge.js) */
 .dialog.dialog-chat{width:min(92vw,420px)}
@@ -1889,158 +1773,6 @@ button.fname{
 .chat-setting{padding:.35rem 0}
 .chat-dlg-block .chat-setting > small{display:block;margin:.15rem 0 .2rem 46px;font-size:.76rem}
 
-/* Ungelesen-Zaehler am Chat-Knopf der Werkzeugleiste (js/chat/hinweise.js) */
-#chat-toggle{position:relative}
-.view-badge{
-  position:absolute;top:1px;right:0;min-width:17px;height:17px;padding:0 4px;
-  border-radius:9px;background:var(--danger);color:#fff;
-  font-size:.62rem;font-weight:700;line-height:17px;text-align:center;
-  box-shadow:0 0 0 2px var(--card);pointer-events:none;
-}
-.view-badge[hidden]{display:none}
-
-/* Nachrichten als MENUE (nicht als Dialog): dieselbe .menu-panel-Basis wie
-   der Kebab daneben, nur breiter und scrollbar. */
-.notif-panel{
-  width:min(92vw,400px);max-height:min(70vh,460px);overflow-y:auto;
-  padding:6px;
-}
-.notif-head{
-  display:flex;align-items:center;gap:.45em;
-  padding:.35rem .6rem .5rem;margin-bottom:2px;
-  border-bottom:1px solid var(--line-soft);
-  font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;
-  color:var(--muted);font-weight:600;
-}
-.notif-head img{display:block;opacity:.7}
-.notif-list{list-style:none;margin:0;padding:0}
-/* Eintrag ist ein .menu-item (Hover/Radius kommen von dort). Text und
-   Zeitpunkt untereinander statt nebeneinander: im schmalen Menue bricht der
-   Text ohnehin um, und ein rechtsbuendiges Datum landete dann mitten drin. */
-.notif-item{display:block;white-space:normal;font-size:.88rem;line-height:1.35}
-.notif-text{display:block}
-.notif-when{display:block;margin-top:.1rem;color:var(--muted);font-size:.76rem}
-.notif-empty{margin:.5rem .6rem;font-size:.86rem;text-align:center}
-/* Fuss: abgesetzt, damit "alles weg" nicht wie ein weiterer Eintrag wirkt */
-.notif-read-all{
-  margin-top:2px;padding-top:.5rem;border-top:1px solid var(--line-soft);
-  border-radius:0 0 7px 7px;color:var(--muted);font-size:.82rem;text-align:center;
-}
-.notif-read-all:disabled{opacity:.45;cursor:default;background:none}
-
-/* Sprung aus einer Nachricht: die Zeile kurz hervorheben, damit man sie in
-   einer langen Liste sofort findet */
-.files tbody tr.row-highlight{
-  background:#fff8db;
-  animation:row-blink 2.4s ease-out;
-}
-@keyframes row-blink{
-  0%,40%{background:#ffeaa0}
-  100%{background:transparent}
-}
-@media (prefers-reduced-motion:reduce){
-  .files tbody tr.row-highlight{animation:none}
-}
-
-/* Meldungen */
-/* Statusmeldungen: unten mittig auf dem Desktop, ueber allem ausser Dialogen.
-   index.js blendet die Ablage nach 2,5s aus (Klasse .flash-hide -> Fade). */
-.flash-tray{
-  position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
-  z-index:45;display:flex;flex-direction:column;gap:8px;align-items:center;
-  max-width:min(92vw,560px);pointer-events:none;
-  transition:opacity .4s ease,transform .4s ease;
-}
-.flash-tray.flash-hide{opacity:0;transform:translateX(-50%) translateY(8px)}
-/* display:flex oben schlaegt sonst das hidden-Attribut (index.js nach Fade) */
-.flash-tray[hidden]{display:none}
-.flash{
-  padding:.55em .95em;border-radius:var(--radius-sm);font-size:.9em;
-  box-shadow:0 6px 20px rgba(16,24,40,.18);
-  border:1px solid transparent;
-}
-.flash.ok{background:#e7f6ec;color:#166534;border-color:#bfe6cc}
-.flash.err{background:#fdecec;color:#991b1b;border-color:#f3c9c9}
-@media (prefers-reduced-motion:reduce){
-  .flash-tray{transition:opacity .4s ease}
-  .flash-tray.flash-hide{transform:translateX(-50%)}
-}
-
-/* Brotkrumen-Navigation in Unterordnern */
-.crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:.4em;margin:var(--page-gap) 0 0;font-size:.92rem}
-.crumb{color:var(--brand);text-decoration:none}
-a.crumb:hover{text-decoration:underline}
-.crumb.current{color:var(--ink);font-weight:550}
-.crumb-sep{color:var(--muted)}
-
-/* Dateitabelle */
-.table-wrap{overflow-x:auto}
-.files{width:100%;border-collapse:collapse}
-.files th{
-  text-align:left;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;
-  color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);
-  /* oben --page-gap: spiegelt den Abstand ueber der Titelleisten-Trennlinie */
-  padding:var(--page-gap) .7rem .5rem;
-}
-.files th .sort{
-  display:inline-flex;align-items:center;gap:.35em;color:inherit;text-decoration:none;
-  font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;
-}
-.files th .sort:hover{color:var(--ink)}
-.files th .sort.active{color:var(--ink)}
-.files th .arrow{font-size:.85em}
-.files td{padding:.55rem .7rem;border-bottom:1px solid var(--line-soft);vertical-align:middle}
-/* Aussenkanten der Tabelle buendig zum Kartenrand: die Zell-Polsterung
-   trennt nur die Spalten VONEINANDER. Ohne das staenden Dateinamen und
-   Zeilenmenues um .7rem eingerueckt gegenueber Titel und Fusszeile. */
-.files th:first-child,.files td:first-child{padding-left:0}
-.files th:last-child,.files td:last-child{padding-right:0}
-.files tbody tr:last-child td{border-bottom:0}
-/* Ohne Fusszeile (keine Freigaben) endet die Tabelle direkt am Kartenrand:
-   sonst summierten sich Zell-Polsterung und Kartenpolsterung zu einem
-   sichtbar groesseren Abstand als oben. MIT Fusszeile bleibt die Polsterung —
-   dort trennt sie die letzte Zeile von deren Trennlinie. */
-.page:not(:has(.list-footer)) .files tbody tr:last-child td{padding-bottom:0}
-.files tbody tr:hover{background:#f9fafb}
-.col-size,.col-date{white-space:nowrap;color:var(--muted);font-size:.86rem;width:1%}
-/* Namensspalte nimmt den Rest ein, waechst aber NICHT mit langen Namen mit
-   (max-width:0 zwingt zur Ellipsis in .fname statt zur horizontalen Scrollbar) */
-.col-name{width:100%;max-width:0}
-.col-actions{width:1%;white-space:nowrap}
-
-.file-cell{display:flex;align-items:center;gap:.6em;min-width:0}
-.ficon{width:28px;height:28px;flex:0 0 auto;display:block}
-/* echtes Vorschaubild statt Typ-Icon: quadratisch beschnitten (der Server
-   liefert es schon so), abgerundet und mit feiner Kante — sonst verschwimmt
-   ein helles Foto mit dem Zeilenhintergrund */
-.ficon-thumb{
-  object-fit:cover;border-radius:5px;
-  border:1px solid var(--line);background:var(--line-soft);
-}
-.fname-wrap{display:flex;align-items:center;gap:.5em;min-width:0}
-.fname{color:var(--brand);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fname:hover{text-decoration:underline}
-.empty{color:var(--muted);text-align:center;padding:2rem 0}
-
-/* Kennzeichnung geteilter Dateien */
-.badge{
-  flex:0 0 auto;font-size:.7rem;padding:.15em .5em;border-radius:999px;
-  background:#e8f0fe;color:#1a4fa0;white-space:nowrap;
-}
-.badge-soft{background:#f1f3f5;color:var(--muted)}
-.badge-todo{background:#fef3c7;color:#92400e}
-.badge-todo-over{background:#fdecec;color:#991b1b}
-/* Bearbeitungsstand einer Notiz (Offen/In Arbeit/Erledigt). Bewusst NICHT im
-   Bernstein-/Rot-Register der ToDo-Badges: beide stehen nebeneinander in
-   derselben Zeile und muessen auf einen Blick unterscheidbar bleiben.
-   ACHTUNG: Zwilling im Backend — STATUS_PILL in routes/notes.js faerbt die
-   Pillen des PDF-Exports mit genau diesen Werten. */
-.badge-status-open{background:#e8f0fe;color:#1a4fa0}
-.badge-status-wip{background:#ede9fe;color:#5b21b6}
-.badge-status-closed{background:#e7f6ec;color:#166534}
-.badge-ok{background:#e7f6ec;color:#166534}
-.badge-err{background:#fdecec;color:#991b1b}
-.account-section h3 .badge{margin-left:.4rem;vertical-align:middle}
 
 /* rsync-Log im Backup-Dialog (dlg-backup) */
 .backup-log{
@@ -2061,7 +1793,7 @@ a.crumb:hover{text-decoration:underline}
   position:fixed;left:var(--tip-x,-9999px);top:var(--tip-y,0);
   transform:translateX(-50%);z-index:30;
   display:flex;flex-direction:column;gap:.4rem;min-width:210px;
-  padding:.5rem .6rem;background:#fff;border:1px solid var(--line);
+  padding:.5rem .6rem;background:var(--fl-0);border:1px solid var(--line);
   border-radius:var(--radius-sm);box-shadow:0 8px 28px rgba(16,24,40,.14);
   color:var(--ink);font-size:.85rem;font-weight:400;white-space:nowrap;
   text-transform:none;letter-spacing:normal;
@@ -2091,7 +1823,7 @@ a.crumb:hover{text-decoration:underline}
   /* kompakt wie nowrap, aber lange Dateinamen brechen ab Maximalbreite um,
      statt aus dem Viewport zu laufen */
   width:max-content;max-width:min(88vw,420px);overflow-wrap:anywhere;
-  background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);
+  background:var(--fl-0);border:1px solid var(--line);border-radius:var(--radius-sm);
   box-shadow:0 8px 28px rgba(16,24,40,.14);padding:.3rem .55rem;
   color:var(--ink);font-size:.78rem;font-weight:400;line-height:1.3;
   text-transform:none;letter-spacing:normal;
@@ -2105,22 +1837,6 @@ a.crumb:hover{text-decoration:underline}
 .menu-btn[aria-expanded="true"]::after,
 .row-menu-btn[aria-expanded="true"]::after{opacity:0;visibility:hidden}
 
-/* Zeilen-Kontextmenue: ein Kebab pro Zeile; Panel fixed statt absolute,
-   sonst erzeugt es im Tabellen-Wrapper Scrollbalken (Position via index.js).
-   Doppelklassen-Selektoren: muessen die spaeter definierten Basisregeln
-   (.menu-panel right:0, .menu-item display:block) sicher schlagen. */
-.row-menu{display:flex;justify-content:flex-end}
-.menu-panel.row-menu-panel{
-  position:fixed;inset:auto;z-index:35;
-  min-width:180px;width:max-content;
-}
-.row-menu-panel .del-form{margin:0}
-.menu-item.menu-item-ico{
-  display:flex;align-items:center;gap:.55em;white-space:nowrap;
-}
-.menu-item-ico img{display:block;flex:0 0 auto}
-.menu-item.menu-item-danger{color:var(--danger)}
-.menu-item.menu-item-danger:hover{background:#fdecec}
 
 /* Freigabe-Dialog */
 .sharebox{padding:.9rem}
@@ -2128,7 +1844,7 @@ a.crumb:hover{text-decoration:underline}
 .share-list li{
   display:flex;justify-content:space-between;align-items:center;gap:.6rem;
   padding:.45rem .6rem;border:1px solid var(--line);border-radius:var(--radius-sm);
-  background:#fff;font-size:.9rem;
+  background:var(--fl-0);font-size:.9rem;
 }
 .share-form{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;
   border-top:1px solid var(--line);padding-top:.9rem}
@@ -2180,61 +1896,10 @@ a.crumb:hover{text-decoration:underline}
 .check{display:flex;align-items:center;gap:.4em;font-size:.9rem;cursor:pointer}
 .user-actions{display:flex;gap:.35rem;flex:0 0 auto}
 .badge-lock{background:#fdecec;color:#991b1b}
-.btn-sm-danger{color:var(--danger);border-color:#f3caca}
-.btn-sm-danger:hover{background:#fef2f2;border-color:var(--danger)}
-.btn-sm{padding:.3rem .6rem;font-size:.82rem}
 .muted{color:var(--muted);font-size:.88rem;margin:0 0 .9rem}
 
 /* Aktions-Icon-Buttons */
-.actions{display:flex;justify-content:flex-end;gap:.4rem}
-.iconbtn{
-  display:grid;place-items:center;width:34px;height:34px;padding:0;
-  border:1px solid var(--line);border-radius:var(--radius-sm);background:#fff;
-  color:var(--muted);font-size:1rem;line-height:1;cursor:pointer;text-decoration:none;
-  transition:background .12s,border-color .12s,color .12s;
-}
-.iconbtn:hover{border-color:var(--brand);color:var(--brand);background:#f0f6ff}
-.iconbtn img{display:block}
-.iconbtn-danger:hover{border-color:var(--danger);background:#fef2f2}
 .del-form{margin:0;display:flex}
-
-/* Kebab-Menü neben dem Nutzernamen */
-.menu{position:relative}
-.menu-panel{
-  position:absolute;right:0;top:calc(100% + 8px);z-index:20;min-width:190px;
-  background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);
-  box-shadow:0 8px 28px rgba(16,24,40,.14);padding:6px;
-  display:flex;flex-direction:column;gap:2px;
-}
-/* muss das display:flex oben schlagen, sonst ignoriert das Panel [hidden] */
-.menu-panel[hidden]{display:none}
-
-/* Die drei Menues der Titelleiste (Anwendungen, Nachrichten, Kebab) haengen
-   tiefer, damit ihre Kante nicht auf der Unterkante der Leiste klebt. Der
-   Wert setzt sich zusammen aus: 8px Innenabstand der Leiste unter dem Knopf
-   + ~4px Hoehenunterschied durch die zentrierte Ausrichtung + 10px
-   gewuenschter Spalt. Gemessen lagen die Panels vorher 4-5px OBERHALB der
-   Leistenkante, die Raender lagen also uebereinander. Aendert sich das
-   Polster der Leiste, gehoert dieser Wert nachgezogen.
-   Ihre Glas-Anmutung steht am Dateiende unter „Rauchglas". */
-.topbar .menu-panel{top:calc(100% + 22px)}
-
-/* Kontextmenue der Desktop-Icons: haengt an keinem Knopf, sondern wird von
-   js/notes/status.js an die Mausposition gesetzt -> fixed statt absolute.
-   z-index ueber den Icons (die liegen als fixe Overlay-Ebene auf der Seite). */
-.note-status-menu{position:fixed;right:auto;top:auto;min-width:150px;z-index:46}
-.menu-item{
-  display:block;width:100%;text-align:left;padding:.5rem .6rem;border:0;background:none;
-  color:var(--ink);font:inherit;border-radius:7px;cursor:pointer;text-decoration:none;
-}
-.menu-item:hover{background:#f2f4f7}
-/* aktueller Stand im Kontextmenue der Notiz-Icons — MUSS nach .menu-item
-   stehen, dessen background:none wuerde es sonst ueberschreiben */
-.menu-item-active{background:#eef2ff;font-weight:600}
-.menu-version{
-  color:var(--muted);font-size:.78rem;padding:.4rem .6rem .2rem;
-  border-top:1px solid var(--line);margin-top:2px;
-}
 
 /* Dialoge (Passwort / Token) — bewusst nicht-modal (show statt showModal,
    siehe index.js): kein Top-Layer, damit Wrapper-Apps (z.B. Voltage) ihr
@@ -2246,6 +1911,7 @@ a.crumb:hover{text-decoration:underline}
   z-index:60; /* index.js stapelt spaeter geoeffnete per Inline-z-index darueber */
   border:1px solid var(--line);border-radius:14px;padding:0 0 1.1rem;
   width:min(92vw,380px);box-shadow:0 16px 48px rgba(16,24,40,.22);
+  background:var(--bs-body-bg);color:var(--bs-body-color); /* nicht UA-Canvas */
 }
 
 /* Ein-/Ausblenden aller Dialoge: allow-discrete hält display während der
@@ -2298,7 +1964,7 @@ a.crumb:hover{text-decoration:underline}
 .dialog-head{
   display:flex;align-items:center;gap:.55em;
   padding:.65rem .55rem .65rem 1.1rem;margin-bottom:.2rem;
-  border-bottom:1px solid var(--line);background:#f7f8fa;
+  border-bottom:1px solid var(--line);background:var(--fl-1);
   border-radius:14px 14px 0 0;
 }
 .dialog-head img,.dialog-head .note-ico{display:block;flex:0 0 auto}
@@ -2322,7 +1988,7 @@ a.crumb:hover{text-decoration:underline}
   margin:.5rem .5rem 0 0;border:0;background:none;font-size:1.4rem;line-height:1;
   color:var(--muted);cursor:pointer;padding:.1rem .45rem;border-radius:7px;
 }
-.dialog-x:hover{background:#f2f4f7;color:var(--ink)}
+.dialog-x:hover{background:var(--fl-2);color:var(--ink)}
 
 .stack-form{display:flex;flex-direction:column;gap:.6em;padding:.9rem}
 /* Beschriftung ueber einem Feld: rueckt per negativem Abstand naeher an
@@ -2330,7 +1996,6 @@ a.crumb:hover{text-decoration:underline}
 .dialog-label{font-size:.84rem;color:var(--muted);margin-bottom:-.35em}
 
 /* Speichern/Anlegen-Buttons: ausgegraut, solange nichts (Gueltiges) zu tun ist */
-.btn:disabled{opacity:.45;cursor:default;pointer-events:none}
 
 /* roter Dialog-Kopf fuer "geht nicht"-Hinweise (Datei zu gross u.ae.) */
 .dialog-head-danger{background:#fdecec;border-bottom-color:#f6c9c6}
@@ -2347,13 +2012,11 @@ a.crumb:hover{text-decoration:underline}
    Breiter Dialog + umbruchfaehige Eintraege: die Endonym-Labels sind lang,
    und horizontal scrollen soll hier nichts. */
 .dialog-xwide{width:min(94vw,680px)}
-/* Aussen wird gescrollt (und gerahmt), innen gelistet. Beides in EINEM
-   Element ginge nicht: OverlayScrollbars setzt seinen Behaelter zwingend auf
-   flex-row, das Raster der Liste war damit hin und die Auswahl unbedienbar. */
+/* Aussen wird gescrollt (und gerahmt), innen gelistet. */
 .lang-scroll{
   max-height:min(340px,45vh);overflow-y:auto;
   padding:.5rem;border:1px solid var(--line);border-radius:var(--radius-sm);
-  background:#fff;
+  background:var(--fl-0);
 }
 /* EINE Spalte (Nutzerwunsch): die Namen sind unterschiedlich lang, mehrspaltig
    riss es sie auseinander. */
@@ -2369,7 +2032,7 @@ a.crumb:hover{text-decoration:underline}
 @supports (appearance:base-select){
   select.field,select.field::picker(select){appearance:base-select}
   select.field::picker(select){
-    background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);
+    background:var(--fl-0);border:1px solid var(--line);border-radius:var(--radius-sm);
     box-shadow:0 8px 28px rgba(16,24,40,.14);padding:6px;
     /* explizit an der Auswahlbox verankern (implizierter Anker = das select):
        buendig zur linken Kante, 6px unter dem Feld, mind. Feldbreite.
@@ -2393,268 +2056,14 @@ a.crumb:hover{text-decoration:underline}
   select.field option{
     padding:.45rem .55rem;border-radius:7px;cursor:pointer;
   }
-  select.field option:hover,select.field option:focus{background:#f2f4f7}
+  select.field option:hover,select.field option:focus{background:var(--fl-2)}
   select.field option:checked{font-weight:550}
   select.field option::checkmark{color:var(--brand)}
 }
 .dialog-submit{align-self:flex-end}
 .dialog-hint{padding:.9rem}
 .tokhint{color:var(--muted);font-size:.8em}
-.tokhint code{background:#eef1f5;padding:.05em .35em;border-radius:5px}
-
-/* Enge Titelleiste: Text der Aktions-Buttons weg (Icon + data-tip bleiben),
-   damit die Werkzeugleiste neben Brand und Nutzer nicht ueberlaeuft */
-@media (max-width:900px){
-  /* Bei wenig Platz nur noch die Icons — gilt fuer die Topbar UND die
-     Ordner-Aktionen im Fensterkopf (dorthin sind sie gewandert) */
-  .toolbar .tool-label,.page-actions .tool-label{display:none}
-}
-/* Die frueheren Abfragen bei 600px und 560px (Nutzername weg, Karte enger,
-   Datumsspalte weg) sind in den Abschnitt MOBIL am Dateiende aufgegangen —
-   drei verstreute Kosmetik-Regeln gegen einen zusammenhaengenden Modus. */
-
-/* ========================================================================
-   RAUCHGLAS — die eine Definition
-   ========================================================================
-   Drei Flaechen tragen dunkles Rauchglas: die Titelleiste, ihre drei Menues
-   (Anwendungen, Nachrichten, Kebab) und die fuenf Verwaltungs-Dialoge
-   (Mein Konto, Nutzerverwaltung, Bibliothek-Freigabe, Einstellungen, Backup). Sie standen frueher
-   an drei weit auseinanderliegenden Stellen der Datei — wer am Ton drehte,
-   traf nur eine davon. Jetzt gilt: gedreht wird HIER.
-
-   Bewusst NICHT ueberall: die Zeilenmenues der Dateiliste, das
-   Status-Kontextmenue, die Notiz-Ansicht und der Bild-Betrachter zeigen
-   INHALTE oder haengen ueber hellen Karten — dort waere getoentes Glas ein
-   Fremdkoerper.
-
-   Der Aufbau in drei Teilen:
-     1. die Rezeptur (Marken + Grundflaeche) — gilt fuer alle drei,
-     2. was jede Flaeche fuer sich anders macht — nur Lage und Schattenwurf,
-     3. die Inhalte auf hell, nach Flaeche gruppiert.
-
-   Eine vierte Glasflaeche braucht nur die Klasse .glass (bei Dialogen
-   zusaetzlich .dialog-glass fuer deren Innenleben aus Teil 3).
-
-   Drei Zutaten machen den Glas-Eindruck aus:
-     1. eine dunkle, TEILDURCHLAESSIGE Fuellung (nicht deckend, sonst waere es
-        einfach eine graue Flaeche),
-     2. backdrop-filter: blur streut, was dahinter liegt; saturate holt die
-        Farbe zurueck, die das Weichzeichnen sonst ausbleichen laesst,
-     3. eine haarfeine helle Linie an der Oberkante (--glass-sheen) — das ist
-        die Lichtkante, an der echtes Glas erkennbar wird.
-
-   WENIG Weichzeichnung mit Absicht: Rauchglas ist getoentes Glas, kein
-   Milchglas. Gemessen am Hintergrundbild — dessen feine Gitterlinien liegen
-   nur rund 2 Helligkeitsstufen ueber ihrer Umgebung und verschwinden schon
-   bei 6px Radius restlos.
-
-   Die Fuellung 0,65 ist die Lesbarkeitsgrenze, nicht Geschmack: liegt die
-   WEISSE Dateikarte hinter einem Dialog, kam die Flaeche mit 0,28 auf
-   120/122/125 — 4,3:1 zu weissem Text. Wer heller will, muss den Text
-   mitpruefen.
-
-   WICHTIG, gilt fuer alle drei: der Filter sitzt auf einem ::before, nie auf
-   der Flaeche selbst. backdrop-filter macht ein Element zum Bezugsrahmen
-   fuer position:fixed darin — die data-tip-Tooltips sind fix und werden von
-   core/tooltips.js in VIEWPORT-Koordinaten gesetzt. Laege der Filter auf der
-   Flaeche, wanderten sie mit ihr davon. Ein Pseudo-Element bleibt der
-   Flaeche ausserdem auch dann erhalten, wenn OverlayScrollbars den Inhalt in
-   seinen eigenen Viewport umhaengt. */
-
-/* --- 1. Die Rezeptur ----------------------------------------------------
-   steht in css/glass.css (wird VOR dieser Datei geladen, siehe head.ejs) —
-   dieselbe Datei benutzen die Anmeldeseiten, die index.css nicht laden. */
-
-/* --- 2. Was jede Flaeche fuer sich anders macht -------------------------- */
-/* Die Leiste liegt an der Kante und hat nur unten einen Rand. Sie wirft den
-   Fensterschatten, nicht den eigenen — sie liegt ueber allem und soll das
-   auch zeigen. Nicht die Aktiv-Variante: aktiv ist immer genau EIN Fenster,
-   die Leiste steht daneben. */
-.topbar{
-  --glass-drop:var(--win-shadow);
-  border:0;border-bottom:1px solid var(--glass-edge);
-}
-/* Freischwebende Panels: kuerzerer, engerer Schlagschatten als die Dialoge */
-.topbar .menu-panel{--glass-drop:0 10px 34px rgba(0,0,0,.38)}
-/* .dialog-glass nimmt die Vorgaben unveraendert */
-
-/* --- 3a. Inhalte der Titelleiste ----------------------------------------
-   Nur Text und Flaechen wechseln auf hell — die Anwendungs-Icons (Logo,
-   Dateiliste, Board, Glocke) bleiben farbig, die sollen auf dem dunklen
-   Grund genauso aussehen wie ueberall sonst. */
-.topbar .uname{color:var(--glass-ink-muted)}
-.topbar .brand-btn:hover,
-.topbar .view-btn:hover,.topbar .view-btn:focus-visible{background:var(--glass-hover)}
-.topbar .brand-btn:active,.topbar .view-btn:active{background:var(--glass-active)}
-/* Der Kebab ist der einzige Knopf mit eigenem Rahmen — als Glasplaettchen */
-.topbar .iconbtn{
-  background:rgba(255,255,255,.1);border-color:var(--glass-line);
-  color:var(--glass-ink);
-}
-.topbar .iconbtn:hover{
-  background:var(--glass-hover);border-color:rgba(255,255,255,.28);color:var(--glass-ink);
-}
-/* open-menu.svg ist ein dunkles Glyph und haengt als <img> drin — die
-   Seitenfarbe erreicht es nicht, also hier umkehren */
-.topbar .iconbtn img{filter:invert(1) brightness(1.6)}
-/* Der Ring um den Avatar setzt sich sonst mit Weiss vom Untergrund ab */
-.topbar .avatar-btn:focus-visible .avatar{
-  box-shadow:0 0 0 2px rgba(22,26,36,.9),0 0 0 4px var(--brand);
-}
-
-/* --- 3b. Inhalte der drei Menues ---------------------------------------- */
-.topbar .menu-panel .menu-item{color:var(--glass-ink)}
-.topbar .menu-panel .menu-item:hover{background:var(--glass-hover)}
-.topbar .menu-version{color:var(--glass-ink-muted);border-top-color:var(--glass-line)}
-/* Nachrichten */
-.topbar .notif-head{color:var(--glass-ink-muted);border-bottom-color:var(--glass-line)}
-.topbar .notif-head img{filter:invert(1);opacity:.75}
-.topbar .notif-when{color:var(--glass-ink-muted)}
-.topbar .notif-empty{color:var(--glass-ink-muted)}
-.topbar .notif-read-all{color:var(--glass-ink-muted);border-top-color:var(--glass-line)}
-/* Anwendungs-Menue */
-.topbar .app-group + .app-group,
-.topbar .app-search-out + .app-group{border-top-color:var(--glass-line)}
-.topbar .app-group-title{color:var(--glass-ink-muted)}
-.topbar .app-btn{color:var(--glass-ink)}
-.topbar .app-btn:hover,.topbar .app-btn:focus-visible{background:var(--glass-hover)}
-.topbar .app-btn:active{background:var(--glass-active)}
-/* Suchfeld: die Kapsel wird EINGETIEFT statt aufgehellt. Weiss auf Glas
-   ueber der weissen Karte addiert sich sonst zu einer hellen Flaeche, auf der
-   weisser Text nicht mehr steht (gemessen 4,2:1). Dunkel getoent bleibt es
-   ueberall eine Mulde — dieselbe Entscheidung wie bei den Feldern in 3c. */
-.topbar .app-search-input{background:var(--glass-well);color:var(--glass-ink)}
-.topbar .app-search-input::placeholder{color:var(--glass-ink-muted)}
-.topbar .app-search-input:focus{background:var(--glass-well-focus)}
-.topbar .app-search-icon{filter:invert(1);opacity:.6}
-/* Treffer */
-.topbar .app-hit{color:var(--glass-ink)}
-.topbar .app-hit-hint{color:var(--glass-ink-muted)}
-.topbar .app-hit:hover,.topbar .app-hit-active{background:var(--glass-hover)}
-.topbar .app-search-empty{color:var(--glass-ink-muted)}
-
-/* --- 3c. Inhalte der Dialoge -------------------------------------------- */
-/* Kopfzeile: der helle Streifen wuerde als weisser Balken stehenbleiben */
-.dialog-glass .dialog-head{
-  background:rgba(255,255,255,.06);border-bottom-color:var(--glass-line);
-}
-.dialog-glass .dialog-x{color:var(--glass-ink-muted)}
-.dialog-glass .dialog-x:hover{background:var(--glass-hover);color:var(--glass-ink)}
-
-/* Abschnitte, Beschriftungen, Hinweise */
-.dialog-glass .account-section{border-top-color:var(--glass-line)}
-.dialog-glass .account-section h3,
-.dialog-glass .dialog-label,
-.dialog-glass .muted,
-.dialog-glass .tokhint,
-.dialog-glass .account-fold summary::after{color:var(--glass-ink-muted)}
-.dialog-glass .switch-text,.dialog-glass .check{color:var(--glass-ink)}
-
-/* Eingaben als eingetiefte Mulden statt weisser Kaesten — dieselbe
-   Entscheidung wie beim Suchfeld: Weiss auf Glas addiert sich zu einer
-   Flaeche, auf der heller Text nicht mehr steht. */
-.dialog-glass .field{
-  background:var(--glass-well);border-color:var(--glass-line);color:var(--glass-ink);
-}
-.dialog-glass .field::placeholder{color:var(--glass-ink-muted)}
-.dialog-glass .field:focus{
-  border-color:var(--brand);background:var(--glass-well-focus);
-  box-shadow:0 0 0 3px rgba(37,99,235,.25);
-}
-.dialog-glass .tokhint code{background:rgba(255,255,255,.12);color:var(--glass-ink)}
-
-/* Avatar-Bereich: Platzhalter und der Stift daneben */
-.dialog-glass .avatar-empty{background:rgba(255,255,255,.1);color:var(--glass-ink-muted)}
-.dialog-glass .avatar-edit{
-  background:rgba(255,255,255,.14);border-color:var(--glass-line);
-}
-.dialog-glass .avatar-edit:hover{background:rgba(255,255,255,.24)}
-/* edit.svg ist ein dunkles Glyph und haengt als <img> drin — umkehren */
-.dialog-glass .avatar-edit img{filter:invert(1) brightness(1.6)}
-
-/* Schalter: die graue Bahn verschwaende auf dem dunklen Grund */
-.dialog-glass .switch-ui{background:rgba(255,255,255,.22)}
-.dialog-glass .switch-label:hover{color:var(--glass-ink)}
-
-/* --- Nutzerverwaltung --------------------------------------------------- */
-.dialog-glass .users-table th{color:var(--glass-ink-muted);border-bottom-color:var(--glass-line)}
-.dialog-glass .users-table td{border-bottom-color:rgba(255,255,255,.08)}
-.dialog-glass .users-wrap .user-create{border-top-color:var(--glass-line)}
-/* helle Knoepfe (Rechte geben, sperren) als Glasplaettchen */
-.dialog-glass .btn-secondary{
-  background:rgba(255,255,255,.12);color:var(--glass-ink);border-color:var(--glass-line);
-}
-.dialog-glass .btn-secondary:hover{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.3)}
-.dialog-glass .iconbtn{
-  background:rgba(255,255,255,.1);border-color:var(--glass-line);color:var(--glass-ink);
-}
-.dialog-glass .iconbtn:hover{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.3)}
-.dialog-glass .iconbtn img{filter:invert(1) brightness(1.6)}
-/* die roten Loeschen-Knoepfe behalten ihre Warnfarbe */
-.dialog-glass .iconbtn-danger:hover{
-  background:rgba(220,38,38,.3);border-color:var(--danger);
-}
-/* Badges: die hellen Pastellflaechen wirken auf Glas wie Aufkleber */
-.dialog-glass .badge{background:rgba(120,170,255,.22);color:#cfe0ff}
-.dialog-glass .badge-lock,.dialog-glass .badge-err{background:rgba(220,38,38,.28);color:#ffd6d6}
-.dialog-glass .badge-ok{background:rgba(34,150,83,.3);color:#c9f2d8}
-
-/* --- Einstellungen (Sprachliste) ---------------------------------------- */
-.dialog-glass .lang-scroll{
-  background:var(--glass-well);border-color:var(--glass-line);
-}
-
-/* --- Bibliothek (Ordnerauswahl) -----------------------------------------
-   Dieselbe Mulde wie die Sprachliste: eingetieft statt aufgehellt, sonst
-   stuende ein weisser Kasten im dunklen Dialog. */
-.dialog-glass .lib-picker{
-  background:var(--glass-well);border-color:var(--glass-line);
-}
-.dialog-glass .lib-row:hover{background:var(--glass-hover)}
-.dialog-glass .lib-twist{color:var(--glass-ink-muted)}
-.dialog-glass .lib-twist:hover{color:var(--glass-ink)}
-.dialog-glass .lib-row-gefuellt .lib-twist{color:#9dc0ff}
-.dialog-glass .lib-alle{color:#9dc0ff}
-.dialog-glass .lib-node-abgedeckt:hover{background:none}
-
-/* --- Backup (rsync-Ausgabe) --------------------------------------------- */
-.dialog-glass .backup-log{
-  background:var(--glass-well);border-color:var(--glass-line);color:var(--glass-ink);
-}
-
-/* --- 3d. Gemeinsam auf allen Glasflaechen -------------------------------
-   Tooltips (data-tip): der weisse Chip stand als heller Fleck vor dem
-   dunklen Glas. Hier erscheint er in dessen Palette.
-   Bewusst FAST deckend (--glass-solid statt --glass-bg): die Schrift ist
-   klein, sie braucht Kontrast, keine Durchsicht. Deshalb auch kein
-   backdrop-filter — er waere hier ohnehin der einzige Ort, an dem er direkt
-   auf dem sichtbaren Element saesse, denn ein ::after hat kein ::before,
-   das ihn tragen koennte. Bei .93 Deckung saehe man ihn nicht. */
-.glass [data-tip]::after,
-.topbar [data-tip]::after,
-.dialog-glass [data-tip]::after{
-  background:var(--glass-solid);
-  border-color:var(--glass-edge);
-  color:var(--glass-ink);
-  box-shadow:0 10px 30px rgba(0,0,0,.45);
-}
-
-/* Bildlaufleisten: die Standard-Griffe sind dunkel — auf dunklem Glas waeren
-   sie weg. Betrifft Nachrichten- und Anwendungsmenue ebenso wie Sprachliste
-   und Backup-Ausgabe, deshalb hier zusammen. */
-.glass .os-scrollbar,.topbar .menu-panel .os-scrollbar,.dialog-glass .os-scrollbar{
-  --os-handle-bg:rgba(255,255,255,.3);
-  --os-handle-bg-hover:rgba(255,255,255,.45);
-  --os-handle-bg-active:rgba(255,255,255,.6);
-}
-
-/* Zwei-Faktor-Abschnitt im Konto-Dialog: Spalte mit Hinweis, Knoepfe RECHTS
-   unten — dieselbe Konvention wie .dialog-submit und .dialog-action. Bei wenig
-   Platz brechen sie um und bleiben dabei rechtsbuendig; der zerstoerende steht
-   zuletzt. */
-.zwei-box{padding:.55rem .9rem .9rem;display:flex;flex-direction:column;gap:.6em}
-.zwei-aktionen{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem}
-.zwei-aktionen form{margin:0}
+.tokhint code{background:var(--fl-2);padding:.05em .35em;border-radius:5px}
 
 
 /* --- Ton-Dialog (#dlg-audio) ----------------------------------------
@@ -2737,96 +2146,51 @@ a.crumb:hover{text-decoration:underline}
 }
 
 
-/* ========================================================================
-   MOBIL — eine Ansicht auf einmal
-   ========================================================================
-   Unter 760px faellt die Schreibtisch-Metapher weg. Nicht als Sparversion,
-   sondern weil sie dort eine falsche Behauptung ist: frei verschiebbare,
-   skalierbare Fenster brauchen Flaeche NEBEN dem Inhalt, und die hat ein
-   Telefon nicht. Zwei Fenster auf 390px liegen nicht nebeneinander, sie
-   liegen uebereinander — und das untere ist dann einfach weg.
 
-   Also:
-     * Jedes Fenster fuellt den Platz unter der Titelleiste.
-     * Es wird nicht gezogen, nicht skaliert, nicht gestapelt.
-     * Die Umschalter in der Titelleiste sind die Navigation: wer eine
-       Ansicht aufklappt, klappt die anderen zu (core/window.js).
-     * Vom Telefon wird keine Lage gemerkt — desktop_layout haengt am
-       Nutzer, nicht am Geraet (Begruendung in saveLayout()).
+/* === Telefon ================================================================
+   Bootstrap-Bruchpunkt md: unter 768px gilt dieses Kapitel. Dieselbe Grenze
+   steht als MOBIL_Q in js/core/mobil.js — beide zusammen aendern.
+   Es gibt keine Fenster mehr, also auch nichts, was auf dem Telefon anders
+   "gestellt" werden muesste: Kopf, Ansicht und Fuss bleiben dasselbe Raster.
+   Hier wird nur verdichtet. */
+@media (max-width:767.98px){
+  /* --- Kopfleiste ------------------------------------------------------
+     Die Navigation behaelt nur ihre Icons; der Name steht im title. 44px
+     sind das Mindestmass fuer den Finger (Apple und Google nennen beide
+     diese Zahl). Der App-Name weicht, das Logo bleibt als Link nach Hause. */
+  .relay-kopf{padding-inline:.25rem}
+  .relay-kopf .navbar-brand{margin-right:.25rem}
+  .relay-nav-text{display:none}
+  .relay-nav .nav-link{min-width:44px;min-height:40px;justify-content:center}
+  /* Das Dokument behaelt seinen Namen nicht: auf 390px fehlte er sonst
+     den anderen Knoepfen. Das Icon sagt "es ist ein Dokument offen". */
+  #editor-toggle .relay-nav-text{display:none}
+  .relay-kopf-ende{gap:.3rem !important}
+  /* Die Suche schrumpft auf ein Feld, das beim Fokus waechst — ueber die
+     Breite der ganzen Leiste, damit die Treffer lesbar sind. */
+  .relay-suche{width:2.4rem;transition:width .15s ease}
+  /* Beim Tippen nimmt die Suche den Platz der Navigation ein — so bleiben
+     "Neu", Avatar und Menue an ihrem Ort und nichts ragt aus dem Schirm */
+  .relay-kopf:has(.relay-suche:focus-within) .relay-nav{display:none}
+  .relay-kopf-ende:has(.relay-suche:focus-within){flex:1 1 auto;min-width:0}
+  .relay-suche:focus-within{flex:1 1 auto;width:auto;min-width:0}
+  .relay-suche .form-control::placeholder{color:transparent}
+  .relay-suche-treffer{position:fixed;left:.5rem;right:.5rem;top:3.2rem;width:auto}
 
-   Der Umbruchpunkt steht ZWEIMAL: hier und als MOBIL_Q in
-   js/core/mobil.js. CSS kennt keine selbst benannten Media-Abfragen, und
-   ohne Javascript soll die Oberflaeche trotzdem schmal werden. Wer dreht,
-   dreht an beiden — dasselbe Paar-Verhaeltnis wie bei --desk-bg.
+  /* --- Ansichten -------------------------------------------------------- */
+  .relay-ansichten{padding:.6rem .5rem}
+  .ansicht-kopf{gap:.5rem;margin-bottom:.5rem}
 
-   Der Abschnitt steht am DATEIENDE mit Absicht: er muss gegen die
-   Einzelmasse der vier Fenster gewinnen (.page.board, .page.chat,
-   .page.editor-win) und gegen den Schatten des aktiven Fensters. Darum
-   stehen diese Klassen hier ausgeschrieben in der Selektorliste statt nur
-   .page — bei gleichem Gewicht gewinnt sonst die frueher gesetzte, weil
-   spezifischere Regel. */
-
-@media (max-width:760px){
-  /* EIN Wert, zwei Verwendungen: die Hoehe der Titelleiste und damit die
-     Oberkante jedes Fensters. 44px Beruehrungsziel plus Luft. */
-  :root{--mobil-top:52px}
-
-  /* --- Titelleiste als Navigationsleiste -------------------------------
-     Der Name weicht, das Logo bleibt: es ist der Knopf zum Anwendungs-Menue
-     mit Suche und "Neu" — auf dem Telefon der einzige Weg dorthin. Die
-     Startseite erreicht man ueber die Dateiliste selbst. */
-  .topbar{height:var(--mobil-top);padding:0 6px;gap:.3rem}
-  .topbar .brand{display:none}
-  .topbar .uname{display:none}       /* Avatar und Menue sagen genug */
-  .topbar-left{gap:.3rem;min-width:0}
-  /* Die Umschalter sind hier keine Beigabe mehr, sondern die Navigation —
-     also auf das Mindestmass fuer den Finger (44px, Apple/Google nennen
-     beide diese Zahl). */
-  .topbar .view-btn{width:44px;height:44px}
-  .topbar .tool-icons{gap:0}
-
-  /* --- Fenster ----------------------------------------------------------
-     inset statt left/top/width/height: so steht die Geometrie in EINER
-     Zeile und bottom:0 erledigt die Hoehe, ohne 100vh gegen die
-     ein- und ausfahrende Browserleiste rechnen zu muessen (der klassische
-     Grund fuer abgeschnittene Fusszeilen auf dem Telefon).
-     Die Inline-Masse nimmt place() im Mobilmodus weg — ohne das muesste
-     hier alles !important tragen. */
-  .page,.page.board,.page.chat,.page.editor-win,
-  .page.win-active,.page.win-max{
-    inset:var(--mobil-top) 0 0;
-    width:auto;max-width:none;height:auto;max-height:none;
-    border:0;border-radius:0;box-shadow:none;
-  }
-  /* Engeres Raster: 22px Rand sind auf 390px Breite ein Zehntel des Bildes.
-     Ueber die Variable statt ueber `padding`, damit die Titelleiste des
-     Fensters (negative Raender) und der Rumpf (padding-inline) mitgehen —
-     und damit das Editor-Fenster seine padding:0 behaelt. */
-  .page{--page-pad:14px}
-
-  /* Was es auf dem Telefon nicht gibt, soll man auch nicht sehen:
-     der Griff zum Skalieren und "Auf Fenstergroesse" (das Fenster IST
-     bildschirmgross). Die Mechanik dahinter steigt zusaetzlich selbst aus
-     (core/window.js) — Sichtbarkeit und Wirkung getrennt abgesichert. */
-  .win-resize{display:none}
-  #editor-win-max,#chat-max{display:none}
-  /* Die Titelleiste ist nicht mehr Greif-Flaeche. touch-action MUSS zurueck
-     auf auto: mit `none` schluckt sie jeden Wisch, und auf einem Telefon
-     wischt man ueber die ganze Flaeche, nicht nur ueber den Rumpf. */
-  .page-head{cursor:default;touch-action:auto}
-
-  /* Die frei gezogenen Notiz-Icons setzen voraus, dass neben dem Fenster
-     Platz ist — hier ist keiner. Die Notizen bleiben ueber das Board und
-     die Dateiliste erreichbar, es verschwindet nur ihre Ablage. */
-  .note-desktop{display:none}
+  /* --- Fusszeile -------------------------------------------------------- */
+  .relay-fuss{padding-bottom:max(.3rem,env(safe-area-inset-bottom))}
+  .fuss-chat-text{display:none}
 
   /* --- Dateiliste: Liste statt Tabelle ----------------------------------
      Vier Spalten nebeneinander gehen auf 390px nicht auf — der Name, das
      einzig Gesuchte, bekaeme den kleinsten Rest. Also wird aus jeder Zeile
-     ein Eintrag mit zwei Zeilen:
+     ein Eintrag in einer Zeile:
 
-         [Icon] Name der Datei                     [Kebab]
-                35,7 KB   14.11.2026
+         [Icon] Name der Datei        Heute, 11:00  [Kebab]
 
      Das geschieht in REINEM CSS, ohne zweite Vorlage: die Tabelle bleibt im
      Markup stehen und wird zum Raster umgedeutet. Zwei Fassungen desselben
@@ -2836,16 +2200,15 @@ a.crumb:hover{text-decoration:underline}
      einem Sprung aus den Nachrichten) suchen weiter tr und td und finden
      sie unveraendert.
 
-     Die Spalten des Rasters: Groesse | Datum | Kebab. Der Name spannt ueber
-     die ersten beiden. */
-  .table-wrap{overflow-x:visible}
+     Die Spalten des Rasters: Name | Datum | Kebab. */
+  .table-responsive{overflow-x:visible}
   .files,.files tbody,.files thead,.files tr{display:block}
   .files tr{
     display:grid;
-    grid-template-columns:auto 1fr auto;
+    grid-template-columns:minmax(0,1fr) auto auto;
     align-items:center;
     column-gap:.5rem;
-    padding:.5rem 0;
+    padding:.2rem .25rem .2rem .75rem;min-height:48px;
     border-bottom:1px solid var(--line-soft);
   }
   /* ACHTUNG, dieselbe Falle wie an mehreren Stellen weiter oben: display
@@ -2858,18 +2221,14 @@ a.crumb:hover{text-decoration:underline}
      max-width:0 (der Kniff, der lange Namen zur Ellipsis zwingt) — als
      Block waere die Zelle damit schlicht weg. */
   .files td{display:block;padding:0;border:0;width:auto;max-width:none}
-  .files td.col-name{grid-area:1/1/2/3}
-  .files td.col-size{grid-area:2/1/3/2}
-  .files td.col-date{display:block;grid-area:2/2/3/3}
-  .files td.col-actions{grid-area:1/3/3/4}
+  /* EINE Zeile (Nutzerwahl 2026-12-19, "ruhige Liste"): Symbol + Name |
+     Datum | Kebab. Die Groesse faellt weg, sie hilft unterwegs selten. */
+  .files td.col-name{grid-area:1/1/2/2;min-width:0}
+  .files td.col-size{display:none}
+  .files td.col-date{display:block;grid-area:1/2/2/3}
+  .files td.col-actions{grid-area:1/3/2/4}
   .files td.empty{grid-area:1/1/2/4;padding:2.5rem 0}
-  /* Die zweite Zeile beginnt unter dem NAMEN, nicht unter dem Icon — sonst
-     haengt sie in der Luft. Das Mass ist die Icon-Breite plus der Abstand
-     aus .file-cell. Die Polsterung steht an der Groesse und traegt auch
-     dann, wenn dort nichts steht (Ordner): die Zelle behaelt ihre Breite,
-     das Datum rueckt also nicht nach links. */
-  .files td.col-size{padding-left:calc(28px + .6em)}
-  .files td.col-size,.files td.col-date{font-size:.78rem}
+  .files td.col-date{font-size:.78rem;color:var(--muted)}
 
   /* Abzeichen (geteilt, ToDo, Bibliothek) duerfen umbrechen statt den Namen
      zusammenzuquetschen — auf 390px bleibt sonst von ihm nichts uebrig. */
@@ -2885,8 +2244,11 @@ a.crumb:hover{text-decoration:underline}
      ist unterwegs eher wichtiger als am Schreibtisch, wo man die ganze
      Liste auf einmal sieht. */
   .files thead{border-bottom:1px solid var(--line)}
-  .files thead tr{display:flex;gap:1rem;padding:var(--page-gap) 0 .1rem;border-bottom:0}
+  .files thead tr{display:flex;gap:1rem;padding:.35rem .75rem .1rem;border-bottom:0}
   .files th{display:block;padding:0;border-bottom:0;width:auto;max-width:none}
+  /* Die Randpolster der Tabelle (erste/letzte Spalte) traegt jetzt die Zeile */
+  .files th:first-child,.files td:first-child,
+  .files th:last-child,.files td:last-child{padding-left:0;padding-right:0}
   .files th.col-actions{display:none}
   .files th .sort{padding:.35rem 0}
 
@@ -2961,7 +2323,7 @@ a.crumb:hover{text-decoration:underline}
   .note-resize,.video-resize,#dlg-video-max{display:none}
   /* Der Kopf des Notiz-Dialogs ist nicht mehr Greif-Flaeche (siehe
      js/notes/note-dialog.js) — touch-action MUSS zurueck, sonst schluckt er
-     jeden Wisch, genau wie beim Fensterkopf. */
+     jeden Wisch. */
   .dialog-note .dialog-head{cursor:default;touch-action:auto}
   /* Schliessen ist der am haeufigsten getroffene Knopf eines Dialogs und
      sitzt am Rand — mit 1,4rem Schrift und .1rem Polster war er rund 24px
@@ -2997,6 +2359,7 @@ a.crumb:hover{text-decoration:underline}
   .board-col-head{font-size:.68rem;letter-spacing:.02em;padding:.45rem .4rem}
 }
 
+
 /* --- Tooltips auf Beruehrung -------------------------------------------
    Diese eine Regel haengt BEWUSST nicht am Umbruchpunkt, sondern an
    (hover:none) — und das ist der Unterschied zwischen "schmal" und "kein
@@ -3016,3 +2379,141 @@ a.crumb:hover{text-decoration:underline}
 @media (hover:none){
   [data-tip]::after{display:none}
 }
+
+/* ==========================================================================
+   Dunkelmodus
+   ==========================================================================
+   Bootstraps data-bs-theme="dark" (head.ejs setzt es aus der Profilwahl bzw.
+   bei "System" aus prefers-color-scheme) dreht alle --bs-*-Variablen. Hier
+   steht nur, was Relay selbst fest einfaerbt: die drei Flaechenstufen, die
+   Pastell-Badges und Banner, Chat-Blasen, die Syntaxfarben (CodeMirror und
+   highlight.js, GitHub-Dark-Palette) und die paar Fremd-Bausteine.
+   Grundton: Seite #2b3035 (tertiary), Karten/Dialoge #212529 (body). */
+[data-bs-theme=dark]{
+  --fl-0:var(--bs-body-bg);
+  --fl-1:#2b3035;
+  --fl-2:#343a40;
+  --brand-dark:#6ea8fe;
+  color-scheme:dark;
+}
+[data-bs-theme=dark] .editor-busy{background:rgba(33,37,41,.85)}
+[data-bs-theme=dark] .avatar-edit:hover{background:var(--fl-2)}
+[data-bs-theme=dark] .md-render a.doc-link:hover{background:#3d434a}
+@keyframes row-blink-dunkel{0%,40%{background:#5c4a12}100%{background:transparent}}
+[data-bs-theme=dark] .files tbody tr.row-highlight > *{animation-name:row-blink-dunkel}
+[data-bs-theme=dark] #dlg-video-max[aria-pressed="true"]{background:rgba(var(--bs-primary-rgb),.18)}
+[data-bs-theme=dark] .switch-ui{background:#495057}
+[data-bs-theme=dark] .dlg-backdrop{background:rgba(0,0,0,.6)}
+
+/* Badges: Pastell -> gedeckt mit heller Schrift */
+[data-bs-theme=dark] .badge.badge-von,
+[data-bs-theme=dark] .stapel-mehr{background:#3a4047;color:#ced4da}
+[data-bs-theme=dark] .badge.badge-todo{background:rgba(245,158,11,.18);color:#fcd34d}
+[data-bs-theme=dark] .badge.badge-todo-over,
+[data-bs-theme=dark] .badge.badge-err,[data-bs-theme=dark] .badge.badge-lock,
+[data-bs-theme=dark] .badge-lock{background:rgba(239,68,68,.18);color:#fca5a5}
+[data-bs-theme=dark] .badge-status-open{background:rgba(59,130,246,.2);color:#93c5fd}
+[data-bs-theme=dark] .badge-status-wip,
+[data-bs-theme=dark] .badge.badge-lib,[data-bs-theme=dark] .badge-lib{background:rgba(139,92,246,.22);color:#c4b5fd}
+[data-bs-theme=dark] .badge-status-closed,
+[data-bs-theme=dark] .badge.badge-ok{background:rgba(34,197,94,.18);color:#86efac}
+
+/* Dialogkopf "geht nicht" */
+[data-bs-theme=dark] .dialog-head-danger{background:#3b1d20;border-bottom-color:#5c2b30}
+[data-bs-theme=dark] .dialog-head-danger h2{color:#fca5a5}
+[data-bs-theme=dark] .dialog-head-danger .dialog-x{color:#e48b8b}
+[data-bs-theme=dark] .dialog-head-danger .dialog-x:hover{background:#4a2529;color:#fca5a5}
+[data-bs-theme=dark] .btn-outline-danger{
+  --bs-btn-color:#f1828d;--bs-btn-hover-color:#f1828d;--bs-btn-active-color:#f1828d;
+}
+
+/* Chat */
+[data-bs-theme=dark] .chat-chip:hover{border-color:#6c757d}
+[data-bs-theme=dark] .chat-row:hover{background:var(--fl-2)}
+[data-bs-theme=dark] .chat-row-active,
+[data-bs-theme=dark] .chat-row-active:hover{background:rgba(var(--bs-primary-rgb),.22)}
+[data-bs-theme=dark] .chat-banner{background:#3a2e12;border-color:#5c4a1c;color:#fcd9a0}
+[data-bs-theme=dark] .chat-banner-bad{background:#3b1d20;border-color:#5c2b30;color:#fca5a5}
+[data-bs-theme=dark] .chat-unlock{background:rgba(var(--bs-primary-rgb),.12);border-color:rgba(var(--bs-primary-rgb),.35)}
+[data-bs-theme=dark] .chat-av-gruppe .chat-av-face{background:#495057;color:#dee2e6}
+[data-bs-theme=dark] .chat-start{background:#3a2e12;color:#fcd9a0}
+[data-bs-theme=dark] .chat-msg-theirs .chat-bubble{background:#343a40}
+[data-bs-theme=dark] .chat-msg-failed .chat-bubble,
+[data-bs-theme=dark] .chat-msg-mine.chat-msg-failed .chat-bubble{background:#3b1d20;color:#fca5a5;outline-color:#5c2b30}
+[data-bs-theme=dark] .chat-send:disabled{background:#495057}
+[data-bs-theme=dark] .chat-toast{background:#e9ecef;color:#212529}
+
+/* Bildansicht: Schachbrett in dunklen Toenen */
+[data-bs-theme=dark] .image-view img{
+  background:repeating-conic-gradient(#343a40 0% 25%, #2b3035 0% 50%) 50%/18px 18px;
+}
+
+/* Einfarbige Glyphen aus public/img (#444, als <img> eingebunden, also ohne
+   currentColor): umkehren, sonst verschwinden sie auf dunklem Grund */
+[data-bs-theme=dark] img[src*="/img/delete.svg"],
+[data-bs-theme=dark] img[src*="/img/download.svg"],
+[data-bs-theme=dark] img[src*="/img/edit.svg"],
+[data-bs-theme=dark] img[src*="/img/move.svg"],
+[data-bs-theme=dark] img[src*="/img/new-tab.svg"],
+[data-bs-theme=dark] img[src*="/img/open-menu.svg"],
+[data-bs-theme=dark] img[src*="/img/place.svg"],
+[data-bs-theme=dark] img[src*="/img/search.svg"],
+[data-bs-theme=dark] img[src*="/img/share.svg"],
+[data-bs-theme=dark] img[src*="/img/status.svg"],
+[data-bs-theme=dark] img[src*="/img/tree.svg"],
+[data-bs-theme=dark] img[src*="/img/upload.svg"],
+[data-bs-theme=dark] img[src*="/img/users.svg"],
+[data-bs-theme=dark] img[src*="/img/window-maximize.svg"]{filter:invert(1) brightness(.9)}
+
+/* CodeMirror (Notiz-Editor): Grundfarben aus codemirror.min.css */
+[data-bs-theme=dark] .CodeMirror{background:var(--fl-0);color:var(--ink)}
+[data-bs-theme=dark] .CodeMirror-cursor{border-left-color:#e9ecef}
+[data-bs-theme=dark] .CodeMirror-selected,
+[data-bs-theme=dark] .CodeMirror-focused .CodeMirror-selected{background:#3d4a5c}
+[data-bs-theme=dark] .CodeMirror-line::selection,
+[data-bs-theme=dark] .CodeMirror-line > span::selection,
+[data-bs-theme=dark] .CodeMirror-line > span > span::selection{background:#3d4a5c}
+[data-bs-theme=dark] .CodeMirror-gutters{background:var(--fl-1);border-right-color:var(--line)}
+[data-bs-theme=dark] .CodeMirror-placeholder{color:var(--muted)}
+[data-bs-theme=dark] .cm-s-github .cm-header,
+[data-bs-theme=dark] .cm-s-github .cm-link{color:#79c0ff}
+[data-bs-theme=dark] .cm-s-github .cm-quote,
+[data-bs-theme=dark] .cm-s-github .cm-tag{color:#7ee787}
+[data-bs-theme=dark] .cm-s-github .cm-comment,
+[data-bs-theme=dark] .cm-s-github .cm-hr{color:#8b949e}
+[data-bs-theme=dark] .cm-s-github .cm-url,
+[data-bs-theme=dark] .cm-s-github .cm-string{color:#a5d6ff}
+[data-bs-theme=dark] .cm-s-github .cm-strong,
+[data-bs-theme=dark] .cm-s-github .cm-em,
+[data-bs-theme=dark] .cm-s-github .cm-strikethrough,
+[data-bs-theme=dark] .cm-s-github .cm-variable-2,
+[data-bs-theme=dark] .cm-s-github .cm-variable-3,
+[data-bs-theme=dark] .cm-s-github .cm-keyword{color:#c9d1d9}
+[data-bs-theme=dark] .cm-s-github .cm-attribute{color:#d2a8ff}
+
+/* highlight.js (Vorschau): GitHub Dark */
+[data-bs-theme=dark] .hljs{color:#c9d1d9;background:transparent}
+[data-bs-theme=dark] .hljs-doctag,[data-bs-theme=dark] .hljs-keyword,
+[data-bs-theme=dark] .hljs-meta .hljs-keyword,[data-bs-theme=dark] .hljs-template-tag,
+[data-bs-theme=dark] .hljs-template-variable,[data-bs-theme=dark] .hljs-type,
+[data-bs-theme=dark] .hljs-variable.language_{color:#ff7b72}
+[data-bs-theme=dark] .hljs-title,[data-bs-theme=dark] .hljs-title.class_,
+[data-bs-theme=dark] .hljs-title.class_.inherited__,[data-bs-theme=dark] .hljs-title.function_{color:#d2a8ff}
+[data-bs-theme=dark] .hljs-attr,[data-bs-theme=dark] .hljs-attribute,
+[data-bs-theme=dark] .hljs-literal,[data-bs-theme=dark] .hljs-meta,
+[data-bs-theme=dark] .hljs-number,[data-bs-theme=dark] .hljs-operator,
+[data-bs-theme=dark] .hljs-selector-attr,[data-bs-theme=dark] .hljs-selector-class,
+[data-bs-theme=dark] .hljs-selector-id,[data-bs-theme=dark] .hljs-variable{color:#79c0ff}
+[data-bs-theme=dark] .hljs-meta .hljs-string,[data-bs-theme=dark] .hljs-regexp,
+[data-bs-theme=dark] .hljs-string{color:#a5d6ff}
+[data-bs-theme=dark] .hljs-built_in,[data-bs-theme=dark] .hljs-symbol{color:#ffa657}
+[data-bs-theme=dark] .hljs-code,[data-bs-theme=dark] .hljs-comment,
+[data-bs-theme=dark] .hljs-formula{color:#8b949e}
+[data-bs-theme=dark] .hljs-name,[data-bs-theme=dark] .hljs-quote,
+[data-bs-theme=dark] .hljs-selector-pseudo,[data-bs-theme=dark] .hljs-selector-tag{color:#7ee787}
+[data-bs-theme=dark] .hljs-subst,[data-bs-theme=dark] .hljs-emphasis,
+[data-bs-theme=dark] .hljs-strong{color:#c9d1d9}
+[data-bs-theme=dark] .hljs-section{color:#1f6feb}
+[data-bs-theme=dark] .hljs-bullet{color:#f2cc60}
+[data-bs-theme=dark] .hljs-addition{color:#aff5b4;background-color:#033a16}
+[data-bs-theme=dark] .hljs-deletion{color:#ffdcd7;background-color:#67060c}

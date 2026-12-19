@@ -1,54 +1,26 @@
-<%# Chat: ein Fenster des Desktops wie Dateiliste, Board und Editor
-    (verschiebbar, minimierbar, in der Groesse zu ziehen, Lage je Nutzer
-    gemerkt; Mechanik in js/core/window.js).
-
-    Die Oberflaeche ist Relays eigene (js/chat/*), nicht mehr circles Seite im
-    iframe. Hinter ihr steht weiter der circle-Container: Relay reicht
-    WebSocket und /circle/api/* an ihn durch (backend/circle.js), circle haelt
-    Chats, verschluesselte Nachrichten und Schluessel. Verschluesselt und
+<%# Ansicht "Chat": Relays Oberflaeche fuer den Messenger circle (js/chat/*).
+    Hinter ihr steht der circle-Container: Relay reicht WebSocket und
+    /circle/api/* an ihn durch (backend/circle.js), circle haelt Chats,
+    verschluesselte Nachrichten und Schluessel. Verschluesselt und
     entschluesselt wird NUR hier im Browser (js/chat/crypto.js).
 
     Zwei Flaechen nebeneinander: links die Chats, rechts das Gespraech. Ist
-    das Fenster schmal (Telefon, oder klein gezogen), steht nur eine davon da —
-    gesteuert ueber .chat-schmal (js/chat/chat.js misst das Fenster) und
-    .chat-offen am Fenster, Regeln in css/index.css.
+    die Ansicht schmal (Telefon), steht nur eine davon da — gesteuert ueber
+    .chat-schmal (js/chat/chat.js misst) und .chat-offen, Regeln in
+    css/index.css.
 
-    Ohne gemerkte Lage startet der Chat EINGEKLAPPT; die Verbindung steht
-    trotzdem, sonst kaeme weder der Zaehler am Knopf noch ein Ton an. %>
-<div class="page chat<%= !chatLayout || chatLayout.minimized ? " page-min" : "" %>" id="chat"
-     <% if (chatLayout) { %>data-x="<%= chatLayout.x %>" data-y="<%= chatLayout.y %>"<% if (chatLayout.w) { %> data-w="<%= chatLayout.w %>" data-h="<%= chatLayout.h %>"<% } %><% } %>>
-  <header class="page-head">
-    <img src="<%= base %>/static/img/chat.svg" alt="" width="22" height="22">
-    <h2 class="page-title">Chat</h2>
-    <div class="page-actions page-head-end">
-      <%# "Nicht stören": roter Ring für die anderen, Stille auf allen eigenen Geräten %>
-      <button type="button" class="iconbtn" id="chat-dnd" aria-pressed="false"
-              data-tip="Nicht stören" aria-label="Nicht stören">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
-          <path class="chat-dnd-strike" d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-        </svg>
-      </button>
-      <button type="button" class="iconbtn" id="chat-settings-btn"
-              data-tip="Chat-Einstellungen" aria-label="Chat-Einstellungen">
-        <img src="<%= base %>/static/img/settings.svg" alt="" width="18" height="18">
-      </button>
-      <button type="button" class="iconbtn" id="chat-max" aria-pressed="false"
-              data-tip="Auf Fenstergröße vergrößern" aria-label="Auf Fenstergröße vergrößern">
-        <img src="<%= base %>/static/img/window-maximize.svg" alt="" width="16" height="16">
-      </button>
-      <button type="button" class="iconbtn page-min-btn" id="chat-minimize"
-              data-tip="Minimieren" aria-label="Chat minimieren">
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
-          <rect x="2" y="6.2" width="10" height="1.6" rx=".8" fill="currentColor"/>
-        </svg>
-      </button>
-    </div>
-  </header>
+    Die Verbindung steht auch, solange eine andere Ansicht vorn ist — sonst
+    kaeme weder der Zaehler am Chat-Knopf noch ein Ton an.
 
-  <%# Kein .page-body: die beiden Flaechen rollen je fuer sich (eigene
-      Bildlaufleisten an Liste und Verlauf) — das Fenster entsteht mit scroll:false. %>
-  <div class="chat-win-body" id="chat-body">
+    Status (Online/Abwesend/Nicht stoeren) und Chat-Einstellungen sitzen im
+    Profilmenue rechts oben (partials/topbar.ejs), nicht hier. %>
+<section class="ansicht ansicht-chat" id="chat" data-ansicht-name="Chat" hidden>
+  <div class="ansicht-kopf">
+    <h1 class="h5 mb-0 ansicht-titel">Chat</h1>
+  </div>
+
+  <%# Die beiden Flaechen rollen je fuer sich; die Ansicht selbst nicht. %>
+  <div class="card chat-win-body" id="chat-body">
 
     <%# --- links: die Chats --- %>
     <aside class="chat-side">
@@ -63,17 +35,17 @@
       <form class="chat-unlock" id="chat-unlock" hidden>
         <p class="chat-unlock-text" id="chat-unlock-text"></p>
         <div class="chat-unlock-row">
-          <input class="field" type="password" id="chat-unlock-pw" autocomplete="current-password"
+          <input class="form-control form-control-sm" type="password" id="chat-unlock-pw" autocomplete="current-password"
                  maxlength="200" placeholder="Relay-Passwort" aria-label="Relay-Passwort">
-          <button type="submit" class="btn btn-sm" id="chat-unlock-go">Öffnen</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="chat-unlock-go">Öffnen</button>
         </div>
         <p class="chat-unlock-err" id="chat-unlock-err" hidden></p>
       </form>
 
       <div class="chat-side-tools">
-        <input class="field field-sm" type="search" id="chat-filter" autocomplete="off"
+        <input class="form-control form-control-sm" type="search" id="chat-filter" autocomplete="off"
                placeholder="Chats durchsuchen" aria-label="Chats durchsuchen">
-        <button type="button" class="btn btn-sm" id="chat-new" data-tip="Neuer Chat">
+        <button type="button" class="btn btn-primary btn-sm" id="chat-new" data-tip="Neuer Chat">
           <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
           Neu
         </button>
@@ -83,7 +55,6 @@
         <button type="button" class="chat-chip" data-show="unread" aria-pressed="false">Ungelesen<span class="chat-chip-count"></span></button>
         <button type="button" class="chat-chip" data-show="groups" aria-pressed="false">Gruppen</button>
       </div>
-      <%# Behälter trägt die Bildlaufleiste, befüllt wird die Liste darin (js/core/scrollbars.js) %>
       <div class="chat-list-scroll" id="chat-list-scroll">
         <ul class="chat-list" id="chat-list"></ul>
       </div>
@@ -131,8 +102,7 @@
           <button type="submit" class="chat-send" id="chat-send" aria-label="Senden" data-tip="Senden">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/></svg>
           </button>
-          <%# Emoji-Auswahl: dieselbe wie im Notiz-Editor (js/notes/emoji.js).
-              Behälter trägt die Bildlaufleiste, die Gruppen kommen in den Rumpf. %>
+          <%# Emoji-Auswahl: dieselbe wie im Notiz-Editor (js/notes/emoji.js) %>
           <div class="emoji-panel chat-emoji-panel" id="chat-emoji-panel" role="dialog"
                aria-label="Emoji auswählen" hidden>
             <div class="emoji-panel-body"></div>
@@ -141,7 +111,7 @@
       </div>
     </section>
   </div>
-</div>
+</section>
 
 <%# Ein Dialog für alles Weitere (neuer Chat, Über diesen Chat, Leute
     hinzufügen, Einstellungen) — Relays Dialog-Gestell, den Inhalt baut

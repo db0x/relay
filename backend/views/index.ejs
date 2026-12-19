@@ -1,12 +1,18 @@
 <%- include('partials/head') %>
+<%# Aufbau: Kopfleiste (Navigation) — die Ansichten — Fusszeile (Status).
+    Gerollt wird nur <main>; Kopf- und Fusszeile stehen (css/index.css,
+    .relay-seite). Relay startet immer in den Dateien (js/core/ansichten.js). %>
+<body class="relay-seite">
 <%- include('partials/note-icon-symbol') %>
 <%- include('partials/topbar') %>
-<%- include('partials/note-desktop') %>
-<%- include('partials/flash-tray') %>
+<main class="relay-ansichten" id="ansichten">
 <%- include('partials/file-list') %>
 <%- include('partials/board') %>
 <% if (locals.circleAn) { %><%- include('partials/chat') %><% } %>
 <%- include('partials/editor-window') %>
+</main>
+<%- include('partials/statusbar') %>
+<%- include('partials/flash-tray') %>
 <%- include('partials/row-dialogs') %>
 <%- include('partials/dialogs/note-editor') %>
 <%- include('partials/dialogs/create') %>
@@ -19,3 +25,5 @@
 <%- include('partials/dialogs/backup') %>
 <%- include('partials/dialogs/events') %>
 <%- include('partials/dialogs/account') %>
+</body>
+</html>

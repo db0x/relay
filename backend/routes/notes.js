@@ -20,7 +20,9 @@ const { accessFor } = require("../access");
 const { imageType } = require("./images"); // erkennt Bilddateien am Namen
 const { secureFilename, securePath, pathFor, dirFor, walkFiles } = require("../storage");
 const { labelFromName } = require("../format");
-const { BASE, DS_INTERNAL, HOST_INTERNAL, PUBLIC_DS, JWT_SECRET, FILE_SECRET, EDITOR_THEME, dsFetchUrl } = require("../config");
+const { BASE, DS_INTERNAL, HOST_INTERNAL, PUBLIC_DS, JWT_SECRET, FILE_SECRET, EDITOR_THEME, dsFetchUrl, dsHerkunft } = require("../config");
+const { editorTheme } = require("../theme");
+const { willMobil, dokumentZoom, relayLogo, bedienZoom } = require("./editor");
 const { loginRequired } = require("./auth");
 
 marked.setOptions({ gfm: true, breaks: true });
@@ -125,7 +127,7 @@ router.get("/notes/meta/:owner/*", loginRequired, (req, res) => {
   res.json(meta);
 });
 
-// Bearbeitungsstand wechseln (Kontextmenue der Desktop-Icons). Bewusst
+// Bearbeitungsstand wechseln (Kontextmenue der Board-Karten). Bewusst
 // strenger als das Positionsmerken: die Position ist eine reine Ansichtssache
 // des Betrachters, der Status gehoert zur Notiz — nur-lesende Freigaben
 // duerfen ihn deshalb NICHT aendern.
@@ -247,17 +249,6 @@ router.get("/notes/netz/:owner/*", loginRequired, (req, res) => {
     rein: rein.filter((n) => !rausKeys.has(schluessel(n.owner, n.rel))),
     tot,
   });
-});
-
-// Position eines Notiz-Icons auf dem "Desktop" merken (je Betrachter)
-router.post("/notes/desktop", loginRequired, express.json(), (req, res) => {
-  const b = req.body || {};
-  const owner = String(b.owner || ""), filename = String(b.filename || "");
-  const x = Number(b.x), y = Number(b.y);
-  if (!owner || !filename || !Number.isFinite(x) || !Number.isFinite(y)) return res.sendStatus(400);
-  if (!accessFor(req.session.user, owner, filename)) return res.sendStatus(404);
-  notemeta.setDesktopPos(req.session.user, owner, filename, x, y);
-  res.sendStatus(204);
 });
 
 // Speichern einer bestehenden Notiz: Besitzer oder Bearbeiten-Freigabe.
@@ -608,12 +599,19 @@ function openPdfViewer(req, res, buf, name) {
       permissions: { edit: false, download: true, print: true, comment: false },
     },
     documentType: "pdf",
+    // wie beim Oeffnen einer PDF-Datei (routes/editor.js): Telefon-Fassung,
+    // Groesse der Bedienelemente und Relays Symbol oben links
+    type: willMobil(req) ? "mobile" : "desktop",
     editorConfig: {
       mode: "view",
       lang: "de-DE",
       region: "de-DE",
       user: { id: req.session.user, name: req.session.name, image },
-      customization: { uiTheme: EDITOR_THEME, features: { tabStyle: "fill" } },
+      customization: {
+        uiTheme: editorTheme(req), features: { tabStyle: "fill" },
+        ...dokumentZoom(req), ...relayLogo(req, "pdf"),
+        mobile: { forceView: true },
+      },
       // kein callbackUrl: reine Ansicht, der DS schreibt nichts zurueck
     },
   };
@@ -622,8 +620,9 @@ function openPdfViewer(req, res, buf, name) {
     ds_api: `${PUBLIC_DS}/web-apps/apps/api/documents/api.js`,
     config: embedJson(config),
     usersJson: embedJson([]), // PDF-Ansicht: keine Co-Editing-Nutzerliste noetig
-    dsOrigin: new URL(PUBLIC_DS).origin,
-    theme: EDITOR_THEME,
+    dsOrigin: dsHerkunft(req),
+    zoom: bedienZoom(req),
+    theme: editorTheme(req),
   });
 }
 

@@ -10,6 +10,8 @@
 //             key was wrapped with a password nobody will type again, so it
 //             counts as gone and the next unlock makes a new one.
 //   dnd       "do not disturb", for every device of the account
+//   away      "away", set by hand - likewise for every device; never together
+//             with dnd (hub.js clears the one when the other is set)
 //
 // No password hashes, no sessions: signing in is Relay's business.
 import fs from 'node:fs';
@@ -92,7 +94,7 @@ function merged(name, local) {
   const own = local || {};
   // A key made before the last reset is no key.
   const e2e = own.e2e && (own.keyEpoch || 0) === d.keyEpoch ? own.e2e : null;
-  return { ...d, e2e, dnd: !!own.dnd };
+  return { ...d, e2e, dnd: !!own.dnd, away: !!own.away };
 }
 
 export function getUser(name) {
@@ -125,6 +127,12 @@ export function listUsers() {
 export function setDnd(name, on) {
   if (!entry(name)) throw new Error('auth.err.noSession');
   updateLocal(name, u => { if (on) u.dnd = true; else delete u.dnd; });
+}
+
+/** "Away", chosen by hand - belongs to the account like "do not disturb". */
+export function setAway(name, on) {
+  if (!entry(name)) throw new Error('auth.err.noSession');
+  updateLocal(name, u => { if (on) u.away = true; else delete u.away; });
 }
 
 /**

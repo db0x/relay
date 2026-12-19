@@ -1,7 +1,6 @@
 // Chat: ein Gespraech — Kopf, Verlauf, wer gerade schreibt, das Eingabefeld.
 import { state, net, on, emit, chatTitle, partnerOf, member, nameOf, cachedText, sendText, withoutKey } from "./zustand.js";
 import { $, h, avatar, linkify, emojiOnly, uhrzeit, tagLabel, gleicherTag, statusText, hueOf, kopieren, versteckt } from "./bausteine.js";
-import { attachScrollbar, scrollElement } from "../core/scrollbars.js";
 import { frage } from "../core/confirm.js";
 import { initEmoji, emoticonAt, EMOTICONS } from "../notes/emoji.js";
 
@@ -32,8 +31,7 @@ export function initGespraech({ infoOeffnen, zurueck }) {
   input = $("#chat-input");
   log = $("#chat-log");
   const scroller = $("#chat-log-scroll");
-  attachScrollbar(scroller);
-  box = scrollElement(scroller);
+  box = scroller;
 
   $("#chat-title").addEventListener("click", () => state.open && infoOeffnen(state.open));
   $("#chat-back").addEventListener("click", zurueck);
@@ -286,7 +284,7 @@ function absender(handle) {
 function aktionen(chat, e, mine) {
   const text = cachedText(chat.id, e.seq);
   return h("div.chat-msg-actions",
-    typeof text === "string" ? h("button.btn.btn-sm.btn-secondary", { type: "button", dataset: { act: "copy" } }, "Kopieren") : null,
+    typeof text === "string" ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "copy" } }, "Kopieren") : null,
     mine && !e.deleted ? h("button.btn.btn-sm.btn-danger", { type: "button", dataset: { act: "delete" } }, "Löschen") : null);
 }
 

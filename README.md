@@ -54,6 +54,8 @@ through and passes things on — documents between family members.
    The DocumentServer is reachable directly on port `5000` by default; to put
    it behind nginx as well (`PUBLIC_DS_URL=http://moria/ds`, only port 80
    exposed via `BIND_ADDR=127.0.0.1`), see the same example file.
+   Without nginx, `DS_DURCHREICHEN=1` lets Relay serve the DocumentServer
+   itself under `/ds` (same origin as Relay, WebSockets included).
 2. `docker compose up -d --build`
 3. On the very first start with an empty user database, Relay creates the
    admin account **`admin` with a random one-time password** and prints it

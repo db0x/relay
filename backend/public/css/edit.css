@@ -1,4 +1,10 @@
 html,body{height:100%;margin:0;background:#fff}
+/* Dunkel: der Hintergrund, bis Euro-Office steht (sonst ein heller Blitz) —
+   die Farbe von "Modern Dunkel" (theme-night) */
+[data-relay-theme="dunkel"] body{background:#222}
+@media (prefers-color-scheme:dark){[data-relay-theme="system"] body{background:#222}}
+[data-relay-theme="dunkel"] .edit-error{color:#ddd}
+@media (prefers-color-scheme:dark){[data-relay-theme="system"] .edit-error{color:#ddd}}
 #editor{height:100%}
 .edit-error{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.5rem;font-family:system-ui,sans-serif;color:#333}
 .edit-error p{margin:0}

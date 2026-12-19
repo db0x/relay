@@ -7,7 +7,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import * as chats from './chats.js';
-import { getUser, keyByHandle, listUsers, displayName, publicKey, kemKey, setDnd, load, tidy, onNewKey } from './userstore.js';
+import { getUser, keyByHandle, listUsers, displayName, publicKey, kemKey, setDnd, setAway, load, tidy, onNewKey } from './userstore.js';
 import { avatarUrl } from './avatars.js';
 import { directoryReady, onDirectory } from './directory.js';
 import * as push from './push.js';
@@ -47,13 +47,14 @@ const online = (key) => [...conns.values()].some(c => c.key === key);
 
 /**
  * How someone is: offline; online and doing something (active); online but
- * not at it (idle - every device of theirs says so); or "do not disturb",
- * which they chose themselves.
+ * not at it (idle - every device of theirs says so, or they chose "away"
+ * themselves); or "do not disturb", which they chose themselves.
  */
 function statusOf(key, user) {
   const mine = [...conns.values()].filter(c => c.key === key);
   if (!mine.length) return 'offline';
   if (user?.dnd) return 'dnd';
+  if (user?.away) return 'idle';
   return mine.some(c => !c.idle) ? 'active' : 'idle';
 }
 
@@ -68,7 +69,8 @@ function notifyAway(chat, entry, from) {
     if (key === from) continue;
     const user = getUser(key);
     if (!user || user.dnd) continue;
-    if ([...conns.values()].some(x => x.key === key && !x.idle)) continue;
+    // Who said "away" gets the note even with a page in front somewhere.
+    if (!user.away && [...conns.values()].some(x => x.key === key && !x.idle)) continue;
     push.notify(key, {
       c: chat.id, s: entry.seq, h: user.handle,
       f: displayName(from, sender), fh: sender?.handle || '',
@@ -223,12 +225,20 @@ const HANDLERS = new Map(Object.entries({
     toAccount(c.key, { t: 'chatGone', chat: id });
     if (entry) pushEntry(chats.getChat(id), entry, () => ({}));
   },
-  // "Do not disturb". Name and picture are Relay's ("Mein Konto" there).
+  // "Do not disturb" and "away". Name and picture are Relay's ("Mein Konto"
+  // there). The two exclude each other: switching one on switches the other off.
   profile({ c }, msg) {
-    if (msg.dnd !== undefined) setDnd(c.key, msg.dnd === true);
+    if (msg.dnd !== undefined) {
+      setDnd(c.key, msg.dnd === true);
+      if (msg.dnd === true) setAway(c.key, false);
+    }
+    if (msg.away !== undefined) {
+      setAway(c.key, msg.away === true);
+      if (msg.away === true) setDnd(c.key, false);
+    }
     const user = getUser(c.key);
-    // To every device of the account: "do not disturb" holds on all of them.
-    toAccount(c.key, { t: 'profile', name: displayName(c.key, user), avatar: avatarUrl(c.key), dnd: !!user?.dnd });
+    // To every device of the account: both hold on all of them.
+    toAccount(c.key, { t: 'profile', name: displayName(c.key, user), avatar: avatarUrl(c.key), dnd: !!user?.dnd, away: !!user?.away });
     checkMembers();
   },
   // This page is in front and in use - or not. Sent by the page when it changes.
@@ -253,7 +263,7 @@ export function attach(wss) {
       t: 'hello', version: VERSION, keepDays: chats.KEEP_DAYS, textMax: chats.TEXT_MAX, groupMax: chats.GROUP_MAX,
       me: {
         handle: user?.handle, name: displayName(c.key, user),
-        key: publicKey(c.key), kem: kemKey(c.key), email: user?.email || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd
+        key: publicKey(c.key), kem: kemKey(c.key), email: user?.email || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd, away: !!user?.away
       },
       push: push.vapidPublicKey(),
       members: membersView(),

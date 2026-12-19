@@ -91,8 +91,16 @@
       return false;
     };
     try {
-      if (ed.dataset.theme && setzeWennAnders("ui-theme-id", ed.dataset.theme)) {
+      var mobilTheme = /^theme-(light|dark)$/.test(ed.dataset.theme || "");
+      if (ed.dataset.theme && !mobilTheme && setzeWennAnders("ui-theme-id", ed.dataset.theme)) {
         localStorage.removeItem("ui-theme"); // gecachte Farben des ALTEN Themes
+      }
+      // Mobil-Editor: eine in SEINEN Einstellungen getroffene Wahl liegt unter
+      // "mobile-ui-theme-client" und schlaegt den uitheme-Parameter. Passt sie
+      // nicht zu Relays Darstellung, weg damit (bei "system" immer).
+      var mt = localStorage.getItem("mobile-ui-theme-client");
+      if (mt && (!mobilTheme || mt.indexOf('"' + ed.dataset.theme + '"') < 0)) {
+        localStorage.removeItem("mobile-ui-theme-client");
       }
       // Schriftdarstellung "Nativ" (Wert "2") fuer alle Editor-Typen:
       // de=Text, sse=Tabellen, pe=Praesentationen, pdfe=PDF, ve=Visio
@@ -119,6 +127,16 @@
       });
     } catch (e) { /* Speicher blockiert (Privatmodus o.ae.) — dann eben nicht */ }
   }
+
+  // Bedienelemente vergroessern (Wahl aus der Dokument-Ansicht, routes/editor.js
+  // prueft den Wert). CSS-`zoom` auf <body> hebt den devicePixelRatio im
+  // Editor-iframe an — Euro-Office zeichnet seine Leisten dann wie auf einem
+  // hochaufloesenden Schirm, groesser und scharf. Das Dokument waechst dabei
+  // mit; das gleicht der Start-Zoom in der Config aus.
+  // Auf <body>, nicht auf #editor: DocsAPI ERSETZT diesen Platzhalter durch
+  // seinen iframe, ein Stil daran ginge mit unter.
+  var zoom = parseInt(ed.dataset.zoom, 10);
+  if (zoom > 100) document.body.style.zoom = String(zoom / 100);
 
   var cfg = JSON.parse(document.getElementById("editor-config").textContent);
   // alle Nutzer (id, name, image) fuer onRequestUsers — kommt vom Backend

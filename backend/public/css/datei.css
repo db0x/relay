@@ -1,0 +1,25 @@
+/* Dateiansicht fuer Formate ohne Editor (views/datei.ejs).
+   Farben ausschliesslich aus Bootstraps Variablen — hell und dunkel von selbst. */
+html,body{height:100%}
+body{margin:0;background:var(--bs-tertiary-bg)}
+.datei{min-height:100%;display:grid;place-items:center;padding:1.5rem}
+.datei-karte{
+  width:min(100%,420px);padding:2rem 1.75rem 1.75rem;text-align:center;
+  background:var(--bs-body-bg);border:1px solid rgba(var(--bs-emphasis-color-rgb),.09);
+  border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 28px rgba(15,23,42,.06);
+}
+.datei-icon{display:block;margin:0 auto 1rem}
+.datei-name{font-size:1.15rem;font-weight:600;margin:0 0 .5rem;overflow-wrap:anywhere}
+.datei-meta{
+  display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem .9rem;
+  margin:0 0 1rem;font-size:.86rem;color:var(--bs-secondary-color);
+}
+.datei-typ{
+  font-size:.72rem;font-weight:600;letter-spacing:.03em;padding:.15em .55em;
+  border-radius:999px;background:var(--bs-secondary-bg);color:var(--bs-body-color);
+}
+.datei-hinweis{font-size:.86rem;color:var(--bs-secondary-color);margin:0 0 1.25rem}
+.datei-knopf{
+  display:inline-flex;align-items:center;gap:.5em;font-weight:500;
+  border-radius:10px;padding:.5rem 1.1rem;
+}

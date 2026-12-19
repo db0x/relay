@@ -26,7 +26,7 @@
           <input type="hidden" name="_csrf" value="<%= csrf %>">
           <input type="hidden" name="dir" value="<%= curDir %>">
           <input type="hidden" name="target" value="<%= s.target %>">
-          <button class="btn btn-secondary btn-sm">entziehen</button>
+          <button class="btn btn-outline-secondary btn-sm">entziehen</button>
         </form>
       </li>
       <% }); %>
@@ -52,7 +52,7 @@
         <option value="edit">Bearbeiten</option>
         <option value="view">Nur lesen</option>
       </select>
-      <button class="btn btn-sm dialog-action">Freigeben</button>
+      <button class="btn btn-primary btn-sm dialog-action">Freigeben</button>
     </form>
     <% } else { %>
     <p class="muted">Alle anderen Nutzer haben bereits Zugriff.</p>
@@ -84,7 +84,7 @@
       <option value="<%= d %>"><%= d %></option>
       <% }); %>
     </select>
-    <button class="btn btn-sm dialog-action">Verschieben</button>
+    <button class="btn btn-primary btn-sm dialog-action">Verschieben</button>
   </form>
   <% } %>
 </dialog>

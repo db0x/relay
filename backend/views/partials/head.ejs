@@ -1,61 +1,52 @@
-<!doctype html><meta charset="utf-8"><title><%= appName %> — Dokumente</title>
-<%# Kritisch, MUSS vor dem externen CSS stehen: ohne deklariertes color-scheme
-    malt ein Dark-Mode-Browser beim Neuladen kurz seinen dunklen Standard-Canvas,
-    bevor das Hintergrundbild greift -> schwarzer Blitz. Die Grundfarbe ist der
-    Mittelton des Desktop-Bildes, damit der Moment vor dem Bild nahtlos wirkt. %>
-<meta name="color-scheme" content="light">
-<%# OHNE DIESE ZEILE gibt es keinen Mobilmodus: ein Telefon legt sonst eine
-    980px breite Phantom-Leinwand an und zoomt sie herunter — die
-    @media-Abfragen sehen dann 980px und greifen nie. Die Anmeldeseiten
-    trugen sie von Anfang an, die Hauptseite nicht; genau darum war Relay
-    dort nur verkleinert statt angepasst. %>
-<%# interactive-widget: bei aufgefahrener Bildschirmtastatur soll der LAYOUT-
-    Bereich schrumpfen, nicht nur der sichtbare Ausschnitt. Relay legt seine
-    Ansichten formatfuellend als position:fixed aus — ohne diese Angabe
-    schoebe die Tastatur das Eingabefeld des Chats und die Fusszeile des
-    Notiz-Editors einfach darunter, statt sie mitzunehmen. Android/Chrome
-    wertet es aus, iOS/Safari ignoriert es (dort bleibt es beim bisherigen
-    Verhalten — schlechter als vorher wird es also nirgends). %>
+<!doctype html>
+<%# Relays Oberflaeche: Bootstrap 5, darueber nur, was Bootstrap nicht hat
+    (css/index.css). Kein Fenster-Desktop mehr — eine Kopfleiste (Navigation),
+    eine Fusszeile (Status), dazwischen die gerade gewaehlte Ansicht.
+
+    Darstellung: data-relay-theme ist die WAHL des Kontos (system|hell|dunkel,
+    theme.js), data-bs-theme das, was Bootstrap davon zeichnet (light|dark).
+    Bei "system" entscheidet das Skript unten — VOR dem ersten Zeichnen, sonst
+    blitzte die Seite hell auf — und folgt einem Wechsel des Betriebssystems
+    live. js/core/theme.js schaltet beim Umstellen im Profilmenue dasselbe um. %>
+<% var relayTh = locals.relayTheme || "system"; %>
+<html lang="de" data-relay-theme="<%= relayTh %>" data-bs-theme="<%= relayTh === "dunkel" ? "dark" : "light" %>">
+<meta charset="utf-8"><title><%= appName %> — Dokumente</title>
+<meta name="color-scheme" content="<%= relayTh === "dunkel" ? "dark" : relayTh === "hell" ? "light" : "light dark" %>">
+<script nonce="<%= nonce %>">(function () {
+  var h = document.documentElement, mq = matchMedia("(prefers-color-scheme: dark)");
+  function malen() {
+    var t = h.dataset.relayTheme;
+    h.dataset.bsTheme = (t === "dunkel" || (t === "system" && mq.matches)) ? "dark" : "light";
+  }
+  malen();
+  mq.addEventListener("change", malen);
+})();</script>
+<%# OHNE DIESE ZEILE gibt es keine Telefon-Ansicht: ein Telefon legt sonst eine
+    980px breite Phantom-Leinwand an und zoomt sie herunter — Bootstraps
+    Breakpoints saehen dann 980px und griffen nie.
+    interactive-widget: bei aufgefahrener Bildschirmtastatur soll der
+    Layout-Bereich schrumpfen, nicht nur der sichtbare Ausschnitt — sonst
+    schoebe die Tastatur das Eingabefeld des Chats darunter (Android/Chrome;
+    iOS ignoriert es). %>
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <%# Nachweis gegen faelschende Fremdseiten (csrf.js). Die fetch-Aufrufe im
     Frontend lesen ihn hier heraus und schicken ihn als X-CSRF-Token mit;
     Formulare tragen ihn als verstecktes Feld. %>
 <meta name="csrf-token" content="<%= csrf %>">
-<%# Dieselbe Farbe steht als --desk-bg in index.css — beide gehoeren zusammen. %>
-<style>html{background:#375998;color-scheme:light}</style>
-<%# Das Hintergrundbild steckt in index.css und wird darum erst entdeckt, wenn
-    das Stylesheet geladen UND geparst ist. Der Vorabruf startet es sofort mit
-    dem Dokument; die URL muss exakt die aus dem CSS sein (ohne ?v=), sonst
-    holt der Browser es zweimal. %>
-<link rel="preload" as="image" href="<%= base %>/static/img/background/desktop.jpg">
 <%- include('favicon') %>
-<%# Eigene Bildlaufleisten: die nativen sind auf vielen Systemen Overlay-
-    Leisten, die keinen Platz belegen und ausblenden — in einem langen
-    Dateifenster sah man dann nicht, dass es weitergeht (js/core/scrollbars.js).
-    MUSS vor index.css stehen: die Anmutung wird dort ueber dieselben Klassen
-    gesetzt (.os-scrollbar) und soll gewinnen. %>
-<link rel="stylesheet" href="<%= base %>/static/vendor/overlayscrollbars.min.css?v=<%= v %>">
-<%# Die Glas-Rezeptur steht in einer eigenen Datei, weil die Anmeldeseiten
-    sie ebenfalls brauchen (die laden index.css nicht). MUSS davor stehen:
-    index.css enthaelt die Abweichungen je Flaeche und soll gewinnen. %>
-<link rel="stylesheet" href="<%= base %>/static/css/glass.css?v=<%= v %>">
+<%# Bootstrap 5.3 (MIT), lokal ausgeliefert — kein CDN, die CSP bleibt 'self'.
+    MUSS vor index.css stehen: Relays Ergaenzungen sollen gewinnen. %>
+<link rel="stylesheet" href="<%= base %>/static/vendor/bootstrap.min.css?v=<%= v %>">
 <link rel="stylesheet" href="<%= base %>/static/css/index.css?v=<%= v %>">
 <link rel="stylesheet" href="<%= base %>/static/vendor/codemirror.min.css?v=<%= v %>">
 <link rel="stylesheet" href="<%= base %>/static/vendor/highlight-github.min.css?v=<%= v %>">
 <link rel="stylesheet" href="<%= base %>/static/vendor/coloris.min.css?v=<%= v %>">
+<script defer src="<%= base %>/static/vendor/bootstrap.bundle.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/coloris.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/codemirror.min.js?v=<%= v %>"></script>
-<%# CodeMirror bringt seine Bildlaufleiste selbst mit — die eingebaute ist die
-    native und damit dieselbe unsichtbare wie ueberall sonst. Dieses Addon
-    (scrollbarStyle:"overlay", gesetzt in js/notes/note-dialog.js) zeichnet
-    stattdessen eigene Elemente; die Optik gleicht index.css an. %>
-<script defer src="<%= base %>/static/vendor/cm-scrollbars.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/cm-xml.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/cm-markdown.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/marked.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/purify.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/highlight.min.js?v=<%= v %>"></script>
-<%# defer laeuft VOR dem Modul unten (Dokumentreihenfolge) -> das globale
-    OverlayScrollbarsGlobal steht bereit, wenn js/core/scrollbars.js es sucht %>
-<script defer src="<%= base %>/static/vendor/overlayscrollbars.min.js?v=<%= v %>"></script>
 <script type="module" src="<%= base %>/static/js/index.js?v=<%= v %>"></script>

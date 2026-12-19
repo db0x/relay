@@ -110,12 +110,13 @@ function setDisplayName(username, displayName) {
   gemeldet();
 }
 
-// optionale E-Mail-Adresse; null loescht sie wieder
-// Notiz-Icons auf dem Desktop ein-/ausschalten (je Nutzer, Mein Konto)
-function setDeskNotes(username, on) {
-  db().prepare("UPDATE users SET desk_notes=? WHERE username=?").run(on ? 1 : 0, username);
+// Darstellung (theme.js prueft den Wert vorher)
+function setTheme(username, theme) {
+  const r = db().prepare("UPDATE users SET theme=? WHERE username=?").run(theme, username);
+  if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
 }
 
+// optionale E-Mail-Adresse; null loescht sie wieder
 function setEmail(username, email) {
   const r = db().prepare("UPDATE users SET email=? WHERE username=?")
     .run(email, username);
@@ -176,5 +177,5 @@ module.exports = {
   schluesselVerwerfen,
   ready,
   addUser, setAdmin, setLocked, verify, get, getByHandle, setPassword, setMustChange,
-  setDisplayName, setEmail, setDeskNotes, del, listUsers,
+  setDisplayName, setEmail, setTheme, del, listUsers,
 };

@@ -1,4 +1,4 @@
-<dialog id="dlg-account" class="dialog dialog-wide dialog-glass">
+<dialog id="dlg-account" class="dialog dialog-wide">
   <header class="dialog-head">
     <% if (hasAvatar) { %>
     <img class="avatar" src="<%= base %>/avatar/<%= encodeURIComponent(me) %>" alt="" width="22" height="22">
@@ -46,15 +46,7 @@
              value="<%= email %>" placeholder="name@beispiel.de" maxlength="120"
              autocomplete="email" pattern="[^\s@]+@[^\s@]+\.[^\s@]+"
              title="Bitte eine gültige E-Mail-Adresse eingeben (oder das Feld leeren).">
-      <%# Schalter im SELBEN Formular — ein Speichern fuer den ganzen Abschnitt
-          (Konvention des Dialogs). Unangehakte Checkboxen schicken nichts mit,
-          die Route wertet das Fehlen als "aus". %>
-      <label class="switch-label account-switch">
-        <input type="checkbox" name="deskNotes" value="1"<%= deskNotes ? " checked" : "" %>>
-        <span class="switch-ui" aria-hidden="true"></span>
-        <span class="switch-text">ToDo-Notizen auf dem Desktop zeigen</span>
-      </label>
-      <button class="btn btn-sm dialog-submit">Speichern</button>
+      <button class="btn btn-primary btn-sm dialog-submit">Speichern</button>
     </form>
   </section>
 
@@ -71,7 +63,7 @@
       <input class="field<%= pwError === "new" ? " field-invalid" : "" %>" name="new2"
              type="password" placeholder="Neues Passwort (wiederholen)"
              autocomplete="new-password" required minlength="12">
-      <button class="btn btn-sm dialog-submit">Ändern</button>
+      <button class="btn btn-primary btn-sm dialog-submit">Ändern</button>
     </form>
   </details>
 
@@ -92,12 +84,12 @@
         <form action="<%= base %>/zwei-faktor/codes" method="post"
               data-confirm="Neue Wiederherstellungscodes erzeugen? Die alten gelten dann nicht mehr.">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <button class="btn btn-sm btn-secondary">Neue Codes</button>
+          <button class="btn btn-sm btn-outline-secondary">Neue Codes</button>
         </form>
         <form action="<%= base %>/zwei-faktor/geraete" method="post"
               data-confirm="Allen vertrauten Geräten die Vertrauensstellung entziehen? Beim nächsten Anmelden wird überall wieder ein Code verlangt.">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <button class="btn btn-sm btn-secondary">Geräte vergessen</button>
+          <button class="btn btn-sm btn-outline-secondary">Geräte vergessen</button>
         </form>
         <form action="<%= base %>/zwei-faktor/neu" method="post"
               data-confirm="Zwei-Faktor neu einrichten? Die bisherige App-Verknüpfung und alle Wiederherstellungscodes werden ungültig.">
@@ -111,7 +103,7 @@
       <div class="tokhint">Verwaltungszugänge sollten eine zweite Stufe haben —
         ein Passwort allein ist für Admin-Rechte zu wenig.</div>
       <div class="zwei-aktionen">
-        <a class="btn btn-sm" href="<%= base %>/zwei-faktor/einrichten">Jetzt einrichten</a>
+        <a class="btn btn-primary btn-sm" href="<%= base %>/zwei-faktor/einrichten">Jetzt einrichten</a>
       </div>
     </div>
     <% } %>

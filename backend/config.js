@@ -14,11 +14,26 @@ const maxFileMb = Math.max(1, parseInt(process.env.MAX_FILE_MB, 10) || 512);
 
 // oeffentliche DocumentServer-URL (Browser/Editor/Cache-Links); hinter nginx
 // mit Pfad-Praefix (z.B. http://moria/ds)
+//
+// DS_DURCHREICHEN=1 (ohne PUBLIC_DS_URL): Relay reicht den DocumentServer
+// selbst unter <BASE>/ds durch (dsdurchreichen.js) — dasselbe, was nginx auf
+// black tut, fuer Installationen OHNE Reverse Proxy (z.B. lokal). Die Adresse
+// ist dann RELATIV: sie gilt unter jedem Host, unter dem Relay aufgerufen wird
+// (localhost, LAN-IP), und Relay und Editor teilen sich eine Herkunft.
+const dsDurchreichen = !process.env.PUBLIC_DS_URL && process.env.DS_DURCHREICHEN === "1";
 const publicDs = process.env.PUBLIC_DS_URL
-  || `http://${process.env.SERVER_HOST}:${process.env.DS_PORT || 5000}`;
+  || (dsDurchreichen ? `${base}/ds`
+    : `http://${process.env.SERVER_HOST}:${process.env.DS_PORT || 5000}`);
 // Pfad-Praefix des DS (z.B. "/ds") — intern serviert der DS OHNE diesen Praefix
 let dsPrefix = "";
-try { dsPrefix = new URL(publicDs).pathname.replace(/\/+$/, ""); } catch (e) { /* leer */ }
+try { dsPrefix = new URL(publicDs, "http://relay.invalid").pathname.replace(/\/+$/, ""); } catch (e) { /* leer */ }
+
+// Herkunft des DocumentServers aus Sicht DIESER Anfrage. Bei relativer
+// Adresse (Durchreichen) ist es die eigene — fuer edit.js, das nur dann den
+// Speicher des Editors setzen kann.
+function dsHerkunft(req) {
+  try { return new URL(publicDs, `${req.protocol}://${req.get("host")}`).origin; } catch (e) { return ""; }
+}
 
 // Eine DS-Cache-/Callback-URL (oeffentlich) in die intern erreichbare URL
 // umschreiben: Host durch DS_INTERNAL ersetzen UND den oeffentlichen
@@ -76,6 +91,9 @@ module.exports = {
   SCRATCH_DIR: process.env.SCRATCH_DIR || "/data/scratch",
   BACKUP_DIR: "/data/backup",                     // Ziel fuer "Backup ausfuehren" (rsync)
   PUBLIC_DS: publicDs,
+  DS_DURCHREICHEN: dsDurchreichen,
+  DS_PREFIX: dsPrefix,
+  dsHerkunft,
   dsFetchUrl,
   HOST_INTERNAL: process.env.HOST_INTERNAL,       // DocumentServer -> uns
   DS_INTERNAL: process.env.DS_INTERNAL,           // uns -> DocumentServer (Cache)

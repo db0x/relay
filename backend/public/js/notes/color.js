@@ -44,7 +44,9 @@ export function initNoteColorPicker(input, onChange) {
       // Teilbaum bedienbar. Der Waehler muss deshalb IN den Dialog, sonst
       // laege er unsichtbar/blockiert dahinter.
       parent: "#dlg-note",
-      theme: "polaroid", themeMode: "light", margin: 6,
+      // Hell/Dunkel nach Relays Darstellung (core/theme.js stellt beim Umschalten nach)
+      theme: "polaroid", margin: 6,
+      themeMode: document.documentElement.dataset.bsTheme === "dark" ? "dark" : "light",
       format: "hex", alpha: false, focusInput: false,
       // ohne eigene Farbe steht der Waehler auf der Standardfarbe (nicht auf
       // Schwarz) — von dort aus greift man am ehesten daneben

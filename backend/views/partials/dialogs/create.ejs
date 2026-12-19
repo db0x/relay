@@ -38,7 +38,7 @@
       <option value="<%= l.code %>"<%= l.code === docLangDefault ? " selected" : "" %>><%= l.label %></option>
       <% }); %>
     </select>
-    <button class="btn btn-sm dialog-submit">Erstellen</button>
+    <button class="btn btn-primary btn-sm dialog-submit">Erstellen</button>
   </form>
 </dialog>
 
@@ -54,6 +54,6 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input type="hidden" name="dir" value="<%= curDir %>">
     <input class="field" name="name" placeholder="Name des Ordners" required autocomplete="off">
-    <button class="btn btn-sm dialog-submit">Anlegen</button>
+    <button class="btn btn-primary btn-sm dialog-submit">Anlegen</button>
   </form>
 </dialog>

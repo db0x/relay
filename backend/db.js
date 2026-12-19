@@ -110,18 +110,6 @@ function db() {
     );
     CREATE INDEX IF NOT EXISTS notifications_by_user ON notifications(username);
 
-    -- Frei platzierbare Notiz-Icons auf der Dateiliste ("Desktop"). Position
-    -- ist je BETRACHTER (username) und Notiz (owner/filename) — jeder Nutzer
-    -- hat sein eigenes Layout (notemeta.js: Desktop-Funktionen).
-    CREATE TABLE IF NOT EXISTS note_desktop (
-      username TEXT NOT NULL,
-      owner    TEXT NOT NULL,
-      filename TEXT NOT NULL,
-      x        REAL NOT NULL,
-      y        REAL NOT NULL,
-      PRIMARY KEY (username, owner, filename)
-    );
-
     -- Gemerkte Sortierung der Dateiliste je Nutzer UND Ordner (foldersort.js).
     -- folder ist der Ordnerbezeichner aus der URL: '' = oberste Ebene,
     -- 'steuern/2026' ein Unterordner, 'lib:filme' ein Ordner der Bibliothek.
@@ -132,21 +120,6 @@ function db() {
       dir      TEXT NOT NULL,   -- 'asc' | 'desc'
       PRIMARY KEY (username, folder)
     );
-
-    -- Frei verschiebbare UI-Elemente je Nutzer (z.B. key='page' fuer die
-    -- Dokumentenliste). notemeta.js: getLayout/setLayout.
-    CREATE TABLE IF NOT EXISTS desktop_layout (
-      username  TEXT NOT NULL,
-      key       TEXT NOT NULL,
-      x         REAL NOT NULL,
-      y         REAL NOT NULL,
-      minimized INTEGER NOT NULL DEFAULT 0, -- eingeklappt zum Taskleisten-Icon
-      -- vom Nutzer gezogene Groesse (core/window.js). NULL = noch nie
-      -- angefasst, dann gilt das Mass aus dem CSS.
-      w         REAL,
-      h         REAL,
-      PRIMARY KEY (username, key)
-    );
   `);
   // Migration fuer Bestands-Datenbanken: is_admin und locked kamen spaeter dazu
   const cols = _db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
@@ -154,12 +127,12 @@ function db() {
     _db.exec("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0");
   if (!cols.includes("locked"))
     _db.exec("ALTER TABLE users ADD COLUMN locked INTEGER NOT NULL DEFAULT 0");
+  // Darstellung je Konto: 'system' (folgt dem Betriebssystem) | 'hell' | 'dunkel'
+  // — gilt fuer Relay UND die Euro-Office-Editoren (theme.js)
+  if (!cols.includes("theme"))
+    _db.exec("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'");
   if (!cols.includes("email"))
     _db.exec("ALTER TABLE users ADD COLUMN email TEXT"); // optional, NULL = nicht gepflegt
-  // Schalter "Notizen auf dem Desktop" (Mein Konto). Default 1: Bestandsnutzer
-  // finden ihren Desktop unveraendert vor.
-  if (!cols.includes("desk_notes"))
-    _db.exec("ALTER TABLE users ADD COLUMN desk_notes INTEGER NOT NULL DEFAULT 1");
   // must_change: Zugang muss erst ein eigenes Passwort bekommen (Bootstrap-Admin).
   // Default 0 — Bestandsnutzer sind davon nicht betroffen.
   if (!cols.includes("must_change"))
@@ -235,15 +208,11 @@ function db() {
   const notifCols = _db.prepare("PRAGMA table_info(notifications)").all().map((c) => c.name);
   if (!notifCols.includes("kind"))
     _db.exec("ALTER TABLE notifications ADD COLUMN kind TEXT NOT NULL DEFAULT 'share'");
-  // desktop_layout.minimized kam mit dem Minimieren der Dateiliste dazu
-  const layoutCols = _db.prepare("PRAGMA table_info(desktop_layout)").all().map((c) => c.name);
-  if (!layoutCols.includes("minimized"))
-    _db.exec("ALTER TABLE desktop_layout ADD COLUMN minimized INTEGER NOT NULL DEFAULT 0");
-  // w/h kamen mit dem Ziehen der Fenstergroesse dazu. NULL vertraegt sich mit
-  // dem Altbestand: wer nie an einer Ecke gezogen hat, bekommt weiter die
-  // Groesse aus dem CSS.
-  if (!layoutCols.includes("w")) _db.exec("ALTER TABLE desktop_layout ADD COLUMN w REAL");
-  if (!layoutCols.includes("h")) _db.exec("ALTER TABLE desktop_layout ADD COLUMN h REAL");
+  // Mit der neuen Oberflaeche (Kopf, Ansichten, Fuss) gibt es keine Fenster
+  // und keine Notiz-Icons auf einem Desktop mehr: ihre gemerkten Lagen gehen
+  // ersatzlos. Die Spalte users.desk_notes bleibt liegen (ungenutzt, hat
+  // eine Vorgabe) — sie fallen zu lassen hiesse die users-Tabelle umzubauen.
+  _db.exec("DROP TABLE IF EXISTS desktop_layout; DROP TABLE IF EXISTS note_desktop;");
 
   // Der fruehere Chat (chat_keys/chat_messages) ist mit circle ersatzlos
   // gegangen — harter Schnitt, der Verlauf war ohnehin nur mit den alten

@@ -1,15 +1,7 @@
-<%# Notiz-Board: dasselbe Fenster-Muster wie die Dateiliste (frei verschiebbar,
-    Titelleiste mit Minimieren-Knopf, Umschalter in der Topbar) — die Mechanik
-    steckt in js/core/window.js, hier nur der Inhalt.
-
-    Drei Spalten nach Bearbeitungsstand. Die Notizen sind dieselben .note-open-
-    Elemente wie auf dem Desktop (Klick oeffnet, Hover zeigt die Vorschau);
-    Ziehen zwischen den Spalten setzt den Status (js/board.js).
-
-    Ohne gemerkte Lage startet das Board EINGEKLAPPT. Offen wuerde es sich
-    ueber die Dateiliste legen und deren Zeilen blockieren (beide Fenster sind
-    breiter als ein halber Bildschirm). Wer das Board oeffnet, findet es beim
-    naechsten Mal offen vor. %>
+<%# Ansicht "Board": alle sichtbaren Notizen in drei Spalten nach
+    Bearbeitungsstand. Die Karten sind dieselben .note-open-Elemente wie in
+    der Liste (Klick oeffnet, Hover zeigt die Vorschau); Ziehen zwischen den
+    Spalten setzt den Status (js/board.js). %>
 <% const boardCols = [
      { key: "open", label: "Offen" },
      { key: "wip", label: "In Arbeit" },
@@ -20,23 +12,22 @@
    const boardForeign = boardCols.some(function(c){
      return boardNotes[c.key].some(function(n){ return !n.isOwner; });
    }); %>
-<div class="page board<%= !boardLayout || boardLayout.minimized ? " page-min" : "" %>" id="board"
-     <% if (boardLayout) { %>data-x="<%= boardLayout.x %>" data-y="<%= boardLayout.y %>"<% if (boardLayout.w) { %> data-w="<%= boardLayout.w %>" data-h="<%= boardLayout.h %>"<% } %><% } %>>
-  <header class="page-head">
-    <img src="<%= base %>/static/img/board.svg" alt="" width="22" height="22">
-    <h2 class="page-title">Notiz-Board</h2>
-    <%# "Neue Notiz" ist in das Anwendungs-Menue am Logo umgezogen
-        (partials/topbar.ejs). %>
-    <button type="button" class="iconbtn page-min-btn page-head-end" id="board-minimize"
-            data-tip="Minimieren" aria-label="Notiz-Board minimieren">
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
-        <rect x="2" y="6.2" width="10" height="1.6" rx=".8" fill="currentColor"/>
-      </svg>
-    </button>
-  </header>
+<section class="ansicht ansicht-board" id="board" data-ansicht-name="Board" hidden>
+  <div class="ansicht-kopf">
+    <h1 class="h5 mb-0 ansicht-titel">Notiz-Board</h1>
+    <div class="ansicht-aktionen">
+      <% if (boardForeign) { %>
+      <div class="form-check form-switch mb-0 me-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="board-own-only">
+        <label class="form-check-label small" for="board-own-only">Nur eigene</label>
+      </div>
+      <% } %>
+      <button type="button" class="btn btn-outline-secondary btn-sm note-new">
+        <span class="btn-ico btn-ico-notiz-neu" aria-hidden="true"></span><span class="d-none d-sm-inline">Neue Notiz</span>
+      </button>
+    </div>
+  </div>
 
-  <%# wie in der Dateiliste: nur der Rumpf rollt %>
-  <div class="page-body">
   <div class="board-cols">
     <% boardCols.forEach(function(col){ %>
     <%# data-status: js/board.js liest daraus, welcher Stand beim Ablegen
@@ -76,16 +67,14 @@
     </section>
     <% }); %>
   </div>
-  </div><%# Ende .page-body %>
+</section>
 
-  <% if (boardForeign) { %>
-  <%# Fusszeile mit Filter — dasselbe Muster wie unter der Dateiliste %>
-  <footer class="list-footer">
-    <label class="switch-label">
-      <input type="checkbox" id="board-own-only">
-      <span class="switch-ui" aria-hidden="true"></span>
-      <span class="switch-text">Nur eigene Notizen</span>
-    </label>
-  </footer>
-  <% } %>
+<%# Kontextmenue "Bearbeitungsstand" (Rechtsklick auf eine Notiz-Karte).
+    EIN gemeinsames Panel fuer alle Karten; .menu-panel sorgt dafuer, dass
+    die Schliess-Wege aus js/core/dialogs.js greifen. Befuellt und
+    positioniert von js/notes/status.js. %>
+<div class="menu-panel note-status-menu" id="note-status-menu" role="menu" hidden>
+  <button type="button" class="menu-item" role="menuitemradio" data-status="open">Offen</button>
+  <button type="button" class="menu-item" role="menuitemradio" data-status="wip">In Arbeit</button>
+  <button type="button" class="menu-item" role="menuitemradio" data-status="closed">Erledigt</button>
 </div>

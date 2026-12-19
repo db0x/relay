@@ -69,6 +69,8 @@ export function initBoard(config) {
       var empty = col.querySelector(".board-empty");
       if (empty) empty.hidden = n > 0;
     });
+    // Fusszeile (core/status.js) zaehlt mit
+    document.dispatchEvent(new CustomEvent("relay:board"));
   }
 
   // Aendert jemand anders den Status (Kontextmenue), sortiert sich das Board

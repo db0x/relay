@@ -39,8 +39,8 @@ function highlight(row) {
 }
 
 // config: { pageWindow }
-//   pageWindow  Fenster-Objekt der Dateiliste (core/window.js), damit ein
-//               zugeklapptes Fenster fuer den Sprung geoeffnet werden kann
+//   pageWindow  die Ansicht "Dateien" (core/ansichten.js), damit sie fuer
+//               den Sprung nach vorn kommt
 export function initNotifications(config) {
   var btn = document.getElementById("notif-btn");
   var panel = document.getElementById("notif-panel");
@@ -61,6 +61,7 @@ export function initNotifications(config) {
     if (emptyEl) emptyEl.hidden = n > 0;
     // ohne Nachrichten gibt es nichts wegzuraeumen
     if (readAllBtn) readAllBtn.disabled = n === 0;
+    if (readAllBtn && readAllBtn.form) readAllBtn.form.hidden = n === 0;
   }
 
   function markRead(id) {
@@ -86,7 +87,7 @@ export function initNotifications(config) {
     refreshBadge();
     closeMenus();
 
-    // Dateiliste zeigen (war sie eingeklappt, klappt sie auf)
+    // in die Dateien wechseln
     if (pageWindow) pageWindow.restore();
 
     // Freigegebene Dateien stehen nur auf der obersten Ebene. Sind wir schon

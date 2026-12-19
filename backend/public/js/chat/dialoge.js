@@ -72,7 +72,7 @@ export function neuerChat() {
     const nameField = h("input.field", { maxlength: 48, value: name, placeholder: "z. B. Familie" });
     nameField.oninput = () => { name = nameField.value; };
     const nameRow = h("label.chat-dlg-field", { hidden: true }, h("span.dialog-label", "Name der Gruppe"), nameField);
-    const go = h("button.btn", { type: "submit", disabled: true }, "Chat öffnen");
+    const go = h("button.btn.btn-primary", { type: "submit", disabled: true }, "Chat öffnen");
     const pick = auswahl([], (chosen) => {
       go.disabled = !chosen.size;
       nameRow.hidden = chosen.size < 2;
@@ -129,7 +129,7 @@ function gruppe(chat) {
       net.send({ t: "rename", chat: chat.id, name: nameField.value });
       hinweis("Umbenannt ✓");
     },
-  }, nameField, h("button.btn.btn-sm.btn-secondary", { type: "submit" }, "Speichern"));
+  }, nameField, h("button.btn.btn-sm.btn-outline-secondary", { type: "submit" }, "Speichern"));
   const leute = chat.members.map((x) => member(x) || { handle: x, name: nameOf(x) })
     .sort((a, b) => (b.handle === state.me.handle) - (a.handle === state.me.handle) || a.name.localeCompare(b.name, "de"));
   const liste = h("ul.chat-member-list", leute.map((m) => h("li",
@@ -143,7 +143,7 @@ function gruppe(chat) {
     body: [
       h("section.chat-dlg-block", h("h3", "Name der Gruppe"), umbenennen),
       h("section.chat-dlg-block", h("h3", n === 1 ? "1 Mitglied" : `${n} Mitglieder`), liste,
-        h("button.btn.btn-sm.btn-secondary", { type: "button", disabled: voll, onclick: () => hinzufuegen(chat.id) }, "Leute hinzufügen")),
+        h("button.btn.btn-sm.btn-outline-secondary", { type: "button", disabled: voll, onclick: () => hinzufuegen(chat.id) }, "Leute hinzufügen")),
       h("section.chat-dlg-block", h("button.btn.btn-sm.btn-danger", {
         type: "button",
         onclick: async () => {
@@ -160,7 +160,7 @@ function hinzufuegen(id) {
   const chat = state.chats.get(id);
   if (!chat) return;
   oeffnen(() => {
-    const go = h("button.btn", { type: "submit", disabled: true }, "Hinzufügen");
+    const go = h("button.btn.btn-primary", { type: "submit", disabled: true }, "Hinzufügen");
     const pick = auswahl(chat.members, (chosen) => { go.disabled = !chosen.size; });
     return {
       title: `Zu „${chatTitle(chat)}“ hinzufügen`,

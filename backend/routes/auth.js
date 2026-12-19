@@ -271,11 +271,16 @@ router.post("/profile", loginRequired, (req, res) => {
   users.setDisplayName(req.session.user, name);
   req.session.name = name; // Session sofort nachziehen, nicht erst beim naechsten Login
   users.setEmail(req.session.user, email || null);
-  // Schalter: unangehakte Checkboxen schicken gar nichts mit — fehlt das Feld,
-  // ist er aus. Er steht im selben Formular, also EIN Speichern fuer alles.
-  users.setDeskNotes(req.session.user, req.body.deskNotes === "1");
   req.flash("ok", "Profil gespeichert.");
   res.redirect(`${BASE}/`);
+});
+
+// Darstellung waehlen (Profilmenue, js/core/theme.js) — per fetch, ohne Neuladen
+router.post("/theme", loginRequired, (req, res) => {
+  const t = req.body.theme;
+  if (!require("../theme").WAHLEN.includes(t)) return res.sendStatus(400);
+  users.setTheme(req.session.user, t);
+  res.sendStatus(204);
 });
 
 module.exports = { router, loginRequired, vollAngemeldet };

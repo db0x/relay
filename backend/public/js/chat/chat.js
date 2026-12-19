@@ -9,18 +9,18 @@
 //
 // Frueher war das circles eigene Seite im iframe; die Logik ist von dort
 // uebernommen (circle/client/js/main.js), die Oberflaeche ist Relays.
-import { state, verbinden, on, emit, decryptAll, textOf, circleUrl, fehlerText } from "./zustand.js";
-import { $, initSichtbarkeit, versteckt, hinweis } from "./bausteine.js";
+import { state, verbinden, on, emit, decryptAll, textOf, circleUrl, fehlerText, totalUnread } from "./zustand.js";
+import { $, initSichtbarkeit, hinweis } from "./bausteine.js";
 import { loadKey, unwrapKey, setupKey, dropKey, storeKey } from "./crypto.js";
 import { initListe } from "./liste.js";
 import { initGespraech, zeigeChat, schliesseChat, markRead } from "./gespraech.js";
 import { initDialoge, neuerChat, chatInfo, einstellungen, dialogAuffrischen, dialogSchliessen } from "./dialoge.js";
 import { angekommen, zaehlerMalen, initWorker, pushAbgleichen, beimAntippen } from "./hinweise.js";
-import { attachScrollbar } from "../core/scrollbars.js";
 
 let fenster = null;
+let leitung = null;
 
-// config: { chatWindow } — das Fenster aus core/window.js (zum Aufklappen)
+// config: { chatWindow } — die Ansicht "Chat" aus core/ansichten.js (zum Zeigen)
 export function initChat(config) {
   const el = document.getElementById("chat");
   if (!el) return null;            // circle aus (kein CIRCLE_SECRET): kein Chat
@@ -28,9 +28,8 @@ export function initChat(config) {
 
   if (!globalThis.crypto?.subtle) $("#chat-insecure").hidden = false;
 
-  const net = verbinden();
+  const net = leitung = verbinden();
   initSichtbarkeit();
-  attachScrollbar($("#chat-list-scroll"));
   initListe(oeffneChat);
   initGespraech({ infoOeffnen: chatInfo, zurueck });
   initDialoge();
@@ -39,10 +38,20 @@ export function initChat(config) {
   initWorker();
 
   $("#chat-new").addEventListener("click", neuerChat);
-  $("#chat-settings-btn").addEventListener("click", einstellungen);
-  $("#chat-dnd").addEventListener("click", () => {
+  // Chat-Einstellungen: Eintrag im Profilmenue (js/core/status.js)
+  document.addEventListener("relay:chat-einstellungen", () => {
+    if (!state.me) { hinweis(fehlerText("err.offline"), true); return; }
+    einstellungen();
+  });
+  // Status von Hand (Profilmenue, js/core/status.js): online | abwesend | dnd.
+  // Gilt fuer das Konto, also auf allen Geraeten; "online" heisst: weder
+  // abwesend noch Nicht stoeren — dann entscheidet wieder die Anwesenheit.
+  document.addEventListener("relay:status-setzen", (e) => {
     if (!net.connected) { hinweis(fehlerText("err.offline"), true); return; }
-    net.send({ t: "profile", dnd: !state.me?.dnd });
+    const z = e.detail?.zustand;
+    if (z === "dnd") net.send({ t: "profile", dnd: true });
+    else if (z === "abwesend") net.send({ t: "profile", away: true });
+    else net.send({ t: "profile", dnd: false, away: false });
   });
   $("#chat-unlock").addEventListener("submit", entsperren);
   el.addEventListener("keydown", (e) => {
@@ -69,7 +78,7 @@ function oeffneChat(id) {
   zeigeChat(id);
 }
 
-/** Fenster aufklappen und den Chat zeigen (Mitteilung angetippt). */
+/** In die Ansicht "Chat" wechseln und den Chat zeigen (Mitteilung angetippt). */
 export function oeffneChatFenster(id) {
   if (fenster) fenster.restore();
   if (id && state.chats.has(id)) zeigeChat(id);
@@ -81,13 +90,12 @@ function zurueck() {
   $("#chat-filter").focus({ preventScroll: true });
 }
 
-// Schmal (Telefon oder klein gezogen): nur eine Flaeche auf einmal. Gemessen
-// am Fenster selbst, nicht am Bildschirm — ein schmal gezogenes Fenster am
-// Rechner braucht dasselbe. Die Klasse schaltet das CSS um.
+// Schmal (Telefon oder kleines Browserfenster): nur eine Flaeche auf einmal.
+// Gemessen an der Ansicht selbst. Die Klasse schaltet das CSS um.
 function schmalBeobachten(el) {
   const body = $("#chat-body");
   const ro = new ResizeObserver(() => {
-    if (!body.offsetWidth) return;     // eingeklappt: nichts zu messen
+    if (!body.offsetWidth) return;     // Ansicht verborgen: nichts zu messen
     el.classList.toggle("chat-schmal", body.offsetWidth < 620);
   });
   ro.observe(body);
@@ -111,21 +119,23 @@ function serverVerdrahten(net) {
     ichMalen();
     emit("chats");
     zaehlerMalen();
+    statusMelden();
     if (state.open) {
       if (state.chats.has(state.open)) net.send({ t: "open", chat: state.open });
       else schliesseChat();
     }
-    if (wartenAuf && state.chats.has(wartenAuf)) { zeigeChat(wartenAuf); wartenAuf = null; }
+    if (wartenAuf && state.chats.has(wartenAuf)) { const id = wartenAuf; wartenAuf = null; oeffneChatFenster(id); }
     // Was beim Abreissen unterwegs war, kam womoeglich nie an: markiert,
     // ein Antippen schickt es noch einmal.
     if (!first) {
       for (const p of state.pending.values()) if (p.at < lostAt) { p.failed = true; emit("log", p.chat); }
     }
     $("#chat-conn").hidden = true;
+    statusMelden();
     pushAbgleichen();
   });
 
-  net.on("close", () => { lostAt = Date.now(); $("#chat-conn").hidden = false; });
+  net.on("close", () => { lostAt = Date.now(); $("#chat-conn").hidden = false; statusMelden(); });
 
   net.on("members", (msg) => {
     setMembers(msg.members);
@@ -137,6 +147,7 @@ function serverVerdrahten(net) {
     state.chats = new Map(msg.chats.map((c) => [c.id, c]));
     emit("chats");
     zaehlerMalen();
+    statusMelden();
     if (state.open && !state.chats.has(state.open)) schliesseChat();
   });
 
@@ -144,6 +155,7 @@ function serverVerdrahten(net) {
     state.chats.set(msg.chat.id, msg.chat);
     emit("chats");
     zaehlerMalen();
+    statusMelden();
     dialogAuffrischen();
   });
 
@@ -153,6 +165,7 @@ function serverVerdrahten(net) {
     if (state.open === msg.chat) { dialogSchliessen(); schliesseChat(); }
     emit("chats");
     zaehlerMalen();
+    statusMelden();
   });
 
   // Ein neuer Chat ist da (eben selbst angelegt): gleich hinein.
@@ -207,6 +220,7 @@ function serverVerdrahten(net) {
     state.me.name = msg.name;
     state.me.avatar = msg.avatar;
     state.me.dnd = msg.dnd;
+    state.me.away = msg.away;
     const mine = state.members.get(state.me.handle);
     if (mine) { mine.name = msg.name; mine.avatar = msg.avatar; }
     ichMalen();
@@ -232,12 +246,7 @@ function setMembers(list) {
 }
 
 function ichMalen() {
-  const dnd = $("#chat-dnd");
-  const an = !!state.me?.dnd;
-  dnd.setAttribute("aria-pressed", String(an));
-  const text = an ? "Nicht stören ausschalten" : "Nicht stören einschalten";
-  dnd.dataset.tip = text;
-  dnd.setAttribute("aria-label", text);
+  statusMelden();
 }
 
 // --- Schluessel -----------------------------------------------------------
@@ -253,6 +262,7 @@ async function schluesselAusBrowser() {
 
 function setKey(key) {
   state.key = key;
+  statusMelden();
   state.texts.clear();
   $("#chat-unlock").hidden = true;
   emit("key");
@@ -308,8 +318,11 @@ async function entsperren(e) {
 }
 
 // --- Anwesenheit ----------------------------------------------------------
-// Aktiv oder abwesend: abwesend ist, wer den Chat nicht vor sich hat (Tab im
-// Hintergrund, Fenster eingeklappt) oder 5 Minuten nichts getan hat. Nur
+// Aktiv oder abwesend: abwesend ist, wessen Relay-Tab im Hintergrund liegt oder
+// wer 5 Minuten nichts getan hat. Eine andere Ansicht vorn (Dateien, Board)
+// zaehlt NICHT als abwesend — der Status steht am eigenen Avatar, und wer in
+// Relay arbeitet, ist da. (Gelesen-Markierung und Hinweise haengen weiter an
+// der Chat-Ansicht, siehe versteckt() in bausteine.js.) Nur
 // Wechsel gehen raus — und nach jedem Wiederanlauf einmal, weil der Server
 // eine neue Verbindung als aktiv beginnt.
 const IDLE_MS = 5 * 60 * 1000;
@@ -320,10 +333,11 @@ function initAnwesenheit(net) {
   const setze = (jetzt) => {
     if (jetzt === idle) return;
     idle = jetzt;
+    statusMelden();
     if (net.connected) net.send({ t: "presence", idle });
   };
   const beruehrt = () => {
-    if (versteckt()) return;
+    if (document.hidden) return;
     setze(false);
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => setze(true), IDLE_MS);
@@ -336,10 +350,27 @@ function initAnwesenheit(net) {
     const now = Date.now();
     if (now - moved > 10000) { moved = now; beruehrt(); }
   }, { passive: true });
-  on("sichtbar", (ja) => { if (ja) beruehrt(); else { clearTimeout(idleTimer); setze(true); } });
-  if (versteckt()) setze(true); else beruehrt();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) beruehrt(); else { clearTimeout(idleTimer); setze(true); }
+  });
+  if (document.hidden) setze(true); else beruehrt();
 }
 
 function sendePresence(net) {
   if (idle) net.send({ t: "presence", idle: true });
+}
+
+// --- Status fuer die Fusszeile ---------------------------------------------
+// Verbindung, eigener Zustand, Ungelesenes — als Ereignis am Dokument, damit
+// die Fusszeile (js/core/status.js) nichts vom Chat-Innenleben wissen muss.
+function statusMelden() {
+  document.dispatchEvent(new CustomEvent("relay:chat", { detail: {
+    verbunden: !!leitung?.connected && !!state.me,
+    dnd: !!state.me?.dnd,
+    // von Hand gesetzt (gilt ueberall) oder von selbst (Tab hinten, 5 Minuten still)
+    abwesend: idle || !!state.me?.away,
+    abwesendGesetzt: !!state.me?.away,
+    gesperrt: !!state.me && !state.key,
+    ungelesen: state.me ? totalUnread() : 0,
+  } }));
 }

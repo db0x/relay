@@ -3,7 +3,7 @@
 // Unabhaengig vom ToDo-Schalter — auch eine Notiz ohne ToDo hat einen Status.
 // Gesetzt wird er an zwei Stellen: in der Detailzeile des Notiz-Dialogs
 // (Auswahlbox, laeuft ueber den normalen Speichern-Weg) und per Rechtsklick
-// auf ein Desktop-Icon (dieses Modul, sofortiger POST ohne Neuladen).
+// auf eine Board-Karte (dieses Modul, sofortiger POST ohne Neuladen).
 //
 // ACHTUNG: Zwillinge im Backend — die Labels stehen ebenso in
 // routes/notes.js (STATUS_PILL, fuer den PDF-Export), die gueltigen Werte in
@@ -33,9 +33,8 @@ export function statusBadge(value) {
   return el;
 }
 
-// "Erledigt"-Icons bleiben liegen, treten aber optisch zurueck.
-// Gilt fuer JEDE Darstellung derselben Notiz — Desktop-Icon und Board-Karte
-// koennen gleichzeitig sichtbar sein und muessen denselben Stand zeigen.
+// "Erledigt"-Karten bleiben liegen, treten aber optisch zurueck.
+// Gilt fuer JEDE Darstellung derselben Notiz (Board-Karte, Listen-Icon).
 function paintNoteIcons(owner, rel, value) {
   document.querySelectorAll(".note-open").forEach(function (el) {
     if (el.dataset.owner !== owner || el.dataset.rel !== rel) return;

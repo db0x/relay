@@ -22,7 +22,7 @@ const foldersort = require("../foldersort");
 const { accessFor } = require("../access");
 const { secureFilename, securePath, encPath, dirFor, pathFor, walkDirs, walkFiles } = require("../storage");
 const { BLANKS, BASE, DOCTYPE, IMAGE_TYPES, VIDEO_TYPES, AUDIO_TYPES, MAX_UPLOAD_MB } = require("../config");
-const { formatDate, formatDuration, NOTE_RE, labelFromName } = require("../format");
+const { formatDate, formatRelative, formatDuration, formatSize, NOTE_RE, labelFromName } = require("../format");
 const { loginRequired } = require("./auth");
 
 const router = express.Router();
@@ -33,10 +33,6 @@ const router = express.Router();
 // mehrere Gigabyte. Wer mehr auf einmal braucht, laedt zweimal. Die
 // Oberflaeche kennt den Wert ueber data-max-files und prueft schon vorab.
 const MAX_UPLOAD_FILES = 50;
-
-// Fenster des "Desktops", deren Lage/Zustand je Nutzer gemerkt wird
-// (desktop_layout). Neue Ansicht -> hier eintragen.
-const WINDOW_KEYS = ["page", "board", "chat", "editor"];
 
 // Marke am ?p=-Parameter, die einen Pfad IN DER BIBLIOTHEK kennzeichnet
 // ("?p=lib:Filme/2024"). Eigene Ordner und Bibliotheksordner teilen sich
@@ -121,12 +117,11 @@ function labelFor(name, owner, metaTitle) {
   return labelFromName(name);
 }
 
-// Dateigroesse menschenlesbar (deutsche Schreibweise: Komma als Dezimaltrenner)
-function formatSize(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toLocaleString("de-DE", { maximumFractionDigits: 1 })} KB`;
-  return `${(kb / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB`;
+// "12 Elemente" / "1 Element" / "leer" — fuer Ordner statt einer Groesse
+function anzahlElemente(abs) {
+  let n = 0;
+  try { n = fs.readdirSync(abs).length; } catch (e) { return ""; }
+  return n === 0 ? "leer" : n === 1 ? "1 Element" : `${n} Elemente`;
 }
 
 // Notiz-Angaben fuer die Dateiliste, aus EINEM Meta-Zugriff: das ToDo-Badge
@@ -144,42 +139,6 @@ function noteInfoFor(owner, relpath, isNote) {
     noteColor: m.color || "",
     noteDark: notemeta.isDark(m.color),
   };
-}
-
-// Notiz-Icons fuer den "Desktop" (freie Bereiche neben der Liste): alle als
-// ToDo markierten Notizen — eigene UND geteilte — global (ordnerunabhaengig),
-// jeweils mit gemerkter Position (falls der Nutzer das Icon verschoben hat).
-function desktopNotesFor(me) {
-  // Je Nutzer abschaltbar (Mein Konto). Aus heisst: gar nichts liefern — die
-  // Notizen selbst bleiben unberuehrt, sie liegen weiter im Board und in der
-  // Liste, und die gemerkten Icon-Positionen ueberstehen das Ausschalten.
-  const u = users.get(me);
-  if (u && !u.desk_notes) return [];
-  const posRows = notemeta.desktopPositions(me);
-  const posOf = (owner, filename) => {
-    const r = posRows.find((p) => p.owner === owner && p.filename === filename);
-    return r ? { x: r.x, y: r.y } : null;
-  };
-  const out = [];
-  // status: Erledigte Icons bleiben liegen, werden aber gedaempft dargestellt
-  // (index.css) — und das Kontextmenue braucht den aktuellen Wert
-  const add = (owner, filename, canedit, color, status, title) => {
-    if (!/\.md$/i.test(filename) || !fs.existsSync(pathFor(owner, filename))) return;
-    out.push({
-      owner, relpath: filename, label: labelFor(filename, owner, title), canedit,
-      isOwner: owner === me, // fremde Notizen bekommen das Freigabe-Overlay
-      pos: posOf(owner, filename), color: color || "", dark: notemeta.isDark(color),
-      status: notemeta.normalizeStatus(status),
-    });
-  };
-  // eigene ToDo-Notizen (alle Ordner)
-  notemeta.listTodos(me).forEach((n) => add(me, n.filename, true, n.color, n.status, n.title));
-  // an mich freigegebene ToDo-Notizen
-  shares.listForUser(me).forEach((s) => {
-    const m = notemeta.get(s.owner, s.filename);
-    if (m.isTodo) add(s.owner, s.filename, s.perm === "edit", m.color, m.status, m.title);
-  });
-  return out;
 }
 
 // Notizen fuers Board: ALLE sichtbaren (eigene + freigegebene), unabhaengig
@@ -286,7 +245,7 @@ router.get("/", loginRequired, (req, res) => {
       name, label: labelFor(relpath, owner), isNote: /\.md$/i.test(name),
       isImage: isImageName(name), isVideo: isVideoName(name), isAudio: isAudioName(name),
       icon: iconFor(name), sizeBytes: st.size, mtime: st.mtimeMs,
-      size: formatSize(st.size), modified: formatDate(st.mtimeMs),
+      size: formatSize(st.size), modified: formatRelative(st.mtimeMs), modifiedFull: formatDate(st.mtimeMs),
     };
   };
 
@@ -296,11 +255,13 @@ router.get("/", loginRequired, (req, res) => {
 
   // Unterordner im aktuellen Ordner
   const folders = entries.filter((e) => e.isDirectory()).map((e) => {
-    const st = fs.statSync(path.join(curAbs, e.name));
+    const abs = path.join(curAbs, e.name);
+    const st = fs.statSync(abs);
     return {
       name: e.name, label: e.name, relpath: cur ? `${cur}/${e.name}` : e.name, isDir: true,
-      icon: "folder", sizeBytes: -1, size: "—", mtime: st.mtimeMs,
-      modified: formatDate(st.mtimeMs),
+      // Statt "—": was drinliegt. Ein readdir je Unterordner, ohne Rekursion.
+      icon: "folder", sizeBytes: -1, size: anzahlElemente(abs), mtime: st.mtimeMs,
+      modified: formatRelative(st.mtimeMs), modifiedFull: formatDate(st.mtimeMs),
       owner: me, ownerName: req.session.name, isOwner: true, perm: "owner",
       shares: [], availableUsers: [],
     };
@@ -357,8 +318,9 @@ router.get("/", loginRequired, (req, res) => {
     // Download — genau wie eigene Dateien, nur ohne Bearbeiten
     isDoc: !isDir && isDocName(name),
     sizeBytes: isDir ? -1 : sizeBytes,
-    size: isDir ? "—" : formatSize(sizeBytes),
-    mtime, modified: formatDate(mtime),
+    // Bibliotheksordner: kein Zaehlen (liegt oft auf dem NAS, jeder Blick kostet)
+    size: isDir ? "" : formatSize(sizeBytes),
+    mtime, modified: formatRelative(mtime), modifiedFull: formatDate(mtime),
     owner: "", ownerName: "", isOwner: false, perm: "view",
     shares: [], availableUsers: [], todo: null, noteColor: "", noteDark: false,
     // Fertige Links: die Bibliothek haengt an eigenen Routen (routes/media.js),
@@ -429,7 +391,7 @@ router.get("/", loginRequired, (req, res) => {
     : (cur ? `&p=${encodeURIComponent(cur)}` : "");
   const defaultDir = { name: "asc", size: "desc", date: "desc" };
   const columns = [
-    { key: "name", label: "Datei", cls: "" },
+    { key: "name", label: "Name", cls: "" },
     { key: "size", label: "Größe", cls: "col-size" },
     { key: "date", label: "Geändert", cls: "col-date" },
   ].map((c) => {
@@ -483,33 +445,25 @@ router.get("/", loginRequired, (req, res) => {
     // Wir stehen IN der Bibliothek: dort gibt es nichts hochzuladen und
     // keinen Ordner anzulegen (file-list.ejs blendet die Aktionen aus).
     libMode: inLib,
-    // frei platzierbare Notiz-Icons neben der Liste (ordnerunabhaengig sichtbar)
-    // Schalter aus "Mein Konto": liegen die Notiz-Icons auf dem Desktop?
-    deskNotes: !!(users.get(me) || {}).desk_notes,
     // <symbol> der Notiz-Icons, erzeugt aus public/img/note.svg
     noteSymbol: noteicon.symbolMarkup(),
-    desktopNotes: desktopNotesFor(me),
-    // gemerkte Position der frei verschiebbaren Dokumentenliste (oder null)
-    pageLayout: notemeta.getLayout(me, "page"),
-    // Notiz-Board: alle sichtbaren Notizen nach Bearbeitungsstand gruppiert,
-    // plus die gemerkte Fensterlage (Default: eingeklappt, siehe board.ejs)
+    // Notiz-Board: alle sichtbaren Notizen nach Bearbeitungsstand gruppiert
     boardNotes: boardNotesFor(me),
-    boardLayout: notemeta.getLayout(me, "board"),
-    // Chat (Messenger circle im iframe): gemerkte Fensterlage (Default
-    // eingeklappt, siehe partials/chat.ejs). Ohne CIRCLE_SECRET gibt es ihn
-    // nicht — dann weder Fenster noch Knopf.
+    // Chat (circle). Ohne CIRCLE_SECRET gibt es ihn nicht — dann weder
+    // Ansicht noch Knopf.
     circleAn: circle.AN,
-    chatLayout: notemeta.getLayout(me, "chat"),
-    // Editor-Fenster: nur Lage und Groesse werden gemerkt. WELCHES Dokument
-    // offen war, bewusst nicht — nach einem Neuladen faengt man mit leerem
-    // Fenster an (der iframe wird erst im Browser befuellt).
-    editorLayout: notemeta.getLayout(me, "editor"),
     // offene Benachrichtigungen (Glocke am Avatar + Uebersicht)
     notifications: notificationsFor(me),
+    // Fusszeile: was die eigenen Dateien insgesamt belegen (Familienmassstab,
+    // das rekursive Aufsummieren ist billig genug — wie in der Nutzerverwaltung)
+    speicherBelegt: formatSize(walkFiles(userDir)
+      .reduce((sum, rel) => sum + fs.statSync(path.join(userDir, rel)).size, 0)),
     allDirs: walkDirs(userDir).sort((a, b) => a.localeCompare(b, "de", { sensitivity: "base" })),
     user: req.session.name,
     me,
     hasAvatar: avatars.has(me),
+    // eigenes Handle (Chat) fuers Profilmenue — dort mit Kopieren-Knopf
+    meinHandle: (users.get(me) || {}).handle || "",
     // Personen-Auswahl im Notiz-Dialog: alle Nutzer AUSSER Admins (die
     // arbeiten nur administrativ) — anders als bei otherUsers ist man selbst
     // hier dabei. hasAvatar fuer die minimalistische Lese-Ansicht.
@@ -590,27 +544,6 @@ router.get("/fileicon/:ext", loginRequired, (req, res) => {
   const ext = String(req.params.ext || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 16);
   res.set("Cache-Control", "public, max-age=86400");
   res.redirect(`${BASE}/static/img/${iconFor(`x.${ext}`)}.svg`);
-});
-
-// Position eines frei verschiebbaren UI-Elements merken (aktuell nur die
-// Dokumentenliste, key="page") — je Nutzer
-// minimized (optional) klappt die Karte zum Taskleisten-Icon ein. Position
-// wird immer mitgeschickt, damit sie beim Wiederherstellen erhalten bleibt.
-router.post("/desktop/layout", loginRequired, express.json(), (req, res) => {
-  const b = req.body || {};
-  const key = String(b.key || "");
-  const x = Number(b.x), y = Number(b.y);
-  // Whitelist statt freier Schluessel: jedes Fenster des Desktops hat einen
-  // festen Namen (js/core/window.js). Weitere Ansichten hier ergaenzen.
-  if (!WINDOW_KEYS.includes(key) || !Number.isFinite(x) || !Number.isFinite(y))
-    return res.sendStatus(400);
-  // Groesse ist optional (nur wer gezogen hat, schickt sie) und wird auf
-  // brauchbare Masse geklemmt: der Wert kommt aus dem Browser.
-  const masse = (v) => (Number.isFinite(Number(v)) && Number(v) > 0
-    ? Math.min(Math.round(Number(v)), 10000) : null);
-  notemeta.setLayout(req.session.user, key, x, y, b.minimized === true,
-    masse(b.w), masse(b.h));
-  res.sendStatus(204);
 });
 
 // --- Benachrichtigungen ----------------------------------------------

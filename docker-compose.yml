@@ -44,6 +44,8 @@ services:
       # (Zusammenbau passiert in config.js — Compose kann keine verschachtelten
       # Defaults, die auf allen Versionen funktionieren)
       - PUBLIC_DS_URL=${PUBLIC_DS_URL:-}
+      - TZ=${TZ:-Europe/Berlin}                         # Uhrzeiten in der Oberflaeche ("Heute, 11:00"); Node rechnet mit eigenen ICU-Zonendaten
+      - DS_DURCHREICHEN=${DS_DURCHREICHEN:-}            # 1 = Relay reicht den DS selbst unter /ds durch (ohne nginx, z.B. lokal; siehe dsdurchreichen.js)
       - SERVER_HOST=${SERVER_HOST}
       - DS_PORT=${DS_PORT:-5000}
       - HOST_INTERNAL=http://backend:5000               # DocumentServer -> uns

@@ -14,6 +14,7 @@ import { bindDocLinks } from "./doclinks.js";
 import { initMention } from "./mention.js";
 import { initNetz } from "./netz.js";
 import { istMobil } from "../core/mobil.js";
+import { oeffneImEditor } from "../files/editor-view.js";
 
 // baseUrl: Basis-URL der Notiz-Endpunkte (.../notes/create ohne den Suffix).
 // Rueckgabe: { openNote } — von notes.js an das Hover-/Klick-Modul weitergereicht.
@@ -155,12 +156,6 @@ export function initNoteDialog(baseUrl) {
         "Ctrl-I": function () { mdActions.italic(); },
       },
     };
-    // Eigene Bildlaufleiste statt der nativen (Addon vendor/cm-scrollbars.js,
-    // Optik in index.css) — die native ist auf vielen Systemen unsichtbar,
-    // siehe core/scrollbars.js. Nur setzen, wenn das Addon wirklich da ist:
-    // ein unbekanntes Modell laesst CodeMirror werfen.
-    if (CodeMirror.scrollbarModel && CodeMirror.scrollbarModel.overlay)
-      opts.scrollbarStyle = "overlay";
     noteCM = CodeMirror.fromTextArea(noteText, opts);
     noteCM.on("change", onNoteChange);
     // Kuerzel wie :) beim Tippen ersetzen — erst jetzt moeglich, der Editor
@@ -298,7 +293,7 @@ export function initNoteDialog(baseUrl) {
   }
   function noteDrag(handle, onMove) {
     handle.addEventListener("pointerdown", function (e) {
-      // Dieselbe Regel wie bei den Fenstern (core/window.js): formatfuellend
+      // Auf dem Telefon ist der Dialog formatfuellend, und formatfuellend
       // heisst weder verschiebbar noch skalierbar. Wichtiger als die fehlende
       // Wirkung ist das preventDefault am Ende — ohne diesen Ausstieg wuerde
       // jeder Wisch ueber die Kopfzeile abgefangen statt zu rollen.
@@ -367,10 +362,15 @@ export function initNoteDialog(baseUrl) {
     });
   }
   if (notePdfBtn) {
-    // oeffnet das gerenderte PDF im Euro-Office-Viewer — im SELBEN Tab
-    // (wie das normale Datei-Oeffnen), nicht in einem neuen
+    // oeffnet das gerenderte PDF im Euro-Office-Viewer — in der Ansicht
+    // "Dokument", genau wie eine PDF-Datei aus der Liste (frueher als ganze
+    // Seite: ohne Telefon-Fassung, Zoom und Relays Kopf). Der Notizdialog geht
+    // dabei zu, sonst laege er ueber dem Dokument.
     notePdfBtn.addEventListener("click", function () {
-      if (noteExportUrl) window.location.assign(noteExportUrl);
+      if (!noteExportUrl) return;
+      var titel = ((noteTitleEl && noteTitleEl.textContent.trim()) || "Notiz").replace(/\.md$/i, "");
+      noteDlg.close();
+      oeffneImEditor(noteExportUrl, titel + ".pdf");
     });
   }
 
@@ -486,11 +486,11 @@ export function initNoteDialog(baseUrl) {
   });
 
   // Alle "Neue Notiz"-Ausloeser: der Knopf im Board-Kopf und der Eintrag im
-  // Anwendungs-Menue der Topbar. Beide tragen .note-new — ueber die Klasse
+  // "Neu"-Menue der Kopfleiste. Beide tragen .note-new — ueber die Klasse
   // statt ueber eine id, weil es mehr als einen gibt.
   document.querySelectorAll(".note-new").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      closeMenus(); // falls der Ausloeser im Anwendungs-Menue sitzt
+      closeMenus(); // falls der Ausloeser im "Neu"-Menue sitzt
       openNote("Neue Notiz", "# Titel\n\n", noteCreateAction, true, true);
       // "Titel" vorselektieren: lostippen ersetzt das Platzhalterwort
       if (noteCM) noteCM.setSelection({ line: 0, ch: 2 }, { line: 0, ch: 7 });

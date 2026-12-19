@@ -1,0 +1,19 @@
+<%# Die Fusszeile: Status. Links, was die gerade gezeigte Ansicht betrifft
+    (Ordnerinhalt, belegter Speicher), in der Mitte laufende Vorgaenge
+    (Hochladen, Speichern), rechts Chat-Zustand und Version. Befuellt von
+    js/core/status.js — serverseitig steht nur, was ohne Javascript stimmt. %>
+<footer class="relay-fuss border-top bg-body-tertiary">
+  <div class="container-fluid d-flex align-items-center gap-3 small">
+    <span class="fuss-teil" id="fuss-ansicht"></span>
+    <span class="fuss-teil d-none d-md-inline" id="fuss-speicher"></span>
+    <span class="fuss-teil fuss-aufgaben ms-auto" id="fuss-aufgaben" aria-live="polite"></span>
+    <% if (locals.circleAn) { %>
+    <button type="button" class="fuss-teil fuss-chat" id="fuss-chat" data-ansicht="chat"
+            aria-label="Zum Chat">
+      <span class="fuss-punkt" aria-hidden="true"></span><span class="fuss-chat-text">Chat</span>
+    </button>
+    <% } %>
+    <span class="fuss-teil text-body-secondary d-none d-sm-inline"
+          title="<%= appName %> v<%= version %>"><%= appName %> · v<%= version %></span>
+  </div>
+</footer>

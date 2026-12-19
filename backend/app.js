@@ -24,6 +24,7 @@ const { SqliteStore } = require("./sessionstore");
 const { csrfSchutz } = require("./csrf");
 const scratch = require("./scratch");
 const circle = require("./circle");
+const dsDurchreichen = require("./dsdurchreichen");
 const internal = require("./internal");
 
 const app = express();
@@ -47,6 +48,11 @@ app.use((req, res, next) => {
   res.status(503).render("maintenance", { appName: APP_NAME });
 });
 
+// --- DocumentServer unter <BASE>/ds (nur mit DS_DURCHREICHEN=1) ---------
+// VOR helmet: Relays Sicherheitsrichtlinie gilt nicht fuer den Editor, der
+// bringt seine eigenen Kopfzeilen mit (dsdurchreichen.js erklaert das Warum).
+app.use(dsDurchreichen.httpDurchreichen);
+
 // --- Sicherheits-Kopfzeilen ---------------------------------------------
 // Pro Antwort eine Einmal-Kennung (nonce) fuer die drei Inline-<script>-Bloecke
 // (login.ejs und die zwei JSON-Datenbloecke in edit.ejs). Damit kann die
@@ -59,7 +65,8 @@ app.use((req, res, next) => {
 
 // Der DocumentServer liefert api.js und den Editor-iframe — seine Herkunft
 // muss in der Richtlinie stehen. Bei Setups ohne gesetzten SERVER_HOST kann
-// die URL unbrauchbar sein; dann bleibt es bei 'self'.
+// die URL unbrauchbar sein; dann bleibt es bei 'self'. Beim Durchreichen ist
+// sie relativ (eigene Herkunft) — new URL wirft, und 'self' deckt sie ab.
 let dsOrigin = "";
 try { dsOrigin = new URL(PUBLIC_DS).origin; } catch (e) { /* egal */ }
 const dsQuelle = dsOrigin ? [dsOrigin] : [];
@@ -202,6 +209,9 @@ app.use((req, res, next) => {
   next();
 });
 
+// Darstellung (hell/dunkel/system) fuer alle Vorlagen — braucht die Sitzung
+app.use(require("./theme").themeLocals);
+
 // Messenger: NACH der Session (er braucht den angemeldeten Nutzer), aber VOR
 // dem CSRF-Schutz — circle schuetzt sich selbst: er nimmt nur JSON an, und
 // das kann eine fremde Seite ohne CORS-Freigabe nicht schicken.
@@ -275,6 +285,10 @@ users.ready.then(() => {
   circleAblageVorbereiten();
   internal.starten();
   const server = app.listen(5000, "0.0.0.0", () => console.log(`backend listening on :5000 (base "${BASE || "/"}")`));
-  // WebSockets laufen an Express vorbei — circle.js nimmt sie selbst an.
-  server.on("upgrade", circle.upgrade);
+  // WebSockets laufen an Express vorbei: erst der DocumentServer (nur mit
+  // DS_DURCHREICHEN), alles andere nimmt circle.js an.
+  server.on("upgrade", (req, socket, head) => {
+    if (dsDurchreichen.upgrade(req, socket, head)) return;
+    circle.upgrade(req, socket, head);
+  });
 });

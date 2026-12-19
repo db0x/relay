@@ -9,7 +9,7 @@
 <% allUsers.forEach(function(u, i){ %>
 <%# xwide: der Baum traegt jetzt rechts ein Namensfeld, in 380px waere die
     Ordnerspalte auf ein paar Zeichen zusammengedrueckt %>
-<dialog id="dlg-lib-<%= i %>" class="dialog dialog-xwide dialog-glass">
+<dialog id="dlg-lib-<%= i %>" class="dialog dialog-xwide">
   <header class="dialog-head">
     <img src="<%= base %>/static/img/library.svg" alt="" width="22" height="22">
     <h2>Bibliothek für <%= u.display_name %></h2>
@@ -96,7 +96,7 @@
       <%= u.display_name %> in der obersten Ebene der Dateiliste — unter dem
       Namen rechts, falls dort einer steht. Der gilt nur für
       <%= u.display_name %>; im Dateisystem ändert sich nichts.</p>
-    <button class="btn btn-sm dialog-action">Zugriff speichern</button>
+    <button class="btn btn-primary btn-sm dialog-action">Zugriff speichern</button>
   </form>
   <% } %>
 </dialog>
@@ -130,7 +130,7 @@
 </dialog>
 <% } %>
 <% }); %>
-<dialog id="dlg-users" class="dialog dialog-xwide dialog-glass">
+<dialog id="dlg-users" class="dialog dialog-xwide">
   <header class="dialog-head">
     <img src="<%= base %>/static/img/relay.svg" alt="" width="22" height="22">
     <h2>Nutzerverwaltung</h2>
@@ -244,7 +244,7 @@
       </div>
       <div class="user-create-foot">
         <label class="check"><input type="checkbox" name="admin" value="1"> Admin</label>
-        <button class="btn btn-sm">Nutzer anlegen</button>
+        <button class="btn btn-primary btn-sm">Nutzer anlegen</button>
       </div>
     </form>
   </div>
