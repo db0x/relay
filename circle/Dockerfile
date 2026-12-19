@@ -1,5 +1,5 @@
 # circle - the messenger behind Relay: HTTP + WebSocket server, no build step, five dependencies (ws, @noble/post-quantum, bootstrap's stylesheet, overlayscrollbars, the Manrope font).
-FROM node:24-alpine
+FROM node:25-alpine
 
 ENV NODE_ENV=production
 WORKDIR /app
