@@ -48,12 +48,32 @@ updates:
     commit-message:
       prefix: "deps(tests)"
 
+  # --- circle (Chat-Server unter circle/) -------------------------------
+  # Eigenes package.json und eigenes Lockfile (npm ci im Image). Gleiche
+  # Regeln wie beim Backend: Kleinkram gebuendelt, Hauptversionen einzeln.
+  # Wichtig hier vor allem ws (WebSocket, aus dem Internet erreichbar) und
+  # @noble/post-quantum (die Kryptografie des Chats).
+  - package-ecosystem: npm
+    directory: /circle
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    open-pull-requests-limit: 3
+    groups:
+      kleinkram:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps(circle)"
+
   # --- Basis-Images der Dockerfiles ------------------------------------
   # Faengt das, was der naechtliche Neubau NICHT faengt: einen Sprung der
   # Node-Hauptversion (node:24-slim -> node:26-slim). `--pull` holt nur
   # neue Staende DESSELBEN Tags.
   - package-ecosystem: docker
-    directories: [/backend, /documentserver]
+    directories: [/backend, /documentserver, /circle]
     schedule:
       interval: monthly
     commit-message:
