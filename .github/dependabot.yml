@@ -76,6 +76,14 @@ updates:
     directories: [/backend, /documentserver, /circle]
     schedule:
       interval: monthly
+    # Keine Spruenge der Node-HAUPTversion als PR: ungerade Versionen
+    # (25, 27, ...) bekommen keinen Langzeitsupport und kaemen trotzdem jedes
+    # Mal; Patches desselben Tags holt ohnehin der naechtliche Neubau
+    # (--pull). Der Wechsel auf die naechste LTS (node:26) ist ein bewusster
+    # eigener Schritt — Dockerfiles von backend und circle gemeinsam.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "docker"
 
