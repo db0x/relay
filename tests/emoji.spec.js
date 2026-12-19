@@ -15,7 +15,6 @@ function editorText(page) {
 
 // Notiz-Dialog oeffnen und den Editor leeren
 async function openEmptyEditor(page) {
-  if (await page.locator("#board.page-min").count()) await page.click("#board-toggle");
   await openApp(page, ".note-new");
   await expect(page.locator("#dlg-note")).toBeVisible();
   await page.click(".CodeMirror");

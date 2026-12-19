@@ -1,102 +1,67 @@
-// Anwendungs-Menue am Logo in der Titelleiste.
+// Kopfleiste: Logo, Ansichten (Dateien | Board | Chat | Dokument), Suche,
+// "+ Neu" und das Profilmenue.
 //
-// Frueher fuehrten Logo UND Name zur Startseite. Jetzt teilt sich das auf:
-// der Name laedt weiter neu, das Logo oeffnet ein Menue mit den Anwendungen
-// und ihren Aktionen (48px-Icons mit Tooltip, bewusst ohne "+"-Overlay).
-// Die Eintraege tragen dieselben Haken wie die Knoepfe in den Fenster-
-// Titelleisten (data-create bzw. .note-new) und laufen ueber deren Handler.
+// Relay hat keine Fenster mehr. Zwischen Kopf- und Fusszeile ist immer genau
+// EINE Ansicht zu sehen (js/core/ansichten.js); gestartet wird immer in den
+// Dateien. "+ Neu" traegt dieselben Haken wie frueher das Anwendungs-Menue
+// (data-create bzw. .note-new) und laeuft ueber deren Handler.
 const { test, expect } = require("@playwright/test");
-const { loginAsAdmin, waitAppReady } = require("./helpers/relay");
+const { loginAsAdmin, waitAppReady, uniqueName, createUser, logout, login } = require("./helpers/relay");
 
 const BTN = "#app-menu-btn";
 const PANEL = "#app-panel";
 
-test.describe("Anwendungs-Menue", () => {
+test.describe("Kopfleiste", () => {
   test.beforeEach(async ({ page }) => {
     await loginAsAdmin(page);
     await waitAppReady(page);
   });
 
-  test("der Name bleibt der Link zur Startseite, das Logo wird zum Knopf",
-    async ({ page }) => {
-      await expect(page.locator("a.brand")).toHaveAttribute("href", /\/$/);
-      // das Logo steckt NICHT mehr im Link, sondern im Menue-Knopf
-      await expect(page.locator("a.brand img")).toHaveCount(0);
-      await expect(page.locator(`${BTN} img`)).toHaveCount(1);
-    });
+  test("Logo und Name fuehren zur Uebersicht", async ({ page }) => {
+    await expect(page.locator("a.navbar-brand")).toHaveAttribute("href", /\/$/);
+    await expect(page.locator("a.navbar-brand img")).toHaveCount(1);
+  });
 
-  test("es zeigt die Anwendungen mit ihren Aktionen", async ({ page }) => {
+  test("Relay startet in den Dateien, genau eine Ansicht ist zu sehen", async ({ page }) => {
+    await expect(page.locator("#page")).toBeVisible();
+    await expect(page.locator("#page-toggle")).toHaveAttribute("aria-current", "page");
+    const sichtbar = await page.locator("#ansichten > .ansicht:visible").count();
+    expect(sichtbar).toBe(1);
+    // ohne offenes Dokument gibt es keinen Dokument-Knopf
+    await expect(page.locator("#editor-toggle")).toBeHidden();
+  });
+
+  test("die Knoepfe schalten die Ansicht, Alt+Ziffer ebenso", async ({ page }) => {
+    await page.click("#board-toggle");
+    await expect(page.locator("#board")).toBeVisible();
+    await expect(page.locator("#page")).toBeHidden();
+    await expect(page.locator("body")).toHaveAttribute("data-ansicht", "board");
+
+    await page.keyboard.press("Alt+1");
+    await expect(page.locator("#page")).toBeVisible();
+    await expect(page.locator("#board")).toBeHidden();
+    await page.keyboard.press("Alt+2");
+    await expect(page.locator("#board")).toBeVisible();
+  });
+});
+
+test.describe("„+ Neu“", () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAsAdmin(page);
+    await waitAppReady(page);
+  });
+
+  test("es bietet die drei Dokumentarten und die Notiz an", async ({ page }) => {
     await expect(page.locator(PANEL)).toBeHidden();
     await page.click(BTN);
     await expect(page.locator(PANEL)).toBeVisible();
     await expect(page.locator(BTN)).toHaveAttribute("aria-expanded", "true");
-
-    await expect(page.locator(`${PANEL} .app-group-title`))
-      .toHaveText(["Euro-Office", "Notizen"]);
-    await expect(page.locator(`${PANEL} .app-btn`)).toHaveCount(4);
-    // jeder Eintrag hat einen Tooltip …
-    for (const [sel, tip] of [
-      ['[data-create="docx"]', "Neues Textdokument"],
-      ['[data-create="xlsx"]', "Neue Tabelle"],
-      ['[data-create="pptx"]', "Neue Präsentation"],
-      [".note-new", "Neue Notiz"],
-    ]) {
-      await expect(page.locator(`${PANEL} ${sel}`)).toHaveAttribute("data-tip", tip);
-    }
-    // … und ein 48px-Icon
-    const groesse = await page.locator(`${PANEL} .app-btn img`).first()
-      .evaluate((el) => el.getBoundingClientRect());
-    expect(Math.round(groesse.width)).toBe(48);
-    expect(Math.round(groesse.height)).toBe(48);
-  });
-
-  test("die Kategorien tragen ihr Anwendungs-Icon", async ({ page }) => {
-    await page.click(BTN);
-    const icons = await page.locator(`${PANEL} .app-group-title img`)
-      .evaluateAll((els) => els.map((e) => e.getAttribute("src").split("/").pop().split("?")[0]));
-    expect(icons).toEqual(["euro-office.svg", "relay.svg"]);
-  });
-
-  test("jedes Icon hat eine Unterschrift, keine davon abgeschnitten",
-    async ({ page }) => {
-      await page.click(BTN);
-      await expect(page.locator(`${PANEL} .app-label`))
-        .toHaveText(["Textdokument", "Tabelle", "Präsentation", "Notiz"]);
-      // Die Kacheln haben feste Breite — bei zu schmalem Panel liefe die
-      // laengste Unterschrift in die Ellipse (oder das Panel ueber den Rand).
-      const beschnitten = await page.locator(`${PANEL} .app-label`)
-        .evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1)
-          .map((e) => e.textContent));
-      expect(beschnitten).toEqual([]);
-    });
-
-  test("alle Kacheln liegen INNERHALB des Panels", async ({ page }) => {
-    // Regression: .menu-panel steht in index.css weiter unten und hatte
-    // min-width/right der .app-panel-Regel zurueckerobert — die dritte Kachel
-    // ragte dadurch aus dem Panel heraus.
-    await page.click(BTN);
-    const raus = await page.evaluate(() => {
-      const p = document.querySelector("#app-panel").getBoundingClientRect();
-      return [...document.querySelectorAll("#app-panel .app-btn")]
-        .filter((b) => {
-          const r = b.getBoundingClientRect();
-          return r.left < p.left - 1 || r.right > p.right + 1;
-        })
-        .map((b) => b.dataset.tip);
-    });
-    expect(raus).toEqual([]);
-  });
-
-  test("die Icons tragen KEIN Plus-Overlay", async ({ page }) => {
-    // Das "+" der Titelleisten-Icons kommt aus .create-zoom::after als
-    // add.svg-Hintergrund — im Menue darf davon nichts zu sehen sein.
-    await page.click(BTN);
-    const mitPlus = await page.evaluate(() =>
-      [...document.querySelectorAll("#app-panel .app-btn")].some((b) =>
-        [b, ...b.querySelectorAll("*")].some((el) =>
-          getComputedStyle(el, "::after").backgroundImage.includes("add.svg"))));
-    expect(mitPlus).toBe(false);
-    await expect(page.locator(`${PANEL} .create-zoom`)).toHaveCount(0);
+    await expect(page.locator(`${PANEL} .menu-item`))
+      .toHaveText(["Textdokument", "Tabelle", "Präsentation", "Notiz"]);
+    // jedes mit Icon, und die Icons laden wirklich
+    const kaputt = await page.locator(`${PANEL} .menu-item img`)
+      .evaluateAll((els) => els.filter((e) => !(e.complete && e.naturalWidth > 0)).length);
+    expect(kaputt).toBe(0);
   });
 
   test("es schliesst wie die uebrigen Menues", async ({ page }) => {
@@ -111,23 +76,78 @@ test.describe("Anwendungs-Menue", () => {
     await expect(page.locator(PANEL)).toBeHidden();
   });
 
-  test("„Neue Tabelle“ oeffnet den Anlegen-Dialog und schliesst das Menue",
-    async ({ page }) => {
-      await page.click(BTN);
-      await page.click(`${PANEL} [data-create="xlsx"]`);
-      await expect(page.locator("#dlg-create")).toBeVisible();
-      await expect(page.locator("#dlg-create-title")).toHaveText("Neue Tabelle");
-      await expect(page.locator("#dlg-create-ext")).toHaveValue("xlsx");
-      await expect(page.locator(PANEL)).toBeHidden();
-    });
+  test("„Tabelle“ oeffnet den Anlegen-Dialog und schliesst das Menue", async ({ page }) => {
+    await page.click(BTN);
+    await page.click(`${PANEL} [data-create="xlsx"]`);
+    await expect(page.locator("#dlg-create")).toBeVisible();
+    await expect(page.locator("#dlg-create-title")).toHaveText("Neue Tabelle");
+    await expect(page.locator("#dlg-create-ext")).toHaveValue("xlsx");
+    await expect(page.locator(PANEL)).toBeHidden();
+  });
 
-  test("„Neue Notiz“ oeffnet den Notiz-Dialog und schliesst das Menue",
-    async ({ page }) => {
-      await page.click(BTN);
-      await page.click(`${PANEL} .note-new`);
-      await expect(page.locator("#dlg-note")).toBeVisible();
-      await expect(page.locator("#dlg-note-title")).toHaveText("Neue Notiz");
-      await expect(page.locator(PANEL)).toBeHidden();
-    });
+  test("„Notiz“ oeffnet den Notiz-Dialog und schliesst das Menue", async ({ page }) => {
+    await page.click(BTN);
+    await page.click(`${PANEL} .note-new`);
+    await expect(page.locator("#dlg-note")).toBeVisible();
+    await expect(page.locator("#dlg-note-title")).toHaveText("Neue Notiz");
+    await expect(page.locator(PANEL)).toBeHidden();
+  });
+});
 
+test.describe("Darstellung (Profilmenue)", () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAsAdmin(page);
+  });
+
+  // Die Wahl haengt am KONTO (POST /theme) — darum ein eigener Nutzer, damit
+  // der geteilte Admin nicht dunkel in die anderen Tests laeuft.
+  test("Hell/Dunkel/System schaltet sofort und ueberlebt das Neuladen", async ({ page }) => {
+    const u = await createUser(page);
+    await logout(page);
+    await login(page, u.username, u.password);
+    await waitAppReady(page);
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-relay-theme", "system");
+
+    await page.click("#notif-btn");
+    await page.click('[data-theme-wahl="dunkel"]');
+    await expect(html).toHaveAttribute("data-bs-theme", "dark");
+    await expect(page.locator('[data-theme-wahl="dunkel"]')).toHaveAttribute("aria-checked", "true");
+    // gespeichert, nicht nur umgemalt
+    await expect.poll(async () => {
+      const r = await page.request.get("/");
+      return (await r.text()).includes('data-relay-theme="dunkel"');
+    }).toBe(true);
+
+    await page.reload();
+    await waitAppReady(page);
+    await expect(html).toHaveAttribute("data-bs-theme", "dark");
+
+    await page.click("#notif-btn");
+    await page.click('[data-theme-wahl="hell"]');
+    await expect(html).toHaveAttribute("data-bs-theme", "light");
+  });
+
+  test("„System“ folgt dem Betriebssystem", async ({ browser, page }) => {
+    const u = await createUser(page);
+    const ctx = await browser.newContext({ colorScheme: "dark" });
+    const p = await ctx.newPage();
+    await login(p, u.username, u.password);
+    await waitAppReady(p);
+    await expect(p.locator("html")).toHaveAttribute("data-relay-theme", "system");
+    await expect(p.locator("html")).toHaveAttribute("data-bs-theme", "dark");
+    await p.emulateMedia({ colorScheme: "light" });
+    await expect(p.locator("html")).toHaveAttribute("data-bs-theme", "light");
+    await ctx.close();
+  });
+
+  test("ein ungueltiger Wert wird abgewiesen", async ({ page }) => {
+    const { csrfToken } = require("./helpers/relay");
+    const res = await page.request.post("/theme", {
+      form: { theme: "neon" },
+      headers: { "X-CSRF-Token": await csrfToken(page) },
+      maxRedirects: 0,
+    });
+    expect(res.status()).toBe(400);
+  });
 });

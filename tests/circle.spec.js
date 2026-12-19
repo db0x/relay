@@ -30,7 +30,7 @@ async function entsperren(page, passwort) {
   await page.locator("#chat-unlock[hidden]").waitFor({ state: "attached", timeout: 20000 });
 }
 
-// Angemeldet in einem eigenen Browser-Kontext, Chat-Fenster offen und entsperrt
+// Angemeldet in einem eigenen Browser-Kontext, Chat-Ansicht offen und entsperrt
 async function neuerKontext(browser, user) {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -51,7 +51,7 @@ async function zweiNutzer(page) {
   return { anna, ben };
 }
 
-// Das Chat-Fenster aufklappen (ohne gemerkte Lage startet es eingeklappt)
+// In die Ansicht "Chat" wechseln (Relay startet immer in den Dateien)
 async function chatAuf(page) {
   if (!(await page.locator("#chat").isVisible())) await page.click("#chat-toggle");
   await expect(page.locator("#chat")).toBeVisible();
@@ -108,6 +108,9 @@ test.describe("circle: Zugang", () => {
       const req = http.request(url, {
         headers: {
           Connection: "Upgrade", Upgrade: "websocket", Origin: origin, Cookie: cookie,
+          // Der Admin darf nur aus dem LAN (ADMIN_LAN_ONLY, global-setup.js);
+          // Playwright schickt die Zone von selbst, die rohe Anfrage hier nicht.
+          "X-Relay-Zone": "lan",
           "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
         },
       });
@@ -121,7 +124,7 @@ test.describe("circle: Zugang", () => {
   });
 });
 
-test.describe("circle: Chat-Fenster", () => {
+test.describe("circle: Chat-Ansicht", () => {
   test("zwei Nutzer schreiben sich — Zaehler am Knopf, gelesen erst beim Hinsehen",
     async ({ browser, page }) => {
       const { anna, ben } = await zweiNutzer(page);
@@ -136,16 +139,16 @@ test.describe("circle: Chat-Fenster", () => {
       await expect(B.page.locator(".chat-msg-theirs .chat-text")).toHaveText("Hallo Ben");
       await expect(A.page.locator(".chat-seen")).toHaveText("Gesehen");
 
-      // Anna klappt das Fenster ein; Bens Antwort darf NICHT als gelesen gelten
-      await A.page.click("#chat-minimize");
+      // Anna wechselt in die Dateien; Bens Antwort darf NICHT als gelesen gelten
+      await A.page.click("#page-toggle");
       await expect(A.page.locator("#chat")).toBeHidden();
       await schreiben(B.page, "Hallo Anna");
       await expect(zaehler(A.page)).toHaveText("1");
       await A.page.waitForTimeout(1500);
-      await expect(zaehler(A.page), "eingeklappt bleibt es ungelesen").toHaveText("1");
+      await expect(zaehler(A.page), "ungesehen bleibt es ungelesen").toHaveText("1");
       await expect(B.page.locator(".chat-seen")).toHaveCount(0);
 
-      // Aufklappen = hinsehen
+      // zurueck in den Chat = hinsehen
       await A.page.click("#chat-toggle");
       await expect(A.page.locator(".chat-msg-theirs .chat-text").last()).toHaveText("Hallo Anna");
       await expect(zaehler(A.page)).toBeHidden();

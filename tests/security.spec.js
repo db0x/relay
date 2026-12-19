@@ -78,7 +78,7 @@ test.describe("Sicherheits-Zusicherungen", () => {
 
   test("Fehler geben keine Stapelspur nach draussen", async ({ page }) => {
     await loginAsAdmin(page);
-    const res = await page.request.post(`${BASE_URL}/notes/desktop`, {
+    const res = await page.request.post(`${BASE_URL}/notes/status`, {
       headers: { "Content-Type": "application/json", "X-CSRF-Token": await csrfToken(page) },
       data: "{kaputt",
       maxRedirects: 0,
@@ -107,12 +107,22 @@ test.describe("Sicherheits-Zusicherungen", () => {
     });
 
   test("der Editor oeffnet nur Formate, die Euro-Office kennt", async ({ page }) => {
+    // Alles andere bekommt unter /edit nur die Dateiansicht mit Herunterladen
+    // (views/datei.ejs): KEINE Editor-Config und vor allem KEIN signierter
+    // /files-Link — der waere ein Weg zu beliebigen Inhalten ohne Sitzung.
     await loginAsAdmin(page);
     const name = uniqueName("seite") + ".html";
     await uploadFile(page, name, "<h1>kein Dokument</h1>");
-    // 404 statt 403: verraet nicht einmal, dass die Datei da ist
     const res = await page.request.get(`${BASE_URL}/edit/admin/${name}`, { maxRedirects: 0 });
-    expect(res.status()).toBe(404);
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+    expect(html).toContain(`/download/admin/${name}`);
+    expect(html).not.toContain("editor-config");
+    expect(html).not.toContain("/files/");
+    expect(html).not.toContain("<h1>kein Dokument</h1>");
+    // eine fremde bzw. nicht vorhandene Datei bleibt 404 — verraet nichts
+    const weg = await page.request.get(`${BASE_URL}/edit/admin/gibtsnicht.html`, { maxRedirects: 0 });
+    expect(weg.status()).toBe(404);
   });
 
   test("das Anmelde-Ziel bleibt innerhalb von Relay", async ({ page }) => {
@@ -638,7 +648,7 @@ test.describe("Etappe 3: Nachweis, Sitzungen, Protokoll", () => {
     async ({ page }) => {
       await loginAsAdmin(page);
       const token = await csrfToken(page);
-      const mitKopf = await page.request.post(`${BASE_URL}/notes/desktop`, {
+      const mitKopf = await page.request.post(`${BASE_URL}/notes/status`, {
         headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
         data: "{}",
       });

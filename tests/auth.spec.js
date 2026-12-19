@@ -32,7 +32,7 @@ test.describe("Anmelden", () => {
     await loginAsAdmin(page);
     await expect(page).toHaveURL(/\/$/);
     await expect(page.locator("table.files")).toBeVisible();
-    await expect(page.locator(".uname")).toBeVisible();
+    await expect(page.locator("#notif-btn")).toBeVisible();
   });
 
   test("next-Parameter fuehrt nach dem Login auf das gewuenschte Ziel", async ({ page }) => {

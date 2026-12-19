@@ -96,3 +96,8 @@ initCircleKeyHook();
 // (Chat-Nachrichten meldet circle selbst — am Chat-Knopf und per Web Push.)
 initNotifications({ pageWindow: ansicht("page") });
 highlightFromUrl();
+
+// Alles gebunden: Marke fuer die E2E-Suite (tests/helpers/relay.js,
+// waitAppReady). Das server-gerenderte Markup ist schon vor diesem Modul
+// klickbar — ein Klick davor verpufft ohne Handler.
+document.body.classList.add("app-ready");

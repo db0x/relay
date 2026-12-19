@@ -28,10 +28,10 @@ function uniqueName(prefix) {
 // server-gerenderte Markup (Nutzername, Tabelle) ist vorher schon da — ein
 // Klick auf einen Knopf, dessen Handler noch nicht haengt, verpufft
 // wirkungslos und der Test wartet danach ewig auf ein Menue, das nie aufgeht.
-// `body.desk-ready` setzt index.js ganz am Ende seiner Initialisierung
-// (desktop-layout.js) — darauf zu warten macht die Klicks verlaesslich.
+// `body.app-ready` setzt index.js ganz am Ende seiner Initialisierung —
+// darauf zu warten macht die Klicks verlaesslich.
 async function waitAppReady(page) {
-  await page.locator("body.desk-ready").waitFor({ state: "attached" });
+  await page.locator("body.app-ready").waitFor({ state: "attached" });
 }
 
 async function login(page, username, password) {
@@ -43,34 +43,25 @@ async function login(page, username, password) {
 
 async function loginAsAdmin(page) {
   await login(page, ADMIN.username, ADMIN.password);
-  await expect(page.locator(".uname")).toBeVisible();
+  await expect(page.locator("#notif-btn")).toBeVisible();
   await desktopAufraeumen(page);
 }
 
-// Der Desktop merkt sich JE NUTZER, welches Fenster offen ist und wo es liegt
-// (Tabelle desktop_layout, core/window.js). Den Bootstrap-Admin teilen sich
-// aber ALLE Tests: was chat.spec.js aufklappt, steht in editor-window.spec.js
-// noch offen -- und das Chat-Fenster liegt dann ueber der Dateiliste und
-// schluckt die Klicks auf die Dateinamen. In CI ist das genau passiert, lokal
-// nicht (andere Schriften -> andere Textbreiten -> mal trifft der Klick das
-// Fenster, mal nicht). Darum nach jedem Admin-Login auf einen definierten
-// Stand: Dateiliste offen, alles andere zu.
-//
-// Ueber die Knoepfe statt ueber die Datenbank, damit dabei genau die Lage
-// gespeichert wird, die das Fenster ohne gemerkte Position ohnehin haette.
+// Relay startet immer in der Ansicht "Dateien" (js/core/ansichten.js) — es
+// wird nichts mehr je Nutzer gemerkt. Trotzdem nach jedem Admin-Login auf
+// einen definierten Stand warten: Modul gebunden, Dateien zu sehen.
 async function desktopAufraeumen(page) {
   await waitAppReady(page);
-  const fenster = [
-    ["#chat", "#chat-minimize"],
-    ["#board", "#board-minimize"],
-    ["#editor-win", "#editor-win-minimize"],
-  ];
-  for (const [id, knopf] of fenster) {
-    if (await page.locator(`${id}:not(.page-min)`).count()) {
-      await page.click(knopf);
-      await expect(page.locator(id)).toBeHidden();
-    }
-  }
+  await zeigeAnsicht(page, "page");
+}
+
+// Eine Ansicht ueber die Kopfleiste zeigen: "page" (Dateien), "board",
+// "chat" oder "editor-win" (Dokument, nur solange eines offen ist).
+async function zeigeAnsicht(page, id) {
+  await waitAppReady(page);
+  const knopf = page.locator(`.relay-nav [data-ansicht="${id}"]`);
+  if ((await knopf.getAttribute("aria-current")) !== "page") await knopf.click();
+  await expect(page.locator(`#${id}`)).toBeVisible();
 }
 
 async function logout(page) {
@@ -147,15 +138,26 @@ function fileRow(page, filename) {
   return page.locator("table.files tbody tr").filter({ hasText: filename });
 }
 
-// Das Desktop-Icon einer ToDo-Notiz (Rechtsklick-Kontextmenue, Status-Optik).
-function deskIcon(page, title) {
-  return page.locator(".note-desk").filter({ hasText: title });
+// Ein Ordner der Dateiansicht. Am Desktop stehen Ordner als Kacheln ueber der
+// Tabelle (ihre Tabellenzeile ist dort ausgeblendet), am Telefon als Zeile —
+// gemeint ist immer der sichtbare Eintrag.
+function ordnerEintrag(page, name) {
+  return page.locator(".ordner-kachel:visible, table.files tbody tr.row-dir:visible")
+    .filter({ hasText: name });
 }
 
-// Eine Notiz oeffnen (Listenzeile ODER Desktop-Icon sind beide .note-open).
+// Die Karte einer Notiz auf dem Board (Rechtsklick-Kontextmenue, Status-Optik,
+// Hover-Vorschau). Das Board ist eine eigene Ansicht — wer mit der Karte
+// arbeiten will, wechselt vorher mit zeigeAnsicht(page, "board") dorthin.
+function boardKarte(page, title) {
+  return page.locator("#board .board-card").filter({ hasText: title });
+}
+
+// Eine Notiz oeffnen (Listenzeile ODER Board-Karte sind beide .note-open).
 async function openNote(page, title) {
   await waitAppReady(page);
-  await page.locator(".note-open").filter({ hasText: title }).first().click();
+  // Listenzeile ODER Board-Karte — je nachdem, welche Ansicht gerade offen ist
+  await page.locator(".note-open:visible").filter({ hasText: title }).first().click();
   await expect(page.locator("#dlg-note")).toBeVisible();
 }
 
@@ -279,6 +281,7 @@ module.exports = {
   login,
   loginAsAdmin,
   desktopAufraeumen,
+  zeigeAnsicht,
   logout,
   openMenuDialog,
   openApp,
@@ -286,9 +289,10 @@ module.exports = {
   waitAppReady,
   uploadFile,
   createNote,
-  deskIcon,
+  boardKarte,
   openNote,
   fileRow,
+  ordnerEintrag,
   openRowMenu,
   shareFile,
   unshareFile,

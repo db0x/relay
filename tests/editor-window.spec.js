@@ -1,14 +1,14 @@
 // Dokumente oeffnen, ohne Relay zu verlassen.
 //
-// Vorher war ein Klick auf einen Dateinamen eine Vollbild-Navigation: Desktop,
-// Notiz-Icons, offene Fenster und (seit es ihn gibt) der Chat-Ereignisstrom
-// waren weg. Jetzt laeuft die Editor-Seite /edit/... in einem iframe in einem
-// FENSTER des Desktops — verschiebbar, minimierbar, in der Groesse zu ziehen
-// (js/files/editor-view.js + core/window.js).
+// Ein Klick auf einen Dateinamen ist keine Vollbild-Navigation: die Editor-
+// Seite /edit/... laeuft in einem iframe in der Ansicht "Dokument" zwischen
+// Kopf- und Fusszeile (js/files/editor-view.js). Kopfleiste, Chat und
+// Benachrichtigungen bleiben dabei stehen; ein Knopf "Dokument" in der
+// Kopfleiste holt es zurueck, solange es offen ist.
 //
 // WICHTIG fuer diese Suite: Euro-Office selbst ist hier NICHT erreichbar — der
 // Wegwerf-Container laeuft ohne DocumentServer. Die Tests pruefen deshalb
-// genau das, was UNS gehoert: dass das Fenster aufgeht, die Seite bleibt, der
+// genau das, was UNS gehoert: dass die Ansicht aufgeht, die Seite bleibt, der
 // iframe auf die richtige Adresse zeigt, das Schliessen speichern laesst und
 // die Berechtigung stimmt. Ob der Editor darin hochkommt, ist Sache des
 // DocumentServers und wird von Hand im echten Stack geprueft.
@@ -18,7 +18,7 @@ const {
 } = require("./helpers/relay");
 const { BASE_URL } = require("./test-env");
 
-// Eine Datei anlegen und im Fenster oeffnen. Rueckgabe: ihr Name.
+// Eine Datei anlegen und in der Dokument-Ansicht oeffnen. Rueckgabe: ihr Name.
 async function oeffneDokument(page) {
   const name = `${uniqueName("dok")}.docx`;
   await uploadFile(page, name);
@@ -46,9 +46,9 @@ async function stelleVoltageNach(page, antwort) {
 
 test.describe("PDFs in der Voltage-Runtime", () => {
   // In der App gibt es einen echten Fenstermanager. Ein PDF gehoert dann in ein
-  // echtes Fenster (eine zweite Instanz des AppImage), nicht in das gezeichnete
-  // Pseudo-Fenster des Relay-Desktops. Im Browser aendert sich nichts.
-  test("ein PDF geht an die Runtime statt ins Desktop-Fenster", async ({ page }) => {
+  // echtes Fenster (eine zweite Instanz des AppImage), nicht in die
+  // Dokument-Ansicht von Relay. Im Browser aendert sich nichts.
+  test("ein PDF geht an die Runtime statt in die Dokument-Ansicht", async ({ page }) => {
     await stelleVoltageNach(page, true);
     await loginAsAdmin(page);
     const name = `${uniqueName("schau")}.pdf`;
@@ -61,7 +61,7 @@ test.describe("PDFs in der Voltage-Runtime", () => {
     await expect.poll(() => page.evaluate(() => window.__voltageAufrufe)).toEqual([
       `${BASE_URL}/edit/${ADMIN.username}/${name}`,
     ]);
-    // ... und das gezeichnete Fenster ist NICHT aufgegangen
+    // ... und die Dokument-Ansicht ist NICHT aufgegangen
     await expect(page.locator("#editor-win")).toBeHidden();
     await expect(page.locator("#editor-toggle")).toBeHidden();
     expect(page.url()).not.toContain("/edit/");
@@ -87,7 +87,7 @@ test.describe("PDFs in der Voltage-Runtime", () => {
     await expect(page.locator("#editor-win")).toBeHidden();
   });
 
-  test("ohne Zuordnung fuer diese Dateiart bleibt es im Desktop-Fenster",
+  test("ohne Zuordnung fuer diese Dateiart bleibt es in der Dokument-Ansicht",
     async ({ page }) => {
       // Der Normalfall einer unkonfigurierten App: die Runtime kennt fuer diese
       // Art keine Anwendung und antwortet "nein". Dann verhaelt sich relay wie
@@ -104,7 +104,7 @@ test.describe("PDFs in der Voltage-Runtime", () => {
       expect((await page.evaluate(() => window.__voltageAufrufe)).length).toBe(1);
     });
 
-  test("meldet die Runtime, dass sie nichts starten konnte, oeffnet es doch im Desktop",
+  test("meldet die Runtime, dass sie nichts starten konnte, oeffnet es doch in Relay",
     async ({ page }) => {
       // Entwicklungsstart ohne AppImage: openDocumentWindow antwortet false. Ein
       // Klick darf dann nicht ins Leere laufen.
@@ -121,8 +121,8 @@ test.describe("PDFs in der Voltage-Runtime", () => {
     });
 
   test("ohne Runtime bleibt alles beim Alten", async ({ page }) => {
-    // Derselbe Klick im normalen Browser: kein window.voltage, gezeichnetes
-    // Fenster wie immer.
+    // Derselbe Klick im normalen Browser: kein window.voltage, Dokument-Ansicht
+    // wie immer.
     await loginAsAdmin(page);
     const name = `${uniqueName("browser")}.pdf`;
     await uploadFile(page, name);
@@ -134,15 +134,15 @@ test.describe("PDFs in der Voltage-Runtime", () => {
   });
 });
 
-test.describe("Editor-Fenster", () => {
-  test("ein Klick auf das Dokument oeffnet das Fenster statt die Seite zu wechseln",
+test.describe("Dokument-Ansicht", () => {
+  test("ein Klick auf das Dokument oeffnet die Ansicht statt die Seite zu wechseln",
     async ({ page }) => {
       await loginAsAdmin(page);
       const name = `${uniqueName("win")}.docx`;
       await uploadFile(page, name);
       await waitAppReady(page);
 
-      // Ohne Dokument ist das Fenster eingeklappt und sein Umschalter weg —
+      // Ohne Dokument ist die Ansicht nicht zu sehen und ihr Knopf weg —
       // es gaebe nichts zurueckzuholen.
       await expect(page.locator("#editor-win")).toBeHidden();
       await expect(page.locator("#editor-toggle")).toBeHidden();
@@ -151,9 +151,11 @@ test.describe("Editor-Fenster", () => {
       await fileRow(page, name).locator("a.fname").click();
 
       await expect(page.locator("#editor-win")).toBeVisible();
-      // Der eigentliche Punkt: die Anwendung steht noch
+      // Der eigentliche Punkt: die Anwendung steht noch (die Dateien sind nur
+      // eine andere Ansicht, nicht weg)
       expect(page.url()).toBe(vorher);
-      await expect(page.locator("table.files")).toBeVisible();
+      await expect(page.locator("table.files")).toBeAttached();
+      await expect(page.locator("#page")).toBeHidden();
       await expect(page.locator("#editor-win-title")).toHaveText(name);
       // Jetzt gibt es etwas zurueckzuholen
       await expect(page.locator("#editor-toggle")).toBeVisible();
@@ -182,9 +184,9 @@ test.describe("Editor-Fenster", () => {
     await fileRow(page, name).locator("a.fname").click();
     await expect(page.locator("#editor-win")).toBeVisible();
     await expect(symbol).toHaveAttribute("src", /\/fileicon\/pptx$/);
-    await expect(page.locator("#editor-toggle")).toHaveAttribute("data-tip", name);
-    // ... und es laedt auch wirklich (die Icons haben keine viewBox, werden
-    // aber trotzdem korrekt auf 26px skaliert — hier abgesichert)
+    await expect(page.locator("#editor-toggle")).toHaveAttribute("title", name);
+    await expect(page.locator("#editor-toggle-text")).toHaveText(name);
+    // ... und es laedt auch wirklich
     expect(await symbol.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
 
     // nach dem Schliessen zurueck auf neutral, damit beim naechsten Oeffnen
@@ -192,6 +194,7 @@ test.describe("Editor-Fenster", () => {
     await page.click("#editor-win-close");
     await expect(page.locator("#editor-win")).toBeHidden();
     await expect(symbol).toHaveAttribute("src", /euro-office\.svg$/);
+    await expect(page.locator("#page")).toBeVisible(); // zurueck in den Dateien
   });
 
   test("Schliessen laesst speichern und kappt die Editor-Sitzung", async ({ page }) => {
@@ -215,19 +218,20 @@ test.describe("Editor-Fenster", () => {
     await expect(page.locator("#editor-toggle")).toBeHidden();
   });
 
-  test("Minimieren laesst das Dokument OFFEN und der Umschalter holt es zurueck",
+  test("eine andere Ansicht laesst das Dokument OFFEN, der Knopf holt es zurueck",
     async ({ page }) => {
       // Der Unterschied zum Schliessen: die Sitzung zum DocumentServer laeuft
-      // weiter, der iframe behaelt seine Adresse. Nur so ist Minimieren
-      // billig genug, um es beilaeufig zu benutzen.
+      // weiter, der iframe behaelt seine Adresse. Nur so ist der Wechsel
+      // billig genug, um ihn beilaeufig zu benutzen.
       await loginAsAdmin(page);
       const name = await oeffneDokument(page);
 
       const gerufen = [];
       page.on("request", (r) => { if (r.url().includes("/forcesave/")) gerufen.push(r.method()); });
-      await page.click("#editor-win-minimize");
+      await page.click("#page-toggle");
 
       await expect(page.locator("#editor-win")).toBeHidden();
+      await expect(page.locator("#page")).toBeVisible();
       expect(gerufen).toEqual([]);            // NICHT gespeichert — nichts endet
       await expect(page.locator("#editor-toggle")).toBeVisible();
       await expect(page.locator("#editor-win-frame"))
@@ -237,34 +241,77 @@ test.describe("Editor-Fenster", () => {
       await expect(page.locator("#editor-win")).toBeVisible();
     });
 
-  test("auf Fenstergroesse und zurueck", async ({ page }) => {
+  test("„Eigener Tab“ schliesst die eingebettete Ansicht", async ({ page, context }) => {
+    // Sonst waere das Dokument zweimal offen: im Tab und eingebettet. Der
+    // Browser oeffnet den Tab selbst (Link mit target=_blank), danach
+    // speichert die Einbettung und geht zurueck in die Dateien.
     await loginAsAdmin(page);
-    await oeffneDokument(page);
-    const vorher = await page.locator("#editor-win").boundingBox();
+    const name = await oeffneDokument(page);
+    const gerufen = [];
+    page.on("request", (r) => { if (r.url().includes("/forcesave/")) gerufen.push(r.method()); });
 
-    await page.click("#editor-win-max");
-    await expect(page.locator("#editor-win")).toHaveClass(/win-max/);
-    await expect(page.locator("#editor-win-max")).toHaveAttribute("aria-pressed", "true");
-    const gross = await page.locator("#editor-win").boundingBox();
-    expect(gross.width).toBeGreaterThan(vorher.width);
-    expect(Math.round(gross.x)).toBe(0);
-
-    // Zurueck auf GENAU die Groesse von vorher — der maximierte Zustand ist
-    // eine Ansicht, keine Groesse, und darf die gemerkte nicht ueberschreiben.
-    await page.click("#editor-win-max");
-    await expect(page.locator("#editor-win")).not.toHaveClass(/win-max/);
-    const wieder = await page.locator("#editor-win").boundingBox();
-    expect(Math.abs(wieder.width - vorher.width)).toBeLessThan(3);
-    expect(Math.abs(wieder.x - vorher.x)).toBeLessThan(3);
-
-    // Maximiert geschlossen -> die Klasse darf nicht haengenbleiben, sonst
-    // kaeme das naechste Dokument bildschirmfuellend zurueck
-    await page.click("#editor-win-max");
-    await page.click("#editor-win-close");
-    await expect(page.locator("#editor-win")).not.toHaveClass(/win-max/);
+    const [tab] = await Promise.all([
+      context.waitForEvent("page"),
+      page.click("#editor-win-newtab"),
+    ]);
+    await expect(page.locator("#editor-win")).toBeHidden();
+    await expect(page.locator("#page")).toBeVisible();
+    await expect(page.locator("#editor-toggle")).toBeHidden();
+    await expect(page.locator("#editor-win-frame")).toHaveAttribute("src", "about:blank");
+    expect(gerufen).toContain("POST");
+    await tab.waitForLoadState("domcontentloaded").catch(() => {});
+    expect(tab.url()).toContain(`/edit/${ADMIN.username}/${name}`);
+    await tab.close();
   });
 
-  test("ein neu angelegtes Dokument geht ebenfalls im Fenster auf", async ({ page }) => {
+  test("die Bedienelemente lassen sich vergroessern, die Stufe wird gemerkt",
+    async ({ page }) => {
+      // ?z=<stufe> reist zur Editor-Seite; die laedt Euro-Office mit groesseren
+      // Leisten (routes/editor.js: bedienZoom). Gemerkt je Geraet.
+      await loginAsAdmin(page);
+      const name = await oeffneDokument(page);
+      const wert = page.locator("#editor-zoom-wert");
+      await expect(wert).toHaveText("100 %");
+      await expect(page.locator("#editor-zoom-kleiner")).toBeDisabled();
+
+      await page.click("#editor-zoom-groesser");
+      await expect(wert).toHaveText("110 %");
+      await expect(page.locator("#editor-win-frame"))
+        .toHaveAttribute("src", new RegExp(`/edit/${ADMIN.username}/${name}\\?z=110$`));
+      expect(await page.evaluate(() => localStorage.getItem("relay-editor-zoom"))).toBe("110");
+
+      // zurueck auf 100 — dann ohne Marke
+      await page.click("#editor-zoom-kleiner");
+      await expect(wert).toHaveText("100 %");
+      await expect(page.locator("#editor-win-frame"))
+        .toHaveAttribute("src", new RegExp(`/edit/${ADMIN.username}/${name}$`));
+    });
+
+  test("Formate ohne Editor zeigen eine Dateiansicht mit Herunterladen", async ({ page }) => {
+    // zip & Co.: statt "Not Found" eine schlichte Seite in derselben Ansicht.
+    // Nichts zu speichern, also beim Schliessen auch kein forcesave.
+    await loginAsAdmin(page);
+    const name = `${uniqueName("archiv")}.zip`;
+    await uploadFile(page, name, "PK-nicht-wirklich-zip");
+    await waitAppReady(page);
+    await fileRow(page, name).locator("a.fname").click();
+    await expect(page.locator("#editor-win")).toBeVisible();
+    // keine Vergroesserung — die Seite hat keine Leisten
+    await expect(page.locator("#editor-win .editor-zoom")).toBeHidden();
+
+    const seite = page.frameLocator("#editor-win-frame");
+    await expect(seite.locator(".datei-name")).toHaveText(name);
+    await expect(seite.locator(".datei-knopf"))
+      .toHaveAttribute("href", new RegExp(`/download/${ADMIN.username}/${name}$`));
+
+    const gerufen = [];
+    page.on("request", (r) => { if (r.url().includes("/forcesave/")) gerufen.push(r.method()); });
+    await page.click("#editor-win-close");
+    await expect(page.locator("#editor-win")).toBeHidden();
+    expect(gerufen).toEqual([]);
+  });
+
+  test("ein neu angelegtes Dokument geht ebenfalls in der Ansicht auf", async ({ page }) => {
     // /create leitete frueher direkt auf die Editor-Vollseite um — genau der
     // Sprung aus der Anwendung, den wir loswerden wollten. Jetzt kommt die
     // Marke ?open= zurueck, die editor-view.js auswertet und wieder wegraeumt.
@@ -289,9 +336,8 @@ test.describe("Editor-Fenster", () => {
   test("?neu= oeffnet den Anlegen-Dialog und legt ganzseitig los", async ({ page }) => {
     // Der Einstieg fuer eine Voltage-App, die genau einen Dateityp betreut und
     // OHNE Datei gestartet wurde: dort ist "neue Datei dieser Art" die einzige
-    // sinnvolle Absicht. Sie landet danach NICHT in der Dateiliste mit einem
-    // gezeichneten Fenster darin — das waere wieder der zweite Desktop —,
-    // sondern ganzseitig im Editor.
+    // sinnvolle Absicht. Sie landet danach NICHT in Relay mit der
+    // Dokument-Ansicht darin, sondern ganzseitig im Editor.
     await loginAsAdmin(page);
     await page.goto("/?neu=xlsx");
     await waitAppReady(page);
@@ -312,7 +358,7 @@ test.describe("Editor-Fenster", () => {
   test("eine frisch angelegte Datei geht an dieselbe Stelle wie eine angeklickte",
     async ({ page }) => {
       // Nach dem Anlegen kommt ?open= zurueck. Das lief frueher an der Runtime
-      // vorbei direkt ins gezeichnete Fenster — die neue Datei landete also
+      // vorbei direkt in die Dokument-Ansicht — die neue Datei landete also
       // woanders als dieselbe Datei einen Klick spaeter. Eine Schleife kann
       // daraus nicht werden: ?open= entsteht nur im Redirect von /create, und
       // die Anwendung, die daraufhin startet, bekommt /edit/... ohne die Marke.
@@ -339,8 +385,8 @@ test.describe("Editor-Fenster", () => {
     });
 
   test("ohne ?neu= bleibt es beim bisherigen Weg in die Liste", async ({ page }) => {
-    // Im Browser aendert sich nichts: der Knopf in der Titelleiste legt an und
-    // oeffnet im gezeichneten Fenster, wie bisher.
+    // Im Browser aendert sich nichts: "+ Neu" legt an und oeffnet in der
+    // Dokument-Ansicht, wie bisher.
     await loginAsAdmin(page);
     await waitAppReady(page);
     const name = uniqueName("normal");
@@ -422,7 +468,7 @@ test.describe("Editor-Fenster", () => {
     expect(klick, "der Klick hat den Beobachter erreicht").not.toBeNull();
     expect(klick.verhindert, "relay darf den Strg-Klick nicht abfangen").toBe(false);
     expect(klick.ziel).toContain(`/edit/${ADMIN.username}/${name}`);
-    // ... und das gezeichnete Fenster ist NICHT aufgegangen
+    // ... und die Dokument-Ansicht ist NICHT aufgegangen
     await expect(page.locator("#editor-win")).toBeHidden();
 
     // HIER ENDEN DIE ZUSAGEN — bewusst. Ob der Browser aus dem freigegebenen
@@ -442,7 +488,7 @@ test.describe("Editor-Fenster", () => {
     // die Suite zum Wuerfelspiel und kostet mehr Vertrauen, als sie Deckung
     // bringt. Verloren geht dabei nichts: faenge Relay den Strg-Klick doch ab,
     // schluege `verhindert` an; ginge die Adresse verloren, `ziel`; oeffnete
-    // Relay sein eigenes Fenster, der Test auf #editor-win; und verschluckte
+    // Relay seine Dokument-Ansicht, der Test auf #editor-win; und verschluckte
     // es das Ereignis ganz, bliebe der Beobachter null.
     //
     // Aufgeraeumt wird trotzdem: wenn ein Tab aufgegangen IST, darf er nicht
@@ -451,7 +497,7 @@ test.describe("Editor-Fenster", () => {
   });
 
   test("Relay laesst sich nur von Relay selbst einbetten", async ({ page }) => {
-    // Die Voraussetzung fuer das ganze Fenster: frame-ancestors 'self'.
+    // Die Voraussetzung fuer die Dokument-Ansicht: frame-ancestors 'self'.
     // 'none' verbot auch das Einbetten durch uns selbst, '*' waere eine
     // offene Tuer fuer Clickjacking.
     await loginAsAdmin(page);

@@ -1,4 +1,4 @@
-// Suche mit Autovervollstaendigung im Anwendungs-Menue.
+// Suche mit Autovervollstaendigung im Feld der Kopfleiste (js/search.js).
 //
 // Gesucht wird in den ANZEIGENAMEN aller Dokumente, die der Anfragende sehen
 // darf: eigene (ueber alle Ordner hinweg) plus die ihm freigegebenen. Der
@@ -15,25 +15,12 @@ const FELD = "#app-search";
 const LISTE = "#app-search-results";
 const TREFFER = `${LISTE} .app-hit`;
 
-// Menue oeffnen und suchen. Gewartet wird nicht auf eine feste Zeit, sondern
-// bis die Trefferliste FERTIG aufgefahren ist: waehrend der Hoehen-Animation
-// baut OverlayScrollbars den Behaelter noch um, und Tastendruecke in diesem
-// Moment sind ein Wettlauf (genau daran ist der Enter-Test einmal gescheitert).
+// Suchen und warten, bis die Treffer (oder "Nichts gefunden") im Kasten
+// unter dem Feld stehen. Die Antwort kommt nach einem kurzen Entprellen.
 async function suche(page, q) {
-  if (await page.locator("#app-panel").isHidden()) await page.click("#app-menu-btn");
   await page.fill(FELD, q);
   await page.waitForResponse((r) => r.url().includes("/search?q="));
-  await page.waitForFunction(() => {
-    const out = document.querySelector("#app-search-out");
-    if (!out || !out.style.height) return false;
-    // gerenderte Hoehe hat den Zielwert erreicht -> Uebergang durch
-    return Math.abs(out.getBoundingClientRect().height - parseFloat(out.style.height)) < 1;
-  });
-  // Danach raeumt OverlayScrollbars im Behaelter noch auf (Groessen-Beobachter,
-  // Leisten-Klassen). Zwei Frames abwarten, bis das durch ist — sonst treffen
-  // Tastendruecke die Oberflaeche mitten im Umbau.
-  await page.evaluate(() => new Promise((r) =>
-    requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(page.locator("#app-search-out")).toBeVisible();
 }
 
 const labels = (page) =>
@@ -53,22 +40,18 @@ test.describe("Suche", () => {
     await waitAppReady(page);
   });
 
-  test("das Feld sitzt oben im Menue, mit Lupe, und bekommt den Fokus",
+  test("das Feld sitzt in der Kopfleiste, mit Lupe, und „/“ springt hinein",
     async ({ page }) => {
-      await page.click("#app-menu-btn");
-      await expect(page.locator(FELD)).toBeVisible();
+      await expect(page.locator(`.relay-kopf ${FELD}`)).toBeVisible();
       // Lupe im Feld — echte Datei, kein toter Symlink
-      const icon = page.locator(".app-search-icon");
+      const icon = page.locator(".relay-suche-icon");
       await expect(icon).toHaveAttribute("src", /search\.svg/);
       expect(await icon.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
-      // steht VOR der ersten Kategorie
-      const reihenfolge = await page.evaluate(() => {
-        const kinder = [...document.querySelector("#app-panel").children];
-        return kinder.findIndex((e) => e.classList.contains("app-search"))
-          < kinder.findIndex((e) => e.classList.contains("app-group"));
-      });
-      expect(reihenfolge).toBe(true);
+      // Tastenkuerzel "/" setzt den Fokus, solange man nicht woanders tippt
+      await page.locator("body").click({ position: { x: 5, y: 300 } });
+      await page.keyboard.press("/");
       await expect(page.locator(FELD)).toBeFocused();
+      await expect(page.locator(FELD)).toHaveValue("");
     });
 
   test("sie findet eigene Dokumente ueber einen Teil des Titels", async ({ page }) => {
@@ -159,8 +142,9 @@ test.describe("Suche — Bedienung", () => {
       await treffer.click();
       await expect(page.locator("#dlg-note")).toBeVisible();
       await expect(page.locator("#dlg-note-title")).toHaveText(note);
-      // das Menue darf nicht ueber dem Dialog stehenbleiben
-      await expect(page.locator("#app-panel")).toBeHidden();
+      // der Trefferkasten darf nicht ueber dem Dialog stehenbleiben
+      await expect(page.locator("#app-search-out")).toBeHidden();
+      await expect(page.locator(FELD)).toHaveValue("");
       expect(page.url()).not.toContain("/edit/");
     });
 
@@ -179,58 +163,27 @@ test.describe("Suche — Bedienung", () => {
       await expect(page.locator("#app-search-empty")).toBeVisible();
     });
 
-  test("Escape raeumt erst die Suche, dann das Menue", async ({ page }) => {
+  test("Escape raeumt erst die Suche, dann gibt es den Fokus ab", async ({ page }) => {
     await suche(page, "suchnotiz");
     await expect(page.locator(TREFFER).first()).toBeVisible();
 
     await page.keyboard.press("Escape");
-    await expect(page.locator(LISTE)).toBeHidden();
+    await expect(page.locator("#app-search-out")).toBeHidden();
     await expect(page.locator(FELD)).toHaveValue("");
-    await expect(page.locator("#app-panel")).toBeVisible(); // Menue bleibt
+    await expect(page.locator(FELD)).toBeFocused(); // Feld bleibt aktiv
 
     await page.keyboard.press("Escape");
-    await expect(page.locator("#app-panel")).toBeHidden();
+    await expect(page.locator(FELD)).not.toBeFocused();
   });
 
-  test("die Panelbreite bleibt beim Suchen unveraendert", async ({ page }) => {
-    // Feste Breite mit Absicht: das Menue soll beim Tippen nicht mitzappeln.
-    const breite = () => page.locator("#app-panel")
-      .evaluate((el) => Math.round(el.getBoundingClientRect().width));
-    await page.click("#app-menu-btn");
-    const leer = await breite();
-    await suche(page, "suchnotiz");
-    expect(await breite()).toBe(leer);
-    await suche(page, "gibtesnichtxyz");
-    expect(await breite()).toBe(leer);
-  });
-
-  test("die Hoehe der Trefferliste faehrt weich auf und zu", async ({ page }) => {
-    const out = page.locator("#app-search-out");
-    await page.click("#app-menu-btn");
-    // Uebergang ist gesetzt …
-    expect(await out.evaluate((el) => getComputedStyle(el).transitionProperty))
-      .toContain("height");
-    await expect(out).toHaveCSS("height", "0px");
-
-    // … und js/search.js setzt einen echten Pixel-Zielwert (nicht auto —
-    // sonst liefe der Uebergang bei wechselnder Trefferzahl nicht)
-    await suche(page, "suchnotiz");
-    const auf = await out.evaluate((el) => el.style.height);
-    expect(auf).toMatch(/^\d+(\.\d+)?px$/);
-    expect(parseFloat(auf)).toBeGreaterThan(0);
-
-    await page.fill(FELD, "");
-    await expect.poll(() => out.evaluate((el) => el.style.height)).toBe("0px");
-  });
-
-  test("erneutes Oeffnen startet mit leerem Feld", async ({ page }) => {
-    await suche(page, "suchnotiz");
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-    await page.click("#app-menu-btn");
-    await expect(page.locator(FELD)).toHaveValue("");
-    await expect(page.locator(LISTE)).toBeHidden();
-  });
+  test("Klick daneben schliesst den Kasten, zurueck ins Feld zeigt ihn wieder",
+    async ({ page }) => {
+      await suche(page, "suchnotiz");
+      await page.locator("#page").click({ position: { x: 20, y: 20 } });
+      await expect(page.locator("#app-search-out")).toBeHidden();
+      await page.locator(FELD).focus();
+      await expect(page.locator("#app-search-out")).toBeVisible();
+    });
 });
 
 test.describe("Suche — lange Trefferliste", () => {
@@ -242,9 +195,9 @@ test.describe("Suche — lange Trefferliste", () => {
     user = await createUser(page);
     await logout(page);
     await login(page, user.username, user.password);
-    // kleines Fenster: .app-search-scroll ist auf 46vh gedeckelt, so laeuft
+    // kleines Fenster: der Trefferkasten ist auf 60vh gedeckelt, so laeuft
     // die Liste schon mit wenigen Treffern ueber
-    await page.setViewportSize({ width: 1200, height: 420 });
+    await page.setViewportSize({ width: 1200, height: 300 });
     await waitAppReady(page);
     stamm = "Reise" + uniqueName("");
     for (let i = 1; i <= 6; i++) {
@@ -253,40 +206,18 @@ test.describe("Suche — lange Trefferliste", () => {
     }
   });
 
-  test("die Bildlaufleiste verdeckt keine Treffer", async ({ page }) => {
-    await suche(page, stamm.toLowerCase());
-    const bar = page.locator(".app-search-scroll .os-scrollbar-vertical");
-    // Zeiger in die Trefferliste: seit autoHide:"leave" (js/core/scrollbars.js)
-    // zeigt sich die Leiste nur dort. Geprueft wird hier ihre LAGE — dass sie
-    // keinen Treffer verdeckt —, nicht wann sie erscheint.
-    await page.locator(".app-search-scroll").hover();
-    await expect(bar).toBeVisible();
-    await expect(bar).not.toHaveClass(/os-scrollbar-unusable/);
-    // kein Treffer ragt unter den Griff
-    const drunter = await page.evaluate(() => {
-      const b = document.querySelector(".app-search-scroll .os-scrollbar-vertical")
-        .getBoundingClientRect();
-      return [...document.querySelectorAll("#app-search-results .app-hit")]
-        .filter((h) => h.getBoundingClientRect().right > b.left + 1).length;
-    });
-    expect(drunter).toBe(0);
-  });
-
-  test("im Menue scrollen schliesst es NICHT", async ({ page }) => {
+  test("im Trefferkasten scrollen schliesst ihn NICHT", async ({ page }) => {
     // Regression: core/dialogs.js schloss bei JEDEM Scrollen alle Menues
     // (damit sich die fixen Zeilenmenues nicht von ihrer Zeile loesen) — damit
-    // war die Trefferliste praktisch nicht bedienbar.
+    // war eine lange Trefferliste praktisch nicht bedienbar.
     await suche(page, stamm.toLowerCase());
-    const box = await page.locator(".app-search-scroll").boundingBox();
+    const out = page.locator("#app-search-out");
+    const box = await out.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, 200);
 
-    await expect(page.locator("#app-panel")).toBeVisible();
-    await expect.poll(() => page.evaluate(() => {
-      const os = window.OverlayScrollbarsGlobal
-        .OverlayScrollbars(document.querySelector(".app-search-scroll"));
-      return os ? Math.round(os.elements().viewport.scrollTop) : 0;
-    })).toBeGreaterThan(0);
+    await expect(out).toBeVisible();
+    await expect.poll(() => out.evaluate((el) => Math.round(el.scrollTop))).toBeGreaterThan(0);
   });
 
   test("das Zeilenmenue schliesst beim Scrollen weiterhin", async ({ page }) => {
@@ -296,8 +227,9 @@ test.describe("Suche — lange Trefferliste", () => {
     await row.locator(".row-menu-btn").click();
     await expect(page.locator(".row-menu-panel:not([hidden])")).toHaveCount(1);
 
-    const f = await page.locator("#page").boundingBox();
-    await page.mouse.move(f.x + f.width / 2, f.y + f.height - 40);
+    // gerollt wird der Bereich zwischen Kopf- und Fusszeile (#ansichten)
+    const f = await page.locator("#ansichten").boundingBox();
+    await page.mouse.move(f.x + f.width / 2, f.y + f.height / 2);
     await page.mouse.wheel(0, 250);
     await expect(page.locator(".row-menu-panel:not([hidden])")).toHaveCount(0);
   });

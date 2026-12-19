@@ -7,11 +7,8 @@
 const { test, expect } = require("@playwright/test");
 const {
   loginAsAdmin, login, logout, createUser, uniqueName, createNote, openNote,
-  deskIcon, fileRow, waitAppReady,
+  boardKarte, fileRow, waitAppReady, zeigeAnsicht,
 } = require("./helpers/relay");
-
-// Board-Karte zu einem Titel
-const card = (title) => `.board-card[data-label="${title}"]`;
 
 test.describe("Notiz-Titel mit Sonderzeichen", () => {
   let user;
@@ -49,12 +46,12 @@ test.describe("Notiz-Titel mit Sonderzeichen", () => {
     await expect(fileRow(page, title).locator(".note-open")).toHaveAttribute("data-label", title);
   });
 
-  test("der Titel steht auch am Desktop-Icon und auf der Board-Karte", async ({ page }) => {
+  test("der Titel steht auch auf der Board-Karte", async ({ page }) => {
     const title = "🐣 Ostern " + uniqueName("n");
     await createNote(page, title, { todo: true });
-    await expect(deskIcon(page, title)).toBeVisible();
-    await page.click("#board-toggle");
-    await expect(page.locator(card(title))).toBeVisible();
+    await zeigeAnsicht(page, "board");
+    await expect(boardKarte(page, title)).toBeVisible();
+    await expect(boardKarte(page, title)).toHaveAttribute("data-label", title);
   });
 
   test("der Dialog zeigt den vollen Titel", async ({ page }) => {
@@ -81,8 +78,9 @@ test.describe("Notiz-Titel mit Sonderzeichen", () => {
     await Promise.all([page.waitForNavigation(), page.click("#note-save")]);
     await waitAppReady(page);
 
-    await expect(deskIcon(page, after)).toBeVisible();
-    await expect(deskIcon(page, before)).toHaveCount(0);
+    await zeigeAnsicht(page, "board");
+    await expect(boardKarte(page, after)).toBeVisible();
+    await expect(boardKarte(page, before)).toHaveCount(0);
     await page.goto("/?p=Notizen");
     await waitAppReady(page);
     await expect(fileRow(page, after)).toBeVisible();

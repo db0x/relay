@@ -282,7 +282,7 @@ test.describe("Passwort eines Nutzers setzen", () => {
       const ctx = await browser.newContext();
       const p = await ctx.newPage();
       await login(p, u.username, u.password);
-      await expect(p.locator(".uname")).toBeVisible();
+      await expect(p.locator("#notif-btn")).toBeVisible();
       await ctx.close();
     });
 
@@ -299,7 +299,7 @@ test.describe("Passwort eines Nutzers setzen", () => {
     const ctx2 = await browser.newContext();
     const p2 = await ctx2.newPage();
     await login(p2, opfer.username, opfer.password);
-    await expect(p2.locator(".uname")).toBeVisible();
+    await expect(p2.locator("#notif-btn")).toBeVisible();
     await ctx.close(); await ctx2.close();
   });
 });
