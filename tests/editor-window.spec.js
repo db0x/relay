@@ -14,7 +14,8 @@
 // DocumentServers und wird von Hand im echten Stack geprueft.
 const { test, expect } = require("@playwright/test");
 const {
-  ADMIN, login, loginAsAdmin, createUser, uniqueName, waitAppReady, uploadFile, fileRow,
+  ADMIN, login, logout, loginAsAdmin, createUser, uniqueName, waitAppReady, uploadFile, fileRow,
+  openMenuDialog,
 } = require("./helpers/relay");
 const { BASE_URL } = require("./test-env");
 
@@ -504,5 +505,137 @@ test.describe("Dokument-Ansicht", () => {
     const h = (await page.request.get(`${BASE_URL}/`)).headers();
     expect(h["content-security-policy"]).toContain("frame-ancestors 'self'");
     expect(h["x-frame-options"]).toBe("SAMEORIGIN");
+  });
+});
+
+// Konto-Einstellung "Dokumente in neuem Tab" (Konto-Dialog, js/core/doktab.js).
+// Ist sie an, geht alles, was Euro-Office oeffnet, in einem neuen Browser-Tab
+// auf statt in der Ansicht "Dokument" — auch ein frisch angelegtes Dokument.
+// Die Wahl haengt am KONTO: darum jeweils ein eigener Nutzer, damit der
+// geteilte Admin nicht mit "an" in die uebrigen Tests laeuft.
+test.describe("Dokumente in neuem Tab (Konto-Einstellung)", () => {
+  async function eigenerNutzer(page) {
+    await loginAsAdmin(page);
+    const u = await createUser(page);
+    await logout(page);
+    await login(page, u.username, u.password);
+    await waitAppReady(page);
+    return u;
+  }
+
+  // Schalter im Konto-Dialog umlegen; er speichert sofort (POST /doc-tab).
+  async function neuerTab(page, an) {
+    await openMenuDialog(page, "dlg-account");
+    const schalter = page.locator("#acc-doc-tab");
+    if ((await schalter.isChecked()) !== an) {
+      const antwort = page.waitForResponse((r) => r.url().endsWith("/doc-tab"));
+      await page.click('label[for="acc-doc-tab"]');
+      expect((await antwort).status()).toBe(204);
+    }
+    await expect(schalter).toBeChecked({ checked: an });
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#dlg-account")).toBeHidden();
+  }
+
+  test("Vorgabe ist aus: der Schalter steht im Konto-Dialog, nicht im Profilmenue", async ({ page }) => {
+    await eigenerNutzer(page);
+    await expect(page.locator("html")).toHaveAttribute("data-doc-tab", "0");
+    await page.click("#notif-btn");
+    await expect(page.locator(".profil-abschnitt", { hasText: "Dokumente" })).toHaveCount(0);
+    await page.click('[data-dialog="dlg-account"]');
+    await expect(page.locator("#dlg-account")).toBeVisible();
+    await expect(page.locator("#acc-doc-tab")).not.toBeChecked();
+    await expect(page.locator("#acc-doc-tab-hinweis")).toBeVisible();
+  });
+
+  test("an: die Wahl ueberlebt das Neuladen, ein Klick oeffnet einen neuen Tab", async ({ page, context }) => {
+    const u = await eigenerNutzer(page);
+    const name = `${uniqueName("tab")}.docx`;
+    await uploadFile(page, name);
+    await neuerTab(page, true);
+    await expect(page.locator("html")).toHaveAttribute("data-doc-tab", "1");
+
+    // gespeichert, nicht nur umgemalt
+    await page.reload();
+    await waitAppReady(page);
+    await expect(page.locator("html")).toHaveAttribute("data-doc-tab", "1");
+    await expect(page.locator("#acc-doc-tab")).toBeChecked();
+
+    const vorher = page.url();
+    const [tab] = await Promise.all([
+      context.waitForEvent("page"),
+      fileRow(page, name).locator("a.fname").click(),
+    ]);
+    await tab.waitForLoadState("domcontentloaded");
+    expect(new URL(tab.url()).pathname).toBe(`/edit/${u.username}/${name}`);
+    // Relay bleibt, wo es war — keine eingebettete Ansicht daneben
+    expect(page.url()).toBe(vorher);
+    await expect(page.locator("#editor-win")).toBeHidden();
+    await expect(page.locator("#editor-toggle")).toBeHidden();
+    await tab.close();
+  });
+
+  test("an: ein neu angelegtes Dokument geht im neuen Tab auf, die Liste zeigt es", async ({ page, context }) => {
+    const u = await eigenerNutzer(page);
+    await neuerTab(page, true);
+    const name = uniqueName("frisch");
+    await page.click("#app-menu-btn");
+    await page.click('#app-panel [data-create="docx"]');
+    await expect(page.locator("#dlg-create")).toBeVisible();
+    await page.fill("#dlg-create-name", name);
+    const [tab] = await Promise.all([
+      context.waitForEvent("page"),
+      page.click("#dlg-create .dialog-submit"),
+    ]);
+    await tab.waitForLoadState("domcontentloaded");
+    expect(new URL(tab.url()).pathname).toBe(`/edit/${u.username}/${name}.docx`);
+    // diese Seite bleibt stehen, der Dialog ist zu und fuer das naechste Mal
+    // wieder im Ausgangszustand (kein target=_blank, kein ganzseitig)
+    await expect(page.locator("#dlg-create")).toBeHidden();
+    await expect(page.locator('#dlg-create form[action$="/create"]')).not.toHaveAttribute("target", /.+/);
+    await expect(page.locator("#dlg-create-ganzseitig")).toHaveValue("");
+    await expect(page.locator("#editor-win")).toBeHidden();
+    // die neue Datei kommt ueber den Abgleich der Liste von selbst
+    await tab.close();
+    await page.bringToFront();
+    await expect(fileRow(page, `${name}.docx`)).toBeVisible({ timeout: 15000 });
+  });
+
+  test("an: Formate ohne Euro-Office bleiben in Relay", async ({ page, context }) => {
+    await eigenerNutzer(page);
+    await neuerTab(page, true);
+    const name = `${uniqueName("archiv")}.zip`;
+    await uploadFile(page, name, "PK-nicht-wirklich-zip");
+    let neu = false;
+    context.on("page", () => { neu = true; });
+    await fileRow(page, name).locator("a.fname").click();
+    await expect(page.locator("#editor-win")).toBeVisible();
+    expect(neu).toBe(false);
+  });
+
+  test("aus: wieder abgeschaltet, oeffnet es wie gewohnt eingebettet", async ({ page, context }) => {
+    await eigenerNutzer(page);
+    const name = `${uniqueName("zurueck")}.docx`;
+    await uploadFile(page, name);
+    await neuerTab(page, true);
+    await neuerTab(page, false);
+    let neu = false;
+    context.on("page", () => { neu = true; });
+    await fileRow(page, name).locator("a.fname").click();
+    await expect(page.locator("#editor-win")).toBeVisible();
+    expect(neu).toBe(false);
+  });
+
+  test("/doc-tab nimmt nur 0 oder 1 und nur mit Anmeldung", async ({ page, playwright }) => {
+    await eigenerNutzer(page);
+    const csrf = await page.locator('meta[name="csrf-token"]').getAttribute("content");
+    const falsch = await page.request.post(`${BASE_URL}/doc-tab`, {
+      form: { an: "vielleicht" }, headers: { "X-CSRF-Token": csrf },
+    });
+    expect(falsch.status()).toBe(400);
+    const anon = await playwright.request.newContext({ baseURL: BASE_URL });
+    const ohne = await anon.post("/doc-tab", { form: { an: "1" }, maxRedirects: 0 });
+    expect([302, 403]).toContain(ohne.status());
+    await anon.dispose();
   });
 });
