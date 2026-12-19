@@ -50,6 +50,22 @@
     </form>
   </section>
 
+  <%# Dokumente: alles, was Euro-Office oeffnet, auf Wunsch gleich in einem
+      neuen Tab statt in der Ansicht "Dokument" (users.doc_tab,
+      js/core/doktab.js, js/files/editor-view.js). Vorgabe: aus. Kein
+      Formular — der Schalter speichert sofort (wie die Darstellung). %>
+  <section class="account-section">
+    <h3>Dokumente</h3>
+    <div class="form-check form-switch acc-schalter">
+      <input class="form-check-input" type="checkbox" role="switch" id="acc-doc-tab"
+             aria-describedby="acc-doc-tab-hinweis" <%= locals.docTab ? "checked" : "" %>>
+      <label class="form-check-label" for="acc-doc-tab">In neuem Tab öffnen</label>
+    </div>
+    <p class="acc-schalter-hinweis" id="acc-doc-tab-hinweis">
+      Text, Tabellen, Präsentationen und PDFs gehen in einem eigenen Browser-Tab auf statt in Relay.
+    </p>
+  </section>
+
   <details class="account-section account-fold"<%- pwError ? " open" : "" %>>
     <summary><h3>Passwort ändern</h3></summary>
     <form class="stack-form" id="pw-form" action="<%= base %>/password" method="post">

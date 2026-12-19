@@ -5,6 +5,8 @@
 // dann ist "neue Datei dieser Art" die einzige sinnvolle Absicht. Im Browser
 // passiert nichts Besonderes: der Parameter kommt dort schlicht nicht vor.
 import { openDlg, closeMenus } from "../core/dialogs.js";
+import { inNeuemTab } from "../core/doktab.js";
+import { imVoltage } from "../core/voltage.js";
 
 var createTitles = {
   docx: "Neues Textdokument",
@@ -76,7 +78,31 @@ function ausUrl() {
   oeffneCreateDialog(ext, true);
 }
 
+// "Dokumente in neuem Tab" (Konto-Dialog, core/doktab.js): das Formular geht dann
+// selbst in einen neuen Tab (target=_blank, im Klick — also kein Popup-Blocker)
+// und mit ganzseitig=1 direkt in den Editor (routes/browse.js). Diese Seite
+// bleibt stehen, der Dialog geht zu; die neue Datei taucht ueber den Abgleich
+// der Liste von selbst auf (js/folder-nav.js). Ohne die Wahl, oder in Voltage,
+// bleibt es beim Weg ueber ?open= in die eingebettete Ansicht.
+function bindNeuerTab() {
+  var dlg = document.getElementById("dlg-create");
+  var form = dlg && dlg.querySelector('form[action$="/create"]');
+  var flagge = document.getElementById("dlg-create-ganzseitig");
+  if (!form || !flagge) return;
+  form.addEventListener("submit", function () {
+    if (!inNeuemTab() || imVoltage() || flagge.value === "1") return;
+    form.target = "_blank";
+    flagge.value = "1";
+    setTimeout(function () {
+      form.removeAttribute("target");
+      flagge.value = "";
+      dlg.close();
+    }, 0);
+  });
+}
+
 export function initCreateFileDialog() {
   bindCreateButtons(document);
+  bindNeuerTab();
   ausUrl();
 }

@@ -7,9 +7,12 @@
     theme.js), data-bs-theme das, was Bootstrap davon zeichnet (light|dark).
     Bei "system" entscheidet das Skript unten — VOR dem ersten Zeichnen, sonst
     blitzte die Seite hell auf — und folgt einem Wechsel des Betriebssystems
-    live. js/core/theme.js schaltet beim Umstellen im Profilmenue dasselbe um. %>
+    live. js/core/theme.js schaltet beim Umstellen im Profilmenue dasselbe um.
+
+    data-doc-tab: Dokumente gleich in einem neuen Tab oeffnen statt in der
+    eingebetteten Ansicht (Wahl am Konto, js/core/doktab.js). %>
 <% var relayTh = locals.relayTheme || "system"; %>
-<html lang="de" data-relay-theme="<%= relayTh %>" data-bs-theme="<%= relayTh === "dunkel" ? "dark" : "light" %>">
+<html lang="de" data-relay-theme="<%= relayTh %>" data-bs-theme="<%= relayTh === "dunkel" ? "dark" : "light" %>" data-doc-tab="<%= locals.docTab ? "1" : "0" %>">
 <meta charset="utf-8"><title><%= appName %> — Dokumente</title>
 <meta name="color-scheme" content="<%= relayTh === "dunkel" ? "dark" : relayTh === "hell" ? "light" : "light dark" %>">
 <script nonce="<%= nonce %>">(function () {

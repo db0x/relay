@@ -18,6 +18,7 @@
 // Dokumente wuerde aus beidem eine Liste — die Trennung ist schon so gezogen.
 import { BASE_URL, schreibKopf } from "../core/base.js";
 import { imVoltage, oeffneEigenesFenster } from "../core/voltage.js";
+import { inNeuemTab } from "../core/doktab.js";
 import { istMobil, beiMobilWechsel } from "../core/mobil.js";
 import { aufgabe } from "../core/status.js";
 
@@ -70,6 +71,16 @@ function istDokument(href) {
   var pfad;
   try { pfad = new URL(href, location.href).pathname; } catch (e) { return false; }
   return DOKUMENT_ENDUNGEN.test(decodeURIComponent(pfad.split("/").pop() || ""));
+}
+
+// Alles, was Euro-Office oeffnet: die Dokument-Endungen und das Notiz-PDF
+// (/edit/notepdf/... endet auf .md, wird aber als PDF im Viewer gezeigt).
+// Danach richtet sich die Wahl "Dokumente in neuem Tab" (core/doktab.js).
+function istEuroOffice(href) {
+  if (istDokument(href)) return true;
+  try {
+    return new URL(href, location.href).pathname.indexOf(BASE_URL + "/edit/notepdf/") === 0;
+  } catch (e) { return false; }
 }
 
 // Icon zur Endung — dieselbe Zuordnung wie ueberall sonst (mimeicons.js)
@@ -281,12 +292,24 @@ async function schliesse(danach) {
 // "Dokument" auf. Beide Einstiege — der Klick auf einen Dateinamen und die Marke ?open= nach dem
 // Anlegen — muessen dieselbe Antwort bekommen, sonst landet eine frisch angelegte Datei woanders
 // als dieselbe Datei einen Klick spaeter.
+//
+// Hat das Konto "Dokumente in neuem Tab" gewaehlt (Konto-Dialog, core/doktab.js), geht alles, was
+// Euro-Office oeffnet, in einem neuen Browser-Tab auf. Voltage hat Vorrang: dort gibt es echte
+// Fenster, aber keine Tabs. window.open klappt nur in einer Nutzergeste (Klick); ohne eine
+// blockiert der Browser das Popup — dann eben eingebettet wie bisher, statt gar nicht.
 function oeffneDokument(url, name) {
   if (imVoltage() && istDokument(url)) {
     oeffneEigenesFenster(url).then(function (gestartet) {
       if (!gestartet) oeffne(url, name);
     });
     return;
+  }
+  if (inNeuemTab() && istEuroOffice(url)) {
+    var tab = window.open(url, "_blank");
+    if (tab) {
+      try { tab.opener = null; } catch (e) { /* egal */ }
+      return;
+    }
   }
   oeffne(url, name);
 }

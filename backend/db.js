@@ -131,6 +131,10 @@ function db() {
   // — gilt fuer Relay UND die Euro-Office-Editoren (theme.js)
   if (!cols.includes("theme"))
     _db.exec("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'");
+  // Dokumente (alles, was Euro-Office oeffnet) gleich in einem neuen Tab statt
+  // in der eingebetteten Ansicht — Wahl im Profilmenue, Vorgabe aus (0)
+  if (!cols.includes("doc_tab"))
+    _db.exec("ALTER TABLE users ADD COLUMN doc_tab INTEGER NOT NULL DEFAULT 0");
   if (!cols.includes("email"))
     _db.exec("ALTER TABLE users ADD COLUMN email TEXT"); // optional, NULL = nicht gepflegt
   // must_change: Zugang muss erst ein eigenes Passwort bekommen (Bootstrap-Admin).

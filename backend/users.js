@@ -116,6 +116,12 @@ function setTheme(username, theme) {
   if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
 }
 
+// Dokumente in einem neuen Tab oeffnen (Konto-Dialog, js/core/doktab.js)
+function setDocTab(username, an) {
+  const r = db().prepare("UPDATE users SET doc_tab=? WHERE username=?").run(an ? 1 : 0, username);
+  if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
+}
+
 // optionale E-Mail-Adresse; null loescht sie wieder
 function setEmail(username, email) {
   const r = db().prepare("UPDATE users SET email=? WHERE username=?")
@@ -177,5 +183,5 @@ module.exports = {
   schluesselVerwerfen,
   ready,
   addUser, setAdmin, setLocked, verify, get, getByHandle, setPassword, setMustChange,
-  setDisplayName, setEmail, setTheme, del, listUsers,
+  setDisplayName, setEmail, setTheme, setDocTab, del, listUsers,
 };

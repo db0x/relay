@@ -602,6 +602,17 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
 }
 .account-section h3 .muted{font-weight:400}
 .account-section .stack-form{padding-top:.55rem}
+/* Schalter im Konto-Dialog (Dokumente in neuem Tab): eingerueckt wie die
+   Ueberschrift, Schalter und Text als eine Zeile — ohne Bootstraps
+   float/negativen Rand, der fuer Formulare gedacht ist */
+.acc-schalter{
+  display:flex;align-items:center;gap:.6rem;
+  margin:.45rem 1.1rem 0;padding:0;min-height:0;font-size:.92rem;
+}
+.acc-schalter .form-check-input{float:none;margin:0;flex:none;cursor:pointer}
+.acc-schalter .form-check-label{cursor:pointer}
+/* nicht .muted: das setzt weiter hinten eigenen Rand und eigene Groesse */
+.acc-schalter-hinweis{margin:.35rem 1.1rem .95rem;font-size:.8rem;line-height:1.4;color:var(--muted)}
 .avatar-section{padding:1rem 0 .35rem}
 /* einklappbare Abschnitte (Passwort, API-Token): native <details> */
 .account-fold summary{

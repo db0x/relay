@@ -283,4 +283,13 @@ router.post("/theme", loginRequired, (req, res) => {
   res.sendStatus(204);
 });
 
+// Dokumente in einem neuen Tab oeffnen (Konto-Dialog, js/core/doktab.js).
+// Bewusst NICHT unter /settings/: den Pfad sperrt nginx von aussen (nur Admin).
+router.post("/doc-tab", loginRequired, (req, res) => {
+  const an = req.body.an;
+  if (an !== "1" && an !== "0") return res.sendStatus(400);
+  users.setDocTab(req.session.user, an === "1");
+  res.sendStatus(204);
+});
+
 module.exports = { router, loginRequired, vollAngemeldet };

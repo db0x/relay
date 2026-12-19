@@ -39,8 +39,18 @@ function editorTheme(req) {
 }
 
 // Middleware: stellt die Wahl allen Vorlagen bereit (res.locals.relayTheme)
+// Mit im selben Schritt (ein Blick in users): die Wahl "Dokumente in einem
+// neuen Tab" (Spalte doc_tab, Konto-Dialog) — head.ejs reicht sie als
+// data-doc-tab an js/files/editor-view.js weiter.
+function docTabVon(req) {
+  if (!req.session || !req.session.user) return false;
+  const u = require("./users").get(req.session.user);
+  return !!(u && u.doc_tab);
+}
+
 function themeLocals(req, res, next) {
   res.locals.relayTheme = themeVon(req);
+  res.locals.docTab = docTabVon(req);
   next();
 }
 
