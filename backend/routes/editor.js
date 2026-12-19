@@ -50,7 +50,12 @@ const activeEditorKey = new Map();
 function dsKommando(cmd, frist = 5000) {
   return new Promise((fertig) => {
     const body = JSON.stringify({ ...cmd, token: jwt.sign(cmd, JWT_SECRET) });
-    const u = new URL(`${DS_INTERNAL}/coauthoring/CommandService.ashx`);
+    // Ohne DS_INTERNAL (Fehlkonfiguration) waere das eine ungueltige Adresse —
+    // der Wurf im Promise wurde zur unbehandelten Ablehnung und riss den
+    // ganzen Prozess mit. Das Versprechen oben gilt: nicht erreichbar -> null.
+    let u;
+    try { u = new URL(`${DS_INTERNAL}/coauthoring/CommandService.ashx`); }
+    catch (e) { return fertig(null); }
     const dreq = http.request(
       { hostname: u.hostname, port: u.port || 80, path: u.pathname, method: "POST",
         timeout: frist,
