@@ -2,7 +2,7 @@
 # erschienen, steht aber noch nicht unter Langzeitpflege. Bewusst auch keine
 # Patch-Version: -slim folgt der Linie, Sicherheitsstaende kommen so mit einem
 # Neubau statt mit einer Aenderung hier.
-FROM node:24-slim
+FROM node:25-slim
 WORKDIR /app
 # KEIN Compiler mehr. better-sqlite3 brachte frueher python3/make/g++ hier
 # herein — gemessen am 16.11.2026 zu Unrecht:
