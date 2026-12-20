@@ -192,10 +192,7 @@
   "todo.due": "fällig {date}",
   "files.from": "von {name}",
   "share.readOnlyLower": "nur lesen",
-  "share.sharedWith": {
-    "one": "geteilt mit {n} Person",
-    "other": "geteilt mit {n} Personen"
-  },
+  "share.sharedWith": "geteilt mit {n}",
   "share.perm.edit": "Bearbeiten",
   "share.perm.view": "Nur lesen",
   "files.emptyLib": "Dieser Ordner der Bibliothek ist leer.",
