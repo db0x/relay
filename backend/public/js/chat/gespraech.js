@@ -3,6 +3,7 @@ import { state, net, on, emit, chatTitle, partnerOf, member, nameOf, cachedText,
 import { $, h, avatar, linkify, emojiOnly, uhrzeit, tagLabel, gleicherTag, statusText, hueOf, kopieren, versteckt } from "./bausteine.js";
 import { frage } from "../core/confirm.js";
 import { initEmoji, emoticonAt, EMOTICONS } from "../notes/emoji.js";
+import { t } from "../core/i18n.js";
 
 const RUN_MS = 5 * 60 * 1000;      // naeher beieinander = ein Block
 let lastTypingSent = 0;
@@ -14,15 +15,20 @@ let input, log;
 /** Die Zeile, fuer die ein Systemeintrag steht. */
 export function systemText(e) {
   const mine = e.from === state.me?.handle;
-  const by = mine ? "Du" : nameOf(e.from);
-  const hat = mine ? "hast" : "hat";
-  const who = (e.sys.who || []).map((x) => x === state.me?.handle ? "dich" : nameOf(x)).join(", ");
+  // eigene Fassung je Satz fuer "ich" — Deutsch beugt das Verb ("hast"/"hat")
+  const satz = (ich, andere) => t(mine ? ich : andere, p);
+  const p = { by: nameOf(e.from), name: e.sys.name || "" };
+  p.who = (e.sys.who || []).map((x) => x === state.me?.handle ? t("chat.sys.you") : nameOf(x)).join(", ");
   switch (e.sys.t) {
-    case "created": return e.sys.name ? `${by} ${hat} die Gruppe „${e.sys.name}“ gegründet` : `${by} ${hat} die Gruppe gegründet`;
-    case "renamed": return e.sys.name ? `${by} ${hat} die Gruppe in „${e.sys.name}“ umbenannt` : `${by} ${hat} den Gruppennamen entfernt`;
-    case "added": return `${by} ${hat} ${who} hinzugefügt`;
-    case "left": return `${by} ${hat} die Gruppe verlassen`;
-    case "gone": return "Ein Mitglied hat sein Konto gelöscht";
+    case "created": return e.sys.name
+      ? satz("chat.sys.createdNamed.me", "chat.sys.createdNamed.other")
+      : satz("chat.sys.created.me", "chat.sys.created.other");
+    case "renamed": return e.sys.name
+      ? satz("chat.sys.renamed.me", "chat.sys.renamed.other")
+      : satz("chat.sys.unnamed.me", "chat.sys.unnamed.other");
+    case "added": return satz("chat.sys.added.me", "chat.sys.added.other");
+    case "left": return satz("chat.sys.left.me", "chat.sys.left.other");
+    case "gone": return t("chat.sys.gone");
     default: return "";
   }
 }
@@ -169,7 +175,7 @@ function malen() {
   input.disabled = gesperrt;
   $("#chat-send").disabled = gesperrt;
   $("#chat-emoji-btn").disabled = gesperrt;
-  input.placeholder = gesperrt ? "Erst den Schlüssel öffnen (links oben)" : "Nachricht";
+  input.placeholder = gesperrt ? t("chat.inputLocked") : t("chat.input");
 }
 
 function kopfMalen(chat) {
@@ -185,7 +191,7 @@ function kopfMalen(chat) {
   else {
     const n = chat.members.length;
     const da = others.filter((x) => member(x)?.online).length;
-    sub = (n === 1 ? "1 Mitglied" : `${n} Mitglieder`) + (da ? ` · ${da} online` : "");
+    sub = t("chat.members", { n: n }) + (da ? " · " + t("chat.onlineCount", { n: da }) : "");
   }
   $("#chat-title-sub").textContent = sub;
 }
@@ -196,9 +202,7 @@ function hinweisMalen(chat) {
   const el = $("#chat-notice");
   const names = fehlen.map((x) => nameOf(x)).join(", ");
   el.textContent = !fehlen.length ? ""
-    : fehlen.length === 1
-      ? `${names} hat sich noch nie angemeldet und hat deshalb noch keinen Schlüssel. Was du jetzt schreibst, kann ${names} nicht lesen.`
-      : `${names} haben noch keinen Schlüssel (noch nie angemeldet). Was du jetzt schreibst, können sie nicht lesen.`;
+    : fehlen.length === 1 ? t("chat.noKeyOne", { name: names }) : t("chat.noKeyMany", { names: names });
   el.hidden = !fehlen.length;
 }
 
@@ -208,8 +212,8 @@ function verlaufMalen(chat) {
   const keepPlace = l.prepended;
   l.prepended = false;
   const frag = document.createDocumentFragment();
-  if (l.more) frag.append(h("div.chat-more", "Ältere Nachrichten werden geladen …"));
-  else if (l.loaded) frag.append(h("div.chat-start", "🔒 Nachrichten hier sind Ende-zu-Ende-verschlüsselt. Nur wer im Chat ist, kann sie lesen – der Server nicht."));
+  if (l.more) frag.append(h("div.chat-more", t("chat.loadingOlder")));
+  else if (l.loaded) frag.append(h("div.chat-start", "🔒 " + t("chat.e2eStart")));
 
   const pending = [...state.pending.entries()].filter(([, p]) => p.chat === chat.id)
     .map(([ref, p]) => ({ ref, pending: true, failed: p.failed, at: p.at, from: state.me.handle, text: p.text }));
@@ -247,8 +251,8 @@ function gesehen(chat, e) {
   const others = chat.members.filter((x) => x !== state.me.handle);
   const n = others.filter((x) => (chat.read?.[x] || 0) >= e.seq).length;
   if (!n) return null;
-  if (chat.kind === "direct") return "Gesehen";
-  return n === others.length ? "Von allen gesehen" : `Von ${n} gesehen`;
+  if (chat.kind === "direct") return t("chat.seen");
+  return n === others.length ? t("chat.seenAll") : t("chat.seenBy", { n: n });
 }
 
 function nachricht(chat, e, { first, last, seen }) {
@@ -258,14 +262,14 @@ function nachricht(chat, e, { first, last, seen }) {
     selected != null && selected === e.seq && "chat-msg-selected"].filter(Boolean).join(".");
   let body;
   let big = false;
-  if (e.deleted) body = h("em.chat-note", "Nachricht gelöscht");
+  if (e.deleted) body = h("em.chat-note", t("chat.msgDeleted"));
   else {
     const text = e.pending ? e.text : cachedText(chat.id, e.seq);
-    if (text === undefined) body = h("em.chat-note", state.key ? "…" : "🔒 Schlüssel nicht geöffnet");
-    else if (text === null) body = h("em.chat-note", "🔒 Für dich nicht lesbar – geschrieben, bevor du dabei warst oder einen Schlüssel hattest.");
+    if (text === undefined) body = h("em.chat-note", state.key ? "…" : "🔒 " + t("chat.keyLocked"));
+    else if (text === null) body = h("em.chat-note", "🔒 " + t("chat.notForYou"));
     else { body = h("span.chat-text", linkify(text)); big = emojiOnly(text); }
   }
-  const status = e.pending ? (e.failed ? "nicht gesendet – antippen für neuen Versuch" : "wird gesendet") : "";
+  const status = e.pending ? (e.failed ? t("chat.failed") : t("chat.sending")) : "";
   const el = h("div." + cls, { dataset: e.pending ? { ref: e.ref } : { seq: e.seq } },
     chat.kind === "group" && !mine && first ? absender(e.from) : null,
     h("div.chat-bubble" + (big ? ".chat-bubble-big" : ""), body,
@@ -284,8 +288,8 @@ function absender(handle) {
 function aktionen(chat, e, mine) {
   const text = cachedText(chat.id, e.seq);
   return h("div.chat-msg-actions",
-    typeof text === "string" ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "copy" } }, "Kopieren") : null,
-    mine && !e.deleted ? h("button.btn.btn-sm.btn-danger", { type: "button", dataset: { act: "delete" } }, "Löschen") : null);
+    typeof text === "string" ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "copy" } }, t("chat.copy")) : null,
+    mine && !e.deleted ? h("button.btn.btn-sm.btn-danger", { type: "button", dataset: { act: "delete" } }, t("common.delete")) : null);
 }
 
 async function aufNachricht(e) {
@@ -299,7 +303,7 @@ async function aufNachricht(e) {
   const chat = state.chats.get(state.open);
   if (act === "copy") { kopieren(cachedText(chat.id, seq) || ""); selected = null; malen(); return; }
   if (act === "delete") {
-    if (await frage("Diese Nachricht für alle löschen?", "Löschen")) net.send({ t: "del", chat: chat.id, seq });
+    if (await frage(t("chat.deleteAsk"), t("common.delete"))) net.send({ t: "del", chat: chat.id, seq });
     selected = null;
     malen();
     return;
@@ -331,7 +335,7 @@ function tippenMalen() {
   if (changed) emit("typing");
   const who = chat ? [...(state.typing.get(chat.id)?.keys() || [])] : [];
   el.textContent = !who.length ? ""
-    : who.length === 1 ? `${nameOf(who[0])} schreibt …`
-      : who.length === 2 ? `${nameOf(who[0])} und ${nameOf(who[1])} schreiben …`
-        : "Mehrere schreiben …";
+    : who.length === 1 ? t("chat.typingOne", { name: nameOf(who[0]) })
+      : who.length === 2 ? t("chat.typingTwo", { a: nameOf(who[0]), b: nameOf(who[1]) })
+        : t("chat.typingMany");
 }

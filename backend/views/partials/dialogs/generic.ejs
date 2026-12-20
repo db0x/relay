@@ -6,15 +6,15 @@
 <dialog id="dlg-notice" class="dialog">
   <header class="dialog-head" id="dlg-notice-head">
     <img id="dlg-notice-icon" src="" alt="" width="22" height="22" hidden>
-    <h2 id="dlg-notice-title">Hinweis</h2>
+    <h2 id="dlg-notice-title"><%= t("dlg.notice") %></h2>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Schließen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.close") %>">×</button>
     </form>
   </header>
   <p class="confirm-text" id="dlg-notice-text"></p>
   <div class="confirm-btns">
     <form method="dialog">
-      <button class="btn btn-primary btn-sm">Verstanden</button>
+      <button class="btn btn-primary btn-sm"><%= t("dlg.understood") %></button>
     </form>
   </div>
 </dialog>
@@ -22,14 +22,14 @@
 <%# gemeinsamer Bestaetigungs-Dialog fuer alle form[data-confirm] (js/core/confirm.js) %>
 <dialog id="dlg-confirm" class="dialog">
   <header class="dialog-head">
-    <h2>Bitte bestätigen</h2>
+    <h2><%= t("dlg.confirmTitle") %></h2>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Abbrechen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.cancel") %>">×</button>
     </form>
   </header>
   <p class="confirm-text" id="dlg-confirm-text"></p>
   <div class="confirm-btns">
-    <button type="button" class="btn btn-outline-secondary btn-sm" id="dlg-confirm-cancel" autofocus>Abbrechen</button>
-    <button type="button" class="btn btn-danger btn-sm" id="dlg-confirm-ok">Bestätigen</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="dlg-confirm-cancel" autofocus><%= t("common.cancel") %></button>
+    <button type="button" class="btn btn-danger btn-sm" id="dlg-confirm-ok"><%= t("common.confirm") %></button>
   </div>
 </dialog>

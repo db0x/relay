@@ -1,7 +1,7 @@
-<!doctype html><html lang="de" data-relay-theme="<%= locals.relayTheme || "system" %>"><meta charset="utf-8">
+<!doctype html><html lang="<%= lang %>" data-relay-theme="<%= locals.relayTheme || "system" %>"><meta charset="utf-8">
 <%# Ohne das legt ein Telefon die Seite 980px breit an und verkleinert sie
     ("Eigener Tab", Voltage) — Euro-Office saesse dann winzig in der Ecke. %>
-<meta name="viewport" content="width=device-width,initial-scale=1"><title><%= appName %> — Bearbeiten</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title><%= appName %> — <%= t("editor.title") %></title>
 <%- include('partials/favicon') %>
 <link rel="stylesheet" href="<%= base %>/static/css/edit.css?v=<%= v %>">
 <div id="editor" data-ds-origin="<%= dsOrigin %>" data-theme="<%= theme %>" data-zoom="<%= locals.zoom || 100 %>"></div>
@@ -9,4 +9,6 @@
 <script src="<%= ds_api %>"></script>
 <script nonce="<%= nonce %>" type="application/json" id="editor-config"><%- config %></script>
 <script nonce="<%= nonce %>" type="application/json" id="relay-users"><%- usersJson %></script>
+<%# Meldungen fuer js/edit.js (klassisches Skript, kein Modul — darum hier mitgegeben) %>
+<script nonce="<%= nonce %>" type="application/json" id="edit-texte"><%- JSON.stringify(["retry", "reloading", "appHang", "docHang", "noDs", "outdated", "openFailed", "openFailedDetail"].reduce(function (o, k) { o[k] = t("edit." + k); return o; }, {})).replace(/</g, "\\u003c") %></script>
 <script src="<%= base %>/static/js/edit.js?v=<%= v %>"></script>

@@ -69,6 +69,8 @@ button:hover{background:var(--brand-dark)}
 .hinweis{color:var(--glass-ink-muted);font-size:.88rem;margin:0 0 .2em;line-height:1.4}
 .version{color:var(--glass-ink-muted);font-size:.78rem;text-align:center;margin-top:.2em}
 .version a{color:var(--glass-ink-muted)}
+/* Sprachwahl unter dem Anmeldeformular: die aktive Sprache hervorgehoben */
+.sprachen [aria-current]{color:var(--glass-ink);font-weight:600}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 
 /* --- Zwei-Faktor-Seiten ------------------------------------------------- */

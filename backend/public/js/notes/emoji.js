@@ -5,6 +5,7 @@
 // waere rund 50 KB, die hier kuratierten Listen sind wenige Kilobyte. Das
 // Emoji landet ECHT im Text — damit steht es auch im Titel, in der Dateiliste,
 // auf dem Board und (spaeter) im PDF, nicht nur in der Vorschau.
+import { t } from "../core/i18n.js";
 
 // --- Kuerzel -> Emoji ---------------------------------------------------
 // Nur die Klassiker, die man beim Schreiben wirklich tippt. Laengere Kuerzel
@@ -48,14 +49,14 @@ export function emoticonAt(text) {
 // --- Auswahl-Palette ----------------------------------------------------
 // Kuratiert statt vollstaendig: was eine Familie beim Notieren braucht.
 export var EMOJI_GROUPS = [
-  { name: "Gesichter", list: "😀 😃 😄 😁 😊 🙂 😉 😍 🥰 😘 🤩 😎 🤓 🥳 🤗 🤔 😐 😴 😢 😭 😅 😂 🤣 😳 😱 😡 🤒 🤢 🥶 🥵".split(" ") },
-  { name: "Gesten", list: "👍 👎 👌 ✌️ 🤞 👏 🙌 🙏 💪 🤝 👋 ✊ 🫶 ❤️ 💔 💖 ⭐ ✨ 🔥 💯".split(" ") },
-  { name: "Menschen & Tiere", list: "👶 🧒 👩 👨 👵 👴 👪 🐶 🐱 🐭 🐰 🦊 🐻 🐼 🐨 🦁 🐷 🐸 🐥 🦄 🐝 🐟 🐢 🦋".split(" ") },
-  { name: "Essen", list: "🍎 🍌 🍓 🍒 🍇 🍉 🥕 🥦 🍞 🧀 🥚 🍗 🍕 🍔 🌭 🍟 🥗 🍝 🍰 🎂 🍪 🍫 🍬 ☕ 🍵 🥤 🍺 🍷".split(" ") },
-  { name: "Aktivität", list: "⚽ 🏀 🎾 🏊 🚴 🏃 🧘 🎣 🎿 ⛺ 🎮 🎲 🎸 🎹 🎤 🎧 🎨 📚 ✏️ 🎬 🎉 🎈 🎁 🏆".split(" ") },
-  { name: "Reise & Orte", list: "🚗 🚌 🚂 ✈️ 🚀 🚲 ⛵ 🏠 🏡 🏫 🏥 🏖️ ⛰️ 🌳 🌻 🌈 ☀️ ⛅ 🌧️ ❄️ ⛄ 🌙 🗺️ 📍".split(" ") },
-  { name: "Dinge", list: "📱 💻 ⌚ 📷 💡 🔑 🔒 🧹 🧺 🛒 💊 💉 🩹 🧰 🔧 🔨 📦 ✉️ 📝 📅 📎 ✂️ 🧾 💶".split(" ") },
-  { name: "Zeichen", list: "✅ ❌ ❗ ❓ ⚠️ ⏰ ⏳ 🔔 🔕 ➕ ➖ 🔴 🟠 🟡 🟢 🔵 🟣 ⬆️ ⬇️ ➡️ ⬅️ ♻️ ⚡ 🎯".split(" ") },
+  { name: t("emoji.g.faces"), list: "😀 😃 😄 😁 😊 🙂 😉 😍 🥰 😘 🤩 😎 🤓 🥳 🤗 🤔 😐 😴 😢 😭 😅 😂 🤣 😳 😱 😡 🤒 🤢 🥶 🥵".split(" ") },
+  { name: t("emoji.g.gestures"), list: "👍 👎 👌 ✌️ 🤞 👏 🙌 🙏 💪 🤝 👋 ✊ 🫶 ❤️ 💔 💖 ⭐ ✨ 🔥 💯".split(" ") },
+  { name: t("emoji.g.people"), list: "👶 🧒 👩 👨 👵 👴 👪 🐶 🐱 🐭 🐰 🦊 🐻 🐼 🐨 🦁 🐷 🐸 🐥 🦄 🐝 🐟 🐢 🦋".split(" ") },
+  { name: t("emoji.g.food"), list: "🍎 🍌 🍓 🍒 🍇 🍉 🥕 🥦 🍞 🧀 🥚 🍗 🍕 🍔 🌭 🍟 🥗 🍝 🍰 🎂 🍪 🍫 🍬 ☕ 🍵 🥤 🍺 🍷".split(" ") },
+  { name: t("emoji.g.activity"), list: "⚽ 🏀 🎾 🏊 🚴 🏃 🧘 🎣 🎿 ⛺ 🎮 🎲 🎸 🎹 🎤 🎧 🎨 📚 ✏️ 🎬 🎉 🎈 🎁 🏆".split(" ") },
+  { name: t("emoji.g.travel"), list: "🚗 🚌 🚂 ✈️ 🚀 🚲 ⛵ 🏠 🏡 🏫 🏥 🏖️ ⛰️ 🌳 🌻 🌈 ☀️ ⛅ 🌧️ ❄️ ⛄ 🌙 🗺️ 📍".split(" ") },
+  { name: t("emoji.g.objects"), list: "📱 💻 ⌚ 📷 💡 🔑 🔒 🧹 🧺 🛒 💊 💉 🩹 🧰 🔧 🔨 📦 ✉️ 📝 📅 📎 ✂️ 🧾 💶".split(" ") },
+  { name: t("emoji.g.symbols"), list: "✅ ❌ ❗ ❓ ⚠️ ⏰ ⏳ 🔔 🔕 ➕ ➖ 🔴 🟠 🟡 🟢 🔵 🟣 ⬆️ ⬇️ ➡️ ⬅️ ♻️ ⚡ 🎯".split(" ") },
 ];
 
 // Palette einmalig aufbauen (danach nur ein- und ausblenden)

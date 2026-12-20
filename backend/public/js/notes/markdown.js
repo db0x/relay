@@ -1,5 +1,6 @@
 // Markdown: Vorschau-Rendering (marked -> DOMPurify -> highlight.js) und die
 // Editor-Toolbar (Toggle-Operationen auf der CodeMirror-Selektion).
+import { t } from "../core/i18n.js";
 if (window.marked) marked.use({ gfm: true, breaks: true });
 
 // Links in gerendertem Markdown: externe (http/https/mailto) mit
@@ -61,19 +62,19 @@ export function createMarkdownActions(getCM) {
     var from = cm.getCursor("from").line, to = cm.getCursor("to").line;
     cm.operation(function () {
       for (var l = from, i = 0; l <= to; l++, i++) {
-        var t = cm.getLine(l);
-        cm.replaceRange(fn(t, i), { line: l, ch: 0 }, { line: l, ch: t.length });
+        var zeile = cm.getLine(l);
+        cm.replaceRange(fn(zeile, i), { line: l, ch: 0 }, { line: l, ch: zeile.length });
       }
     });
     cm.focus();
   }
   function mdPrefix(prefix, re) {
-    mdEachLine(function (t) { return re.test(t) ? t.replace(re, "") : prefix + t; });
+    mdEachLine(function (z) { return re.test(z) ? z.replace(re, "") : prefix + z; });
   }
   function mdHeading(level) {
-    mdEachLine(function (t) {
-      var m = t.match(/^(#{1,6})\s+/);
-      var stripped = t.replace(/^#{1,6}\s+/, "");
+    mdEachLine(function (z) {
+      var m = z.match(/^(#{1,6})\s+/);
+      var stripped = z.replace(/^#{1,6}\s+/, "");
       return m && m[1].length === level ? stripped : "#".repeat(level) + " " + stripped;
     });
   }
@@ -86,8 +87,8 @@ export function createMarkdownActions(getCM) {
     h2: function () { mdHeading(2); },
     h3: function () { mdHeading(3); },
     ul: function () { mdPrefix("- ", /^-\s+(?!\[)/); },
-    ol: function () { mdEachLine(function (t, i) {
-      return /^\d+\.\s+/.test(t) ? t.replace(/^\d+\.\s+/, "") : (i + 1) + ". " + t;
+    ol: function () { mdEachLine(function (z, i) {
+      return /^\d+\.\s+/.test(z) ? z.replace(/^\d+\.\s+/, "") : (i + 1) + ". " + z;
     }); },
     task: function () { mdPrefix("- [ ] ", /^-\s+\[[ xX]\]\s+/); },
     quote: function () { mdPrefix("> ", /^>\s?/); },
@@ -107,7 +108,7 @@ export function createMarkdownActions(getCM) {
     link: function () {
       var cm = getCM();
       if (!cm) return;
-      cm.replaceSelection("[" + (cm.getSelection() || "Text") + "](url)");
+      cm.replaceSelection("[" + (cm.getSelection() || t("md.linkText")) + "](url)");
       var end = cm.getCursor();
       cm.setSelection({ line: end.line, ch: end.ch - 4 }, { line: end.line, ch: end.ch - 1 });
       cm.focus();

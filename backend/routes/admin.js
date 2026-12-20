@@ -11,7 +11,7 @@ const settings = require("../settings");
 const doclang = require("../doclang");
 const maintenance = require("../maintenance");
 const library = require("../library");
-const { secureFilename, dirFor } = require("../storage");
+const { secureName, dirFor } = require("../storage");
 const { darfVonHier } = require("../zone");
 const { BASE, DOCS, STATE_DIR, BACKUP_DIR } = require("../config");
 const { formatDate, formatDuration } = require("../format");
@@ -111,13 +111,14 @@ router.post("/users/create", adminRequired, async (req, res) => {
   const display = (req.body.display || "").trim() || name;
   const pw = req.body.password || "";
   const isAdmin = req.body.admin === "1";
-  // Nutzername wird Ordnername unter documents/ -> gleiche Regeln wie Dateinamen
-  if (!name || secureFilename(name) !== name) {
+  // Nutzername wird Ordnername unter documents/ und Teil von URLs und
+  // Dokument-Schluesseln -> bewusst nur ASCII (secureName in storage.js)
+  if (!name || secureName(name) !== name) {
     req.flash("err", "Ungültiger Nutzername — erlaubt sind Buchstaben, Zahlen, Punkt, _ und -.");
   } else if (users.get(name)) {
     req.flash("err", `Nutzer „${name}“ existiert schon.`);
-  } else if (passwortProblem(pw, name)) {
-    req.flash("err", "Startpasswort: " + passwortProblem(pw, name));
+  } else if (passwortProblem(pw, name, req.t)) {
+    req.flash("err", req.t("admin.users.startPw", { problem: passwortProblem(pw, name, req.t) }));
   } else {
     await users.addUser(name, display, pw, isAdmin);
     protokoll.notiere("admin.nutzer.anlegen", req, req.session.user,
@@ -216,7 +217,7 @@ router.post("/users/password", adminRequired, async (req, res) => {
   if (!row) return fertig("err", "Unbekannter Nutzer.");
   if (target === me) return fertig("err", "Das eigene Passwort änderst du in „Mein Konto“.");
   if (row.is_admin) return fertig("err", `${row.display_name} ist Admin — erst die Admin-Rechte entziehen.`);
-  const problem = passwortProblem(pw1, target);
+  const problem = passwortProblem(pw1, target, req.t);
   if (problem) return fertig("err", problem);
   if (pw1 !== pw2) return fertig("err", "Die beiden Passwörter stimmen nicht überein.");
 
@@ -360,7 +361,7 @@ router.post("/backup/run", adminRequired, async (req, res) => {
   log = capLog(log);
   settings.set("last_backup", { at: startedAt, durationMs, ok, log });
   respond({
-    ok, atStr: formatDate(startedAt), durationStr: formatDuration(durationMs), log,
+    ok, atStr: formatDate(startedAt, req.lang), durationStr: formatDuration(durationMs, req.lang), log,
     flashMsg: ok ? "Backup abgeschlossen." : "Backup fehlgeschlagen: " + errMsg,
   });
 });

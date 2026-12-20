@@ -1,5 +1,6 @@
 // Notiz-Farbe: Feld ist frei tippbar -> nur '#rrggbb' zaehlt; die Standardfarbe
 // selbst wird als "" gefuehrt (gleiche Regel wie noteColor() im Backend).
+import { t } from "../core/i18n.js";
 export var NOTE_COLOR_DEFAULT = "#fab9ff";
 
 export function noteColorValue(input) {
@@ -51,7 +52,7 @@ export function initNoteColorPicker(input, onChange) {
       // ohne eigene Farbe steht der Waehler auf der Standardfarbe (nicht auf
       // Schwarz) — von dort aus greift man am ehesten daneben
       defaultColor: NOTE_COLOR_DEFAULT,
-      clearButton: true, clearLabel: "Standard",
+      clearButton: true, clearLabel: t("note.colorDefault"),
       // Voreinstellung im gleichen Pastellregister wie das Original-Pink,
       // damit die Icons auf dem Desktop zusammen ruhig bleiben
       swatches: ["#fab9ff", "#ffd666", "#8fd694", "#8fbcff",

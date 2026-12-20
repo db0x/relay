@@ -23,7 +23,7 @@ const foldersort = require("../foldersort");
 const { accessFor } = require("../access");
 const { secureFilename, securePath, encPath, dirFor, pathFor, walkDirs, walkFiles } = require("../storage");
 const { BLANKS, BASE, DOCTYPE, IMAGE_TYPES, VIDEO_TYPES, AUDIO_TYPES, MAX_UPLOAD_MB } = require("../config");
-const { formatDate, formatRelative, formatDuration, formatSize, NOTE_RE, labelFromName } = require("../format");
+const { formatDate, formatDay, formatRelative, formatDuration, formatSize, NOTE_RE, labelFromName } = require("../format");
 const { loginRequired } = require("./auth");
 
 const router = express.Router();
@@ -103,8 +103,8 @@ function isDocName(name) {
 // NOTE_RE/labelFromName stehen in ../format.js — das Notiz-Netz braucht
 // dieselbe Ableitung (routes/notes.js).
 
-// Anzeigename einer Notiz. Der Dateiname traegt nur ASCII (secureFilename),
-// darum steht der echte Titel — mit Emojis, Umlauten, ss — in note_meta.title.
+// Anzeigename einer Notiz. Der Dateiname ist bereinigt (secureFilename: keine
+// Emojis, Leerzeichen als _), darum steht der echte Titel in note_meta.title.
 // Ohne gespeicherten Titel (Notizen von vor dieser Spalte) faellt es auf den
 // Dateinamen zurueck, so bleibt Altbestand lesbar.
 // metaTitle ist optional: wer das Meta ohnehin schon geladen hat, reicht es
@@ -118,23 +118,29 @@ function labelFor(name, owner, metaTitle) {
   return labelFromName(name);
 }
 
+// Anzeigename eines eigenen Ordners: der Notizordner (routes/notes.js legt ihn
+// auf oberster Ebene fest deutsch als "Notizen" an) heisst in der Sprache der
+// Oberflaeche; alles andere so, wie es auf der Platte steht.
+function ordnerLabel(rel, t) {
+  return rel === "Notizen" ? t("note.folder") : path.basename(rel);
+}
+
 // "12 Elemente" / "1 Element" / "leer" — fuer Ordner statt einer Groesse
-function anzahlElemente(abs) {
+function anzahlElemente(abs, t) {
   let n = 0;
   try { n = fs.readdirSync(abs).length; } catch (e) { return ""; }
-  return n === 0 ? "leer" : n === 1 ? "1 Element" : `${n} Elemente`;
+  return n === 0 ? t("files.folderEmpty") : t("files.items", { n });
 }
 
 // Notiz-Angaben fuer die Dateiliste, aus EINEM Meta-Zugriff: das ToDo-Badge
 // (nur bei aktivem Schalter) und die Icon-Farbe (dieselbe wie auf dem
 // Desktop — eine Notiz sieht ueberall gleich aus). "" = Standardfarbe.
-function noteInfoFor(owner, relpath, isNote) {
+function noteInfoFor(owner, relpath, isNote, lang) {
   if (!isNote) return { todo: null, noteColor: "" };
   const m = notemeta.get(owner, relpath);
-  const [y, mo, d] = (m.dueDate || "").split("-");
   return {
     todo: m.isTodo ? {
-      dueLabel: y ? `${d}.${mo}.${y}` : "",
+      dueLabel: formatDay(m.dueDate, lang),
       overdue: !!m.dueDate && m.dueDate < new Date().toISOString().slice(0, 10),
     } : null,
     noteColor: m.color || "",
@@ -148,7 +154,7 @@ function noteInfoFor(owner, relpath, isNote) {
 //
 // Sortierung je Spalte: faellige ToDos zuerst (naechster Termin oben), dann
 // alles uebrige alphabetisch. So springt das Dringende ins Auge.
-function boardNotesFor(me) {
+function boardNotesFor(me, lang) {
   const seen = new Set();
   const cols = { open: [], wip: [], closed: [] };
   const add = (owner, filename, canedit) => {
@@ -158,13 +164,12 @@ function boardNotesFor(me) {
     if (!fs.existsSync(pathFor(owner, filename))) return;   // verwaiste Freigabe
     seen.add(key);
     const m = notemeta.get(owner, filename);
-    const [y, mo, d] = (m.dueDate || "").split("-");
     cols[m.status].push({
       owner, relpath: filename, label: labelFor(filename, owner, m.title), canedit,
       isOwner: owner === me, // fuer den Filter "Nur eigene Notizen"
       color: m.color || "", dark: notemeta.isDark(m.color), status: m.status,
       isTodo: m.isTodo, dueDate: m.dueDate || "",
-      dueLabel: y ? `${d}.${mo}.${y}` : "",
+      dueLabel: formatDay(m.dueDate, lang),
       overdue: !!m.dueDate && m.dueDate < new Date().toISOString().slice(0, 10),
     });
   };
@@ -188,7 +193,7 @@ function boardNotesFor(me) {
 // Zeigt eine Nachricht auf etwas, das es nicht mehr gibt oder worauf der
 // Zugriff entzogen wurde, wird sie hier gleich entsorgt — so bleibt die Liste
 // auch dann sauber, wenn eine Aufraeum-Stelle einmal vergessen wird.
-function notificationsFor(me) {
+function notificationsFor(me, lang) {
   return notifications.listFor(me).map((n) => {
     const u = users.get(n.owner);
     if (!accessFor(me, n.owner, n.filename)) {
@@ -200,7 +205,7 @@ function notificationsFor(me) {
       ownerName: u ? u.display_name : n.owner,
       label: labelFor(n.filename, n.owner),
       perm: n.perm,
-      when: formatDate(n.created),
+      when: formatDate(n.created, lang),
     };
   }).filter(Boolean);
 }
@@ -246,7 +251,7 @@ router.get("/", loginRequired, (req, res) => {
       name, label: labelFor(relpath, owner), isNote: /\.md$/i.test(name),
       isImage: isImageName(name), isVideo: isVideoName(name), isAudio: isAudioName(name),
       icon: iconFor(name), sizeBytes: st.size, mtime: st.mtimeMs,
-      size: formatSize(st.size), modified: formatRelative(st.mtimeMs), modifiedFull: formatDate(st.mtimeMs),
+      size: formatSize(st.size, req.lang), modified: formatRelative(st.mtimeMs, req.lang), modifiedFull: formatDate(st.mtimeMs, req.lang),
     };
   };
 
@@ -259,10 +264,10 @@ router.get("/", loginRequired, (req, res) => {
     const abs = path.join(curAbs, e.name);
     const st = fs.statSync(abs);
     return {
-      name: e.name, label: e.name, relpath: cur ? `${cur}/${e.name}` : e.name, isDir: true,
+      name: e.name, label: ordnerLabel(cur ? `${cur}/${e.name}` : e.name, req.t), relpath: cur ? `${cur}/${e.name}` : e.name, isDir: true,
       // Statt "—": was drinliegt. Ein readdir je Unterordner, ohne Rekursion.
-      icon: "folder", sizeBytes: -1, size: anzahlElemente(abs), mtime: st.mtimeMs,
-      modified: formatRelative(st.mtimeMs), modifiedFull: formatDate(st.mtimeMs),
+      icon: "folder", sizeBytes: -1, size: anzahlElemente(abs, req.t), mtime: st.mtimeMs,
+      modified: formatRelative(st.mtimeMs, req.lang), modifiedFull: formatDate(st.mtimeMs, req.lang),
       owner: me, ownerName: req.session.name, isOwner: true, perm: "owner",
       shares: [], availableUsers: [],
     };
@@ -281,7 +286,7 @@ router.get("/", loginRequired, (req, res) => {
       owner: me, ownerName: req.session.name, isOwner: true, perm: "owner",
       shares: sh,
       availableUsers: otherUsers.filter((u) => !sh.some((s) => s.target === u.username)),
-      ...noteInfoFor(me, relpath, m.isNote),
+      ...noteInfoFor(me, relpath, m.isNote, req.lang),
     };
   });
 
@@ -298,7 +303,7 @@ router.get("/", loginRequired, (req, res) => {
       relpath: s.filename, isDir: false,
       owner: s.owner, ownerName: s.owner_name, isOwner: false, perm: s.perm,
       shares: [], availableUsers: [],
-      ...noteInfoFor(s.owner, s.filename, m.isNote),
+      ...noteInfoFor(s.owner, s.filename, m.isNote, req.lang),
     };
   }).filter(Boolean);
 
@@ -320,8 +325,8 @@ router.get("/", loginRequired, (req, res) => {
     isDoc: !isDir && isDocName(name),
     sizeBytes: isDir ? -1 : sizeBytes,
     // Bibliotheksordner: kein Zaehlen (liegt oft auf dem NAS, jeder Blick kostet)
-    size: isDir ? "" : formatSize(sizeBytes),
-    mtime, modified: formatRelative(mtime), modifiedFull: formatDate(mtime),
+    size: isDir ? "" : formatSize(sizeBytes, req.lang),
+    mtime, modified: formatRelative(mtime, req.lang), modifiedFull: formatDate(mtime, req.lang),
     owner: "", ownerName: "", isOwner: false, perm: "view",
     shares: [], availableUsers: [], todo: null, noteColor: "", noteDark: false,
     // Fertige Links: die Bibliothek haengt an eigenen Routen (routes/media.js),
@@ -392,9 +397,9 @@ router.get("/", loginRequired, (req, res) => {
     : (cur ? `&p=${encodeURIComponent(cur)}` : "");
   const defaultDir = { name: "asc", size: "desc", date: "desc" };
   const columns = [
-    { key: "name", label: "Name", cls: "" },
-    { key: "size", label: "Größe", cls: "col-size" },
-    { key: "date", label: "Geändert", cls: "col-date" },
+    { key: "name", label: req.t("files.col.name"), cls: "" },
+    { key: "size", label: req.t("files.col.size"), cls: "col-size" },
+    { key: "date", label: req.t("files.col.date"), cls: "col-date" },
   ].map((c) => {
     const active = sort === c.key;
     const nextDir = active ? (dir === "asc" ? "desc" : "asc") : defaultDir[c.key];
@@ -406,7 +411,7 @@ router.get("/", loginRequired, (req, res) => {
   });
 
   // Brotkrumen: "Meine Dateien / steuern / 2026"
-  const crumbs = [{ label: "Meine Dateien", href: `${BASE}/` }];
+  const crumbs = [{ label: req.t("files.mine"), href: `${BASE}/` }];
   if (inLib) {
     // Der freigeschaltete Ordner ist der Einstieg: OBERHALB davon darf keine
     // Brotkrume stehen. Liegt die Freigabe auf "fsk6/Filme", waere ein Link
@@ -425,7 +430,7 @@ router.get("/", loginRequired, (req, res) => {
   } else {
     cur.split("/").filter(Boolean).reduce((prefix, seg) => {
       const rel = prefix ? `${prefix}/${seg}` : seg;
-      crumbs.push({ label: seg, href: `${BASE}/?p=${encodeURIComponent(rel)}` });
+      crumbs.push({ label: ordnerLabel(rel, req.t), href: `${BASE}/?p=${encodeURIComponent(rel)}` });
       return rel;
     }, "");
   }
@@ -455,16 +460,16 @@ router.get("/", loginRequired, (req, res) => {
     // <symbol> der Notiz-Icons, erzeugt aus public/img/note.svg
     noteSymbol: noteicon.symbolMarkup(),
     // Notiz-Board: alle sichtbaren Notizen nach Bearbeitungsstand gruppiert
-    boardNotes: boardNotesFor(me),
+    boardNotes: boardNotesFor(me, req.lang),
     // Chat (circle). Ohne CIRCLE_SECRET gibt es ihn nicht — dann weder
     // Ansicht noch Knopf.
     circleAn: circle.AN,
     // offene Benachrichtigungen (Glocke am Avatar + Uebersicht)
-    notifications: notificationsFor(me),
+    notifications: notificationsFor(me, req.lang),
     // Fusszeile: was die eigenen Dateien insgesamt belegen (Familienmassstab,
     // das rekursive Aufsummieren ist billig genug — wie in der Nutzerverwaltung)
     speicherBelegt: formatSize(walkFiles(userDir)
-      .reduce((sum, rel) => sum + fs.statSync(path.join(userDir, rel)).size, 0)),
+      .reduce((sum, rel) => sum + fs.statSync(path.join(userDir, rel)).size, 0), req.lang),
     allDirs: walkDirs(userDir).sort((a, b) => a.localeCompare(b, "de", { sensitivity: "base" })),
     user: req.session.name,
     me,
@@ -486,11 +491,14 @@ router.get("/", loginRequired, (req, res) => {
     maxUploadFiles: MAX_UPLOAD_FILES,
     // Sprachauswahl im "Neue Datei"-Dialog: Woerterbuch-Sprachen des DS,
     // minus die vom Admin ausgeblendeten (Einstellungen-Dialog)
-    docLangs: doclang.LANGS.filter((l) => !hiddenLangs.includes(l.code)),
-    docLangDefault: doclang.DEFAULT,
+    docLangs: doclang.liste(req.lang).filter((l) => !hiddenLangs.includes(l.code)),
+    // Vorgabe: die Sprache der Oberflaeche (de-DE, en-GB, uk-UA), sofern der
+    // Admin sie nicht ausgeblendet hat
+    docLangDefault: doclang.isValid(res.locals.locale) && !hiddenLangs.includes(res.locals.locale)
+      ? res.locals.locale : doclang.DEFAULT,
     // fuer den Einstellungen-Dialog (nur Admins): komplette Liste + Status
     settingsLangs: row.is_admin
-      ? doclang.LANGS.map((l) => ({ ...l, hidden: hiddenLangs.includes(l.code) }))
+      ? doclang.liste(req.lang).map((l) => ({ ...l, hidden: hiddenLangs.includes(l.code) }))
       : [],
     // einmalig: fehlgeschlagene Passwort-Aenderung -> Feld markieren,
     // Dialog + Abschnitt wieder oeffnen (index.ejs/index.js)
@@ -501,7 +509,7 @@ router.get("/", loginRequired, (req, res) => {
     // Ereignisprotokoll fuer den Admin-Dialog (eventlog.js). Zeit hier schon
     // formatiert, damit die Vorlage nichts rechnen muss.
     events: row.is_admin
-      ? protokoll.letzte(200).map((e) => ({ ...e, zeit: formatDate(e.at) }))
+      ? protokoll.letzte(200).map((e) => ({ ...e, zeit: formatDate(e.at, req.lang) }))
       : [],
     eventTage: protokoll.TAGE,
     // Zustand der zweiten Stufe fuer den Konto-Dialog (nur Admins betroffen)
@@ -516,7 +524,7 @@ router.get("/", loginRequired, (req, res) => {
     lastBackup: (() => {
       if (!row.is_admin) return null;
       const b = settings.get("last_backup", null);
-      return b && { ...b, atStr: formatDate(b.at), durationStr: formatDuration(b.durationMs) };
+      return b && { ...b, atStr: formatDate(b.at, req.lang), durationStr: formatDuration(b.durationMs, req.lang) };
     })(),
     // Nutzerverwaltung (nur Admins): Avatar-Flag und belegter Speicherplatz je
     // Nutzer — Familienmassstab, das rekursive Aufsummieren ist billig genug
@@ -525,7 +533,7 @@ router.get("/", loginRequired, (req, res) => {
       const bytes = walkFiles(dir)
         .reduce((sum, rel) => sum + fs.statSync(path.join(dir, rel)).size, 0);
       return {
-        ...u, hasAvatar: avatars.has(u.username), size: formatSize(bytes),
+        ...u, hasAvatar: avatars.has(u.username), size: formatSize(bytes, req.lang),
         // Leserechte auf die Bibliothek inkl. Anzeigename ([{folder,label}]) —
         // Nutzerverwaltung, ein Dialog je Nutzer
         libGrants: library.grants(u.username),
@@ -566,7 +574,7 @@ router.post("/notifications/read", loginRequired, express.json(), (req, res) => 
 
 router.post("/notifications/read-all", loginRequired, (req, res) => {
   const n = notifications.markAllRead(req.session.user);
-  req.flash("ok", n ? `${n} Nachricht(en) als gelesen markiert.` : "Keine Nachrichten.");
+  req.flash("ok", n ? req.t("notif.ok.readAll", { n }) : req.t("notif.none"));
   res.redirect(`${BASE}/`);
 });
 
@@ -578,20 +586,19 @@ router.post("/share/*", loginRequired, (req, res) => {
   const perm = req.body.perm === "view" ? "view" : "edit";
 
   if (accessFor(me, me, fid) !== "owner") {
-    req.flash("err", "Datei nicht gefunden.");
+    req.flash("err", req.t("files.err.notFound"));
   } else if (!target || target === me || !users.get(target)) {
-    req.flash("err", "Unbekannter Nutzer.");
+    req.flash("err", req.t("share.err.unknownUser"));
   } else if (users.get(target).is_admin) {
     // Nicht "Unbekannter Nutzer": der Absender kennt den Namen ja: er hat ihn
     // eingetragen. Eine klare Auskunft ist hier hilfreicher als Nebel.
-    req.flash("err", "Verwaltungszugänge können keine Freigaben empfangen.");
+    req.flash("err", req.t("share.err.admin"));
   } else {
     shares.share(me, fid, target, perm);
     // Empfaenger beim naechsten Laden darueber informieren
     notifications.add(target, me, fid, perm);
     const who = users.get(target).display_name;
-    const what = perm === "edit" ? "bearbeiten" : "nur lesen";
-    req.flash("ok", `„${fid}“ für ${who} freigegeben (${what}).`);
+    req.flash("ok", req.t(perm === "edit" ? "share.ok.edit" : "share.ok.view", { name: fid, user: who }));
   }
   redirectDir(req, res);
 });
@@ -605,9 +612,9 @@ router.post("/unshare/*", loginRequired, (req, res) => {
   notifications.removeForShare(me, fid, target);
   if (shares.unshare(me, fid, target)) {
     const u = users.get(target);
-    req.flash("ok", `Freigabe von „${fid}“ für ${u ? u.display_name : target} entzogen.`);
+    req.flash("ok", req.t("share.ok.removed", { name: fid, user: u ? u.display_name : target }));
   } else {
-    req.flash("err", "Freigabe nicht gefunden.");
+    req.flash("err", req.t("share.err.notFound"));
   }
   redirectDir(req, res);
 });
@@ -623,18 +630,18 @@ router.post("/create", loginRequired, (req, res) => {
   // worden sein (anderer Tab, anderes Geraet). Ohne diese Pruefung liefe das
   // copyFileSync unten in ENOENT und der Nutzer saehe einen Serverfehler.
   if (cur && !fs.existsSync(pathFor(req.session.user, cur))) {
-    req.flash("err", `Den Ordner „${cur}“ gibt es nicht mehr.`);
+    req.flash("err", req.t("files.err.folderGone", { name: cur }));
     return res.redirect(`${BASE}/`);
   }
   const base = secureFilename(`${name}.${ext}`);
   if (!name || base === `.${ext}`) {
-    req.flash("err", "Bitte einen Dateinamen angeben.");
+    req.flash("err", req.t("files.err.noFileName"));
     return redirectDir(req, res);
   }
   const fid = cur ? `${cur}/${base}` : base;
   const p = pathFor(req.session.user, fid);
   if (fs.existsSync(p)) {
-    req.flash("err", `„${base}“ existiert schon.`);
+    req.flash("err", req.t("files.err.exists", { name: base }));
     return redirectDir(req, res);
   }
   fs.copyFileSync(BLANKS[ext], p);
@@ -828,7 +835,7 @@ router.get("/search", loginRequired, (req, res) => {
       canedit: false,
       // Herkunft wie bei den uebrigen Treffern: die Antwort auf "welches von
       // den gleichnamigen ist es?" — hier der Weg innerhalb der Bibliothek
-      hint: ordner === "." ? "Bibliothek" : `Bibliothek · ${ordner}`,
+      hint: ordner === "." ? req.t("files.library") : `${req.t("files.library")} · ${ordner}`,
       _pos: pos,
     });
   };
@@ -885,7 +892,7 @@ router.get("/fileinfo/:owner/*", loginRequired, (req, res) => {
   const name = path.basename(fid);
   const info = {
     label: labelFor(fid, owner), icon: iconFor(name),
-    size: formatSize(st.size), modified: formatDate(st.mtimeMs),
+    size: formatSize(st.size, req.lang), modified: formatDate(st.mtimeMs, req.lang),
     isOwner: owner === me,
   };
   // Wer die Datei nicht besitzt, erfaehrt nur, VON WEM er sie hat — nicht, wer
@@ -912,13 +919,13 @@ router.post("/mkdir", loginRequired, (req, res) => {
   const name = secureFilename((req.body.name || "").trim());
   if (cur === null) return res.sendStatus(400);
   if (!name) {
-    req.flash("err", "Bitte einen Ordnernamen angeben.");
+    req.flash("err", req.t("files.err.noFolderName"));
     return redirectDir(req, res);
   }
   const rel = cur ? `${cur}/${name}` : name;
   const p = path.join(dirFor(req.session.user), rel);
-  if (fs.existsSync(p)) req.flash("err", `„${name}“ existiert schon.`);
-  else { fs.mkdirSync(p); req.flash("ok", `Ordner „${name}“ angelegt.`); }
+  if (fs.existsSync(p)) req.flash("err", req.t("files.err.exists", { name }));
+  else { fs.mkdirSync(p); req.flash("ok", req.t("files.ok.mkdir", { name })); }
   redirectDir(req, res);
 });
 
@@ -928,15 +935,15 @@ router.post("/rmdir/*", loginRequired, (req, res) => {
   const p = path.join(dirFor(req.session.user), rel);
   if (securePath(rel) !== rel || rel === "" ||
       !fs.existsSync(p) || !fs.statSync(p).isDirectory()) {
-    req.flash("err", "Ordner nicht gefunden.");
+    req.flash("err", req.t("files.err.folderNotFound"));
   } else if (fs.readdirSync(p).length > 0) {
-    req.flash("err", `„${path.basename(rel)}“ ist nicht leer — erst den Inhalt löschen.`);
+    req.flash("err", req.t("files.err.notEmpty", { name: path.basename(rel) }));
   } else {
     fs.rmdirSync(p);
     // die gemerkte Sortierung mit weg — sonst erbte sie ein spaeter gleich
     // benannter Ordner
     foldersort.remove(req.session.user, rel);
-    req.flash("ok", `Ordner „${path.basename(rel)}“ gelöscht.`);
+    req.flash("ok", req.t("files.ok.rmdir", { name: path.basename(rel) }));
   }
   redirectDir(req, res);
 });
@@ -952,25 +959,28 @@ router.post("/move/*", loginRequired, (req, res) => {
   const destDirAbs = to ? path.join(dirFor(me), to) : dirFor(me);
 
   if (accessFor(me, me, fid) !== "owner" || to === null) {
-    req.flash("err", "Datei nicht gefunden.");
+    req.flash("err", req.t("files.err.notFound"));
   } else if (!fs.existsSync(destDirAbs) || !fs.statSync(destDirAbs).isDirectory()) {
-    req.flash("err", "Zielordner nicht gefunden.");
+    req.flash("err", req.t("files.err.targetNotFound"));
   } else if (dest === fid) {
-    req.flash("err", "Die Datei liegt schon dort.");
+    req.flash("err", req.t("files.err.alreadyThere"));
   } else if (fs.existsSync(pathFor(me, dest))) {
-    req.flash("err", `Im Zielordner existiert schon „${base}“.`);
+    req.flash("err", req.t("files.err.existsInTarget", { name: base }));
   } else {
     fs.renameSync(pathFor(me, fid), pathFor(me, dest));
     shares.rename(me, fid, dest);
     notifications.rename(me, fid, dest);
     notemeta.rename(me, fid, dest);
-    req.flash("ok", `„${base}“ nach „${to || "Meine Dateien"}“ verschoben.`);
+    req.flash("ok", req.t("files.ok.moved", { name: base, target: to || req.t("files.mine") }));
   }
   redirectDir(req, res);
 });
 
 const upload = multer({
   storage: multer.memoryStorage(),
+  // Dateinamen als UTF-8 lesen. Browser schicken sie so, multer nimmt ohne
+  // diese Angabe Latin-1 an — aus "Звіт.txt" wurde dann Zeichensalat.
+  defParamCharset: "utf8",
   limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: MAX_UPLOAD_FILES },
 });
 router.post("/upload", loginRequired, (req, res) => {
@@ -979,8 +989,8 @@ router.post("/upload", loginRequired, (req, res) => {
   upload.array("file", MAX_UPLOAD_FILES)(req, res, (err) => {
     if (err) {
       req.flash("err", err.code === "LIMIT_FILE_COUNT"
-        ? `Zu viele Dateien auf einmal — höchstens ${MAX_UPLOAD_FILES}.`
-        : `Die Datei ist zu groß — erlaubt sind maximal ${MAX_UPLOAD_MB} MB.`);
+        ? req.t("upload.err.tooMany", { n: MAX_UPLOAD_FILES })
+        : req.t("upload.err.tooBig", { n: MAX_UPLOAD_MB }));
       return redirectDir(req, res);
     }
     const cur = securePath(req.body.dir || "");
@@ -1000,8 +1010,8 @@ router.post("/upload", loginRequired, (req, res) => {
     }
     // Rueckmeldung nur bei mehreren: bei einer einzelnen sieht man das
     // Ergebnis unmittelbar in der Liste, ein Flash waere dort nur Laerm.
-    if (geschrieben > 1) req.flash("ok", `${geschrieben} Dateien hochgeladen.`);
-    else if (!geschrieben && dateien.length) req.flash("err", "Nichts hochgeladen.");
+    if (geschrieben > 1) req.flash("ok", req.t("upload.ok", { n: geschrieben }));
+    else if (!geschrieben && dateien.length) req.flash("err", req.t("upload.err.nothing"));
     redirectDir(req, res);
   });
 });
@@ -1018,14 +1028,14 @@ router.get("/download/:owner/*", loginRequired, (req, res) => {
 router.post("/delete/:owner/*", loginRequired, (req, res) => {
   const owner = req.params.owner, fid = req.params[0];
   if (accessFor(req.session.user, owner, fid) !== "owner") {
-    req.flash("err", "Nur der Besitzer darf diese Datei löschen.");
+    req.flash("err", req.t("files.err.ownerOnly"));
     return redirectDir(req, res);
   }
   fs.unlinkSync(pathFor(owner, fid));
   shares.unshareAll(owner, fid);        // Freigaben mit entfernen
   notifications.removeForFile(owner, fid); // und die Nachrichten dazu
   notemeta.remove(owner, fid);     // Notiz-Metadaten mit entfernen
-  req.flash("ok", `„${path.basename(fid)}“ gelöscht.`);
+  req.flash("ok", req.t("files.ok.deleted", { name: path.basename(fid) }));
   redirectDir(req, res);
 });
 

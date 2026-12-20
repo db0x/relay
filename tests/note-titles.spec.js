@@ -1,9 +1,9 @@
 // Notiz-Titel mit Emojis, Umlauten, ß und nicht-lateinischer Schrift.
 //
-// Hintergrund: Der Dateiname wird aus der Titelzeile gebaut und ist bewusst
-// auf ASCII beschraenkt (secureFilename wehrt Pfad-Tricks ab). Der ANGEZEIGTE
-// Titel steht darum getrennt in note_meta.title — sonst wuerde aus
-// "🎉 Geburtstag" auf dem Bildschirm "Geburtstag".
+// Hintergrund: Der Dateiname wird aus der Titelzeile gebaut und bereinigt
+// (secureFilename wehrt Pfad-Tricks ab, Emojis und Leerzeichen fallen weg).
+// Der ANGEZEIGTE Titel steht darum getrennt in note_meta.title — sonst wuerde
+// aus "🎉 Geburtstag" auf dem Bildschirm "Geburtstag".
 const { test, expect } = require("@playwright/test");
 const {
   loginAsAdmin, login, logout, createUser, uniqueName, createNote, openNote,
@@ -86,9 +86,10 @@ test.describe("Notiz-Titel mit Sonderzeichen", () => {
     await expect(fileRow(page, after)).toBeVisible();
   });
 
-  test("die Datei auf der Platte bleibt ASCII", async ({ page }) => {
-    // Der Dateiname ist die Sicherheitsgrenze (secureFilename) und traegt
-    // weiterhin nur ASCII — sichtbar an der Download-URL der Zeile.
+  test("die Datei auf der Platte ist bereinigt", async ({ page }) => {
+    // Der Dateiname ist die Sicherheitsgrenze (secureFilename): Buchstaben
+    // aller Schriften bleiben, Emojis und Leerzeichen nicht — sichtbar an der
+    // Download-URL der Zeile.
     const title = "🎉 Ünïcödé " + uniqueName("n");
     await createNote(page, title);
     await page.goto("/?p=Notizen");
@@ -96,7 +97,9 @@ test.describe("Notiz-Titel mit Sonderzeichen", () => {
     await fileRow(page, title).locator(".row-menu-btn").click();
     const href = await fileRow(page, title).locator('a[href*="/download/"]').getAttribute("href");
     const decoded = decodeURIComponent(href);
-    expect(decoded).not.toMatch(/[^\x00-\x7F]/); // keine Nicht-ASCII-Zeichen
+    expect(decoded).toContain("Ünïcödé_");
+    expect(decoded).not.toContain("🎉");
+    expect(decoded).not.toContain(" ");
     expect(decoded).toContain(".md");
   });
 });

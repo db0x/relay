@@ -10,6 +10,7 @@
 import { BASE_URL } from "../core/base.js";
 import { state, net, chatTitle, nameOf, totalUnread } from "./zustand.js";
 import { versteckt } from "./bausteine.js";
+import { t, LANG } from "../core/i18n.js";
 
 const PREFS_KEY = "relay-chat-prefs";
 const defaults = { sound: true, notify: false, preview: true };
@@ -83,7 +84,7 @@ export function angekommen(chat, entry, text) {
   if (!p.notify || !document.hidden || !canNotify() || Notification.permission !== "granted") return;
   const title = chat.kind === "group" ? chatTitle(chat) : nameOf(entry.from);
   const who = chat.kind === "group" ? nameOf(entry.from) + ": " : "";
-  const body = p.preview && typeof text === "string" ? who + text : "Neue Nachricht";
+  const body = p.preview && typeof text === "string" ? who + text : t("chat.newMessage");
   try {
     const n = new Notification(title, { body: body.slice(0, 180), tag: chat.id, icon: ICON, silent: true });
     n.onclick = () => { focus(); oeffne(chat.id); n.close(); };
@@ -106,8 +107,8 @@ export function zaehlerMalen() {
     badge.textContent = n > 99 ? "99+" : String(n);
     badge.hidden = n === 0;
     btn.setAttribute("aria-label", n
-      ? `Chat anzeigen oder ausblenden (${n} ungelesen)`
-      : "Chat anzeigen oder ausblenden");
+      ? t("chat.toggleUnread", { n: n })
+      : t("chat.toggle"));
   }
   try { if (n) navigator.setAppBadge?.(n); else navigator.clearAppBadge?.(); } catch { /* nicht unterstuetzt */ }
 }
@@ -136,7 +137,9 @@ export async function initWorker() {
     for (const r of await navigator.serviceWorker.getRegistrations()) {
       if (/\/circle\/$/.test(new URL(r.scope).pathname)) r.unregister();
     }
-    registration = await navigator.serviceWorker.register(BASE_URL + "/sw.js",
+    registration = await // die Sprache steht in der Adresse: wechselt sie, meldet der Browser den
+    // Worker neu an, und die Mitteilungen sprechen die neue
+    navigator.serviceWorker.register(BASE_URL + "/sw.js?lang=" + LANG,
       { type: "module", scope: BASE_URL + "/" });
   } catch { /* kein Worker — Mitteilungen nur, solange Relay offen ist */ }
 }

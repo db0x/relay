@@ -20,6 +20,7 @@
 import { BASE_URL, schreibKopf } from "../core/base.js";
 import { zeige } from "../core/ansichten.js";
 import { closeMenus } from "../core/dialogs.js";
+import { t, LOC } from "../core/i18n.js";
 
 var daten = null;          // Antwort von /mediathek/katalog
 var laedt = null;          // laufender Abruf (Promise)
@@ -58,18 +59,19 @@ function farbton(text) { return PALETTE[hashVon(text) % PALETTE.length]; }
 
 function minuten(sek) {
   var m = Math.max(1, Math.round(sek / 60));
-  if (m < 60) return m + " Min.";
-  return Math.floor(m / 60) + " Std. " + (m % 60 ? (m % 60) + " Min." : "");
+  if (m < 60) return t("media.min", { n: m });
+  return t("media.std", { n: Math.floor(m / 60) }) + (m % 60 ? " " + t("media.min", { n: m % 60 }) : "");
 }
 
 function groesse(b) {
   if (!b) return "";
   var gb = b / 1024 / 1024 / 1024;
-  return gb >= 1 ? gb.toFixed(1).replace(".", ",") + " GB" : Math.round(b / 1024 / 1024) + " MB";
+  return gb >= 1 ? gb.toLocaleString(LOC, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " GB"
+    : Math.round(b / 1024 / 1024).toLocaleString(LOC) + " MB";
 }
 
-function folgenText(n) { return n + (n === 1 ? " Folge" : " Folgen"); }
-function staffelnText(n) { return n + (n === 1 ? " Staffel" : " Staffeln"); }
+function folgenText(n) { return t("media.episodes", { n: n }); }
+function staffelnText(n) { return t("media.seasons", { n: n }); }
 
 function filmVon(id) { return daten.filme.find(function (f) { return f.id === id; }); }
 function serieVon(id) { return daten.serien.find(function (s) { return s.id === id; }); }
@@ -83,7 +85,7 @@ function serieWeiter(s) {
 }
 
 function folgeKurz(f) {
-  return "S" + f.staffel + (f.folge != null ? " F" + f.folge : "");
+  return t("media.sShort", { n: f.staffel }) + (f.folge != null ? " " + t("media.eShort", { n: f.folge }) : "");
 }
 
 // --- Bild oder erzeugte Titelkarte -----------------------------------------
@@ -147,7 +149,7 @@ function weiterKarte(w) {
     var f = filmVon(w.id);
     if (!f) return null;
     titel = f.titel; bild = f.fanart || f.poster;
-    unter = st ? "Noch " + minuten(st.dauer - st.pos) : "";
+    unter = st ? t("media.left", { zeit: minuten(st.dauer - st.pos) }) : "";
     abspielen = function () { spiele(f.id); };
     detail = function () { oeffneDetail("film", f.id); };
   } else {
@@ -162,7 +164,7 @@ function weiterKarte(w) {
   return h("div", { class: "mt-weiter" }, [
     h("button", {
       type: "button", class: "mt-karte mt-karte-breit", "data-id": w.id,
-      "aria-label": titel + " weiterschauen", onclick: abspielen,
+      "aria-label": t("media.continueAria", { titel: titel }), onclick: abspielen,
     }, [
       (function () {
         var b = mitBalken(bildflaeche(titel, null, bild, "breit"), st);
@@ -175,9 +177,9 @@ function weiterKarte(w) {
       ]),
     ]),
     h("div", { class: "mt-weiter-aktionen" }, [
-      h("button", { type: "button", class: "mt-mini", text: "Details", onclick: detail }),
+      h("button", { type: "button", class: "mt-mini", text: t("media.details"), onclick: detail }),
       h("button", {
-        type: "button", class: "mt-mini", text: "Entfernen",
+        type: "button", class: "mt-mini", text: t("media.remove"),
         onclick: function () { vergessen(w.id); },
       }),
     ]),
@@ -192,9 +194,9 @@ function reihe(titel, karten, alle) {
   function rolle(richtung) {
     schiene.scrollBy({ left: richtung * schiene.clientWidth * 0.85, behavior: "smooth" });
   }
-  var zurueck = h("button", { type: "button", class: "mt-pfeil mt-pfeil-l", "aria-label": "Zurück", tabindex: "-1",
+  var zurueck = h("button", { type: "button", class: "mt-pfeil mt-pfeil-l", "aria-label": t("media.prev"), tabindex: "-1",
     onclick: function () { rolle(-1); } });
-  var vor = h("button", { type: "button", class: "mt-pfeil mt-pfeil-r", "aria-label": "Weiter", tabindex: "-1",
+  var vor = h("button", { type: "button", class: "mt-pfeil mt-pfeil-r", "aria-label": t("media.next"), tabindex: "-1",
     onclick: function () { rolle(1); } });
   function pfeile() {
     zurueck.hidden = schiene.scrollLeft < 8;
@@ -205,7 +207,7 @@ function reihe(titel, karten, alle) {
   return h("section", { class: "mt-reihe" }, [
     h("div", { class: "mt-reihe-kopf" }, [
       h("h2", { text: titel }),
-      alle ? h("button", { type: "button", class: "mt-alle", text: "Alle anzeigen", onclick: alle }) : null,
+      alle ? h("button", { type: "button", class: "mt-alle", text: t("media.showAll"), onclick: alle }) : null,
     ]),
     h("div", { class: "mt-schiene-rahmen" }, [zurueck, schiene, vor]),
   ]);
@@ -230,13 +232,13 @@ function heroFolie(k) {
   var folge = film ? null : serieWeiter(e);
   var weiter = film ? !!st : daten.weiter.some(function (w) { return w.serie === e.id; });
   var meta = film
-    ? [e.jahr, st ? "Noch " + minuten(st.dauer - st.pos) : null]
+    ? [e.jahr, st ? t("media.left", { zeit: minuten(st.dauer - st.pos) }) : null]
     : [e.jahr, staffelnText(e.staffeln.length), folgenText(e.folgen.length)];
   return h("div", { class: "mt-hero-folie" + (e.fanart ? "" : " mt-hero-ohne-bild") }, [
     bildflaeche(e.titel, null, e.fanart, "hero"),
     e.fanart ? null : h("div", { class: "mt-hero-cover", "aria-hidden": "true" }, [bildflaeche(e.titel, e.jahr, e.poster, "poster")]),
     h("div", { class: "mt-hero-text" }, [
-      h("span", { class: "mt-hero-art", text: film ? "Film" : "Serie" }),
+      h("span", { class: "mt-hero-art", text: film ? t("media.film") : t("media.serie") }),
       h("h1", { class: "mt-hero-titel", text: e.titel }),
       h("p", { class: "mt-hero-meta", text: meta.filter(Boolean).join(" · ") }),
       h("div", { class: "mt-hero-knoepfe" }, [
@@ -244,9 +246,9 @@ function heroFolie(k) {
           type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play",
           onclick: function () { spiele(film ? e.id : folge.id); },
         }, [h("span", { class: "mt-play-ico", "aria-hidden": "true" }),
-          weiter ? "Fortsetzen" : (film ? "Abspielen" : "Folge 1 abspielen")]),
+          weiter ? t("media.resume") : (film ? t("media.play") : t("media.playFirst"))]),
         h("button", {
-          type: "button", class: "mt-knopf mt-knopf-zweit", text: "Details",
+          type: "button", class: "mt-knopf mt-knopf-zweit", text: t("media.details"),
           onclick: function () { oeffneDetail(k.art, e.id); },
         }),
       ]),
@@ -269,7 +271,7 @@ function hero() {
   }
   folien.forEach(function (_, i) {
     if (folien.length > 1) punkte.append(h("button", {
-      type: "button", class: "mt-hero-punkt", "aria-label": "Titel " + (i + 1),
+      type: "button", class: "mt-hero-punkt", "aria-label": t("media.slide", { n: i + 1 }),
       onclick: function () { setze(i); starteTakt(); },
     }));
   });
@@ -289,31 +291,31 @@ function hero() {
 
 // --- Bereiche ---------------------------------------------------------------
 function leer() {
-  var dateien = h("button", { type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play", text: "Zu den Dateien",
+  var dateien = h("button", { type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play", text: t("media.toFiles"),
     onclick: function () { zeige("page"); } });
   return h("div", { class: "mt-leer" }, [
     h("img", { src: BASE_URL + "/static/img/media.svg", alt: "", width: "72", height: "72" }),
-    h("h2", { text: "Noch nichts in Media" }),
-    h("p", { text: "Öffne in den Dateien das Menü eines Ordners (⋮) und wähle „Als Filme in Media“ oder „Als Serien in Media“. Das geht mit eigenen Ordnern und mit Ordnern der Bibliothek." }),
+    h("h2", { text: t("media.empty") }),
+    h("p", { text: t("media.emptyHint") }),
     dateien,
   ]);
 }
 
 function startSeite() {
   var teile = [hero()];
-  teile.push(reihe("Weiterschauen", daten.weiter.map(weiterKarte)));
+  teile.push(reihe(t("media.row.continue"), daten.weiter.map(weiterKarte)));
   var neu = daten.filme.map(function (f) { return { art: "film", e: f }; })
     .concat(daten.serien.map(function (s) { return { art: "serie", e: s }; }))
     .sort(function (a, b) { return b.e.hinzu - a.e.hinzu; }).slice(0, 20);
-  teile.push(reihe("Neu hinzugefügt", neu.map(function (k) { return posterKarte(k.e, k.art); })));
-  if (daten.filme.length) teile.push(reihe("Filme", daten.filme.slice(0, 40).map(function (f) { return posterKarte(f, "film"); }),
+  teile.push(reihe(t("media.row.new"), neu.map(function (k) { return posterKarte(k.e, k.art); })));
+  if (daten.filme.length) teile.push(reihe(t("media.films"), daten.filme.slice(0, 40).map(function (f) { return posterKarte(f, "film"); }),
     function () { wechsle("filme"); }));
-  if (daten.serien.length) teile.push(reihe("Serien", daten.serien.slice(0, 40).map(function (s) { return posterKarte(s, "serie"); }),
+  if (daten.serien.length) teile.push(reihe(t("media.series"), daten.serien.slice(0, 40).map(function (s) { return posterKarte(s, "serie"); }),
     function () { wechsle("serien"); }));
   return teile;
 }
 
-var SORTEN = [["titel", "A–Z"], ["neu", "Neu hinzugefügt"], ["jahr", "Jahr"]];
+var SORTEN = [["titel", t("media.sort.az")], ["neu", t("media.row.new")], ["jahr", t("media.sort.year")]];
 
 function sortiert(liste) {
   var l = liste.slice();
@@ -328,7 +330,7 @@ function raster(titel, liste, art, mitSort) {
     h("span", { class: "mt-anzahl", text: String(liste.length) }),
   ]);
   if (mitSort) {
-    var gruppe = h("div", { class: "mt-sort", role: "group", "aria-label": "Sortierung" });
+    var gruppe = h("div", { class: "mt-sort", role: "group", "aria-label": t("media.sort") });
     SORTEN.forEach(function (s) {
       gruppe.append(h("button", {
         type: "button", class: "mt-chip", text: s[1], "aria-pressed": String(zustand.sort === s[0]), "data-nav": "sort:" + s[0],
@@ -337,7 +339,7 @@ function raster(titel, liste, art, mitSort) {
     });
     kopf.append(gruppe);
   }
-  if (!liste.length) return [kopf, h("p", { class: "mt-hinweis", text: "Keine Treffer." })];
+  if (!liste.length) return [kopf, h("p", { class: "mt-hinweis", text: t("media.noHits") })];
   return [kopf, h("div", { class: "mt-raster" }, sortiert(liste).map(function (e) {
     return posterKarte(e, e.folgen ? "serie" : art);
   }))];
@@ -350,13 +352,13 @@ function sucheSeite() {
       return s.titel.toLowerCase().indexOf(q) !== -1
         || s.folgen.some(function (f) { return f.titel && f.titel.toLowerCase().indexOf(q) !== -1; });
     }));
-  return raster("Suche: „" + zustand.suche + "“", treffer, "film", false);
+  return raster(t("media.searchFor", { q: zustand.suche }), treffer, "film", false);
 }
 
 // --- Detail -----------------------------------------------------------------
 function zurueckKnopf() {
   return h("button", { type: "button", class: "mt-zurueck", onclick: schliesseDetail }, [
-    h("span", { "aria-hidden": "true", text: "‹" }), "Zurück",
+    h("span", { "aria-hidden": "true", text: "‹" }), t("media.back"),
   ]);
 }
 
@@ -382,14 +384,14 @@ function filmDetail(f) {
   var st = stand(f.id);
   var knoepfe = [
     h("button", { type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play", onclick: function () { spiele(f.id); } },
-      [h("span", { class: "mt-play-ico", "aria-hidden": "true" }), st ? "Fortsetzen" : "Abspielen"]),
+      [h("span", { class: "mt-play-ico", "aria-hidden": "true" }), st ? t("media.resume") : t("media.play")]),
   ];
   if (st) knoepfe.push(h("button", {
-    type: "button", class: "mt-knopf mt-knopf-zweit", text: "Von vorn",
+    type: "button", class: "mt-knopf mt-knopf-zweit", text: t("media.fromStart"),
     onclick: function () { spiele(f.id, 0); },
   }));
-  var meta = [f.jahr, groesse(f.groesse), st ? "Noch " + minuten(st.dauer - st.pos) : null];
-  var kopf = detailKopf(f, "Film", knoepfe, meta);
+  var meta = [f.jahr, groesse(f.groesse), st ? t("media.left", { zeit: minuten(st.dauer - st.pos) }) : null];
+  var kopf = detailKopf(f, t("media.film"), knoepfe, meta);
   if (st) kopf.querySelector(".mt-detail-text").append(balken(st));
   return [kopf];
 }
@@ -401,15 +403,15 @@ function serieDetail(s) {
   var knoepfe = [
     h("button", { type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play", onclick: function () { spiele(weiter.id); } },
       [h("span", { class: "mt-play-ico", "aria-hidden": "true" }),
-        angefangen ? "Weiter: " + folgeKurz(weiter) : "Folge 1 abspielen"]),
+        angefangen ? t("media.continueWith", { folge: folgeKurz(weiter) }) : t("media.playFirst")]),
   ];
   var meta = [s.jahr, staffelnText(s.staffeln.length), folgenText(s.folgen.length)];
-  var teile = [detailKopf(s, "Serie", knoepfe, meta)];
+  var teile = [detailKopf(s, t("media.serie"), knoepfe, meta)];
 
-  var leiste = h("div", { class: "mt-staffeln", role: "tablist", "aria-label": "Staffeln" });
+  var leiste = h("div", { class: "mt-staffeln", role: "tablist", "aria-label": t("media.seasonsAria") });
   s.staffeln.forEach(function (n) {
     leiste.append(h("button", {
-      type: "button", class: "mt-chip", role: "tab", text: "Staffel " + n, "data-nav": "staffel:" + n,
+      type: "button", class: "mt-chip", role: "tab", text: t("media.season", { n: n }), "data-nav": "staffel:" + n,
       "aria-selected": String(n === zustand.staffel),
       onclick: function () { zustand.staffel = n; male(); },
     }));
@@ -423,8 +425,8 @@ function serieDetail(s) {
     }, [
       h("span", { class: "mt-folge-nr", text: f.folge != null ? String(f.folge) : "•" }),
       h("span", { class: "mt-folge-text" }, [
-        h("span", { class: "mt-folge-titel", text: f.titel || ("Folge " + (f.folge || "")) }),
-        h("span", { class: "mt-folge-unter", text: folgeKurz(f) + (st ? " · noch " + minuten(st.dauer - st.pos) : "") }),
+        h("span", { class: "mt-folge-titel", text: f.titel || (f.folge ? t("media.episode", { n: f.folge }) : t("media.episodeNoNr")) }),
+        h("span", { class: "mt-folge-unter", text: folgeKurz(f) + (st ? " · " + t("media.leftLower", { zeit: minuten(st.dauer - st.pos) }) : "") }),
         balken(st),
       ]),
       h("span", { class: "mt-play-rund mt-play-klein", "aria-hidden": "true" }),
@@ -457,17 +459,17 @@ function male(ohneFokus) {
   } else if (zustand.suche) {
     teile = sucheSeite();
   } else if (zustand.bereich === "filme") {
-    teile = raster("Filme", daten.filme, "film", true);
+    teile = raster(t("media.films"), daten.filme, "film", true);
   } else if (zustand.bereich === "serien") {
-    teile = raster("Serien", daten.serien, "serie", true);
+    teile = raster(t("media.series"), daten.serien, "serie", true);
   } else {
     teile = startSeite();
   }
   el.inhalt.replaceChildren.apply(el.inhalt, teile.filter(Boolean));
   el.inhalt.classList.toggle("mt-mit-detail", !!zustand.detail);
-  document.querySelectorAll("#media .mt-tab").forEach(function (t) {
-    var an = !zustand.detail && !zustand.suche && t.dataset.mtTab === zustand.bereich;
-    if (an) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
+  document.querySelectorAll("#media .mt-tab").forEach(function (tab) {
+    var an = !zustand.detail && !zustand.suche && tab.dataset.mtTab === zustand.bereich;
+    if (an) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
   });
   ordnerMalen();
   if (warDrin && !ohneFokus) {
@@ -540,18 +542,18 @@ function schliesseDetail() {
 function ordnerMalen() {
   var p = el.ordnerPanel;
   if (!p || !daten) return;
-  var kinder = [h("div", { class: "profil-abschnitt", text: "Ordner in Media" })];
+  var kinder = [h("div", { class: "profil-abschnitt", text: t("media.folders") })];
   if (!daten.ordner.length) {
-    kinder.push(h("p", { class: "mt-ordner-leer", text: "Noch keine. Markiert wird im Menü (⋮) eines Ordners in den Dateien." }));
+    kinder.push(h("p", { class: "mt-ordner-leer", text: t("media.foldersNone") }));
   }
   daten.ordner.forEach(function (o) {
     kinder.push(h("div", { class: "mt-ordner-zeile" }, [
       h("span", { class: "mt-ordner-name" }, [
         h("span", { text: o.label }),
-        h("small", { text: (o.kind === "filme" ? "Filme" : "Serien") + (o.src === "lib" ? " · Bibliothek" : " · eigene Dateien") }),
+        h("small", { text: (o.kind === "filme" ? t("media.films") : t("media.series")) + " · " + (o.src === "lib" ? t("media.srcLib") : t("media.srcOwn")) }),
       ]),
       h("button", {
-        type: "button", class: "iconbtn", "data-tip": "Aus Media entfernen", "aria-label": "Aus Media entfernen",
+        type: "button", class: "iconbtn", "data-tip": t("media.unmark"), "aria-label": t("media.unmark"),
         onclick: function () {
           zuordnen(o.src, o.folder, "").then(function () { lade(true); });
         },
@@ -593,8 +595,8 @@ function lade(neu) {
     .then(function (d) { daten = d; male(); })
     .catch(function () {
       el.inhalt.replaceChildren(h("div", { class: "mt-leer" }, [
-        h("h2", { text: "Media konnte nicht geladen werden" }),
-        h("button", { type: "button", class: "mt-knopf mt-knopf-zweit", text: "Nochmal versuchen",
+        h("h2", { text: t("media.loadErr") }),
+        h("button", { type: "button", class: "mt-knopf mt-knopf-zweit", text: t("media.retry"),
           onclick: function () { lade(true); } }),
       ]));
     })
@@ -641,19 +643,19 @@ function standMelden(sofort) {
 }
 
 function spiele(id, ab) {
-  var t = finde(id);
-  if (!t) return;
+  var tr = finde(id);
+  if (!tr) return;
   // wohin nach dem Schliessen? (die Ansicht wird dann neu gezeichnet)
   if (!spielt) vorPlayer = navSchluessel(document.activeElement);
   clearInterval(naechsteTakt);
   el.naechste.hidden = true;
   el.fehler.hidden = true;
-  spielt = t;
-  el.titel.textContent = t.titel;
-  el.unter.textContent = t.unter;
+  spielt = tr;
+  el.titel.textContent = tr.titel;
+  el.unter.textContent = tr.unter;
   var st = stand(id);
   var start = ab === 0 ? 0 : (st ? Math.max(0, st.pos - 5) : 0);
-  el.video.src = t.src;
+  el.video.src = tr.src;
   // Sprung erst, wenn die Laenge bekannt ist — vorher ignoriert der Browser ihn
   if (start) el.video.addEventListener("loadedmetadata", function () {
     if (start < el.video.duration) el.video.currentTime = start;
@@ -812,8 +814,8 @@ function zurueck() {
 function ansichtTasten(e) {
   if (document.body.dataset.ansicht !== "media" || spielt) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
-  var t = e.target;
-  var tippt = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+  var ziel0 = e.target;
+  var tippt = ziel0 && (ziel0.tagName === "INPUT" || ziel0.tagName === "TEXTAREA");
   if (ZURUECK.indexOf(e.key) !== -1) {
     if (tippt && e.key === "Backspace") return;
     if (document.fullscreenElement) return;
@@ -827,22 +829,22 @@ function ansichtTasten(e) {
     return;
   }
   // im Suchfeld bewegen links/rechts den Cursor — erst am Rand geht es hinaus
-  if (tippt && r === "r" && t.selectionStart < t.value.length) return;
-  if (tippt && r === "l" && (t.selectionStart > 0 || t.selectionEnd > 0)) return;
+  if (tippt && r === "r" && ziel0.selectionStart < ziel0.value.length) return;
+  if (tippt && r === "l" && (ziel0.selectionStart > 0 || ziel0.selectionEnd > 0)) return;
   var sec = document.getElementById("media");
-  if (!sec.contains(t) || t === sec) {
+  if (!sec.contains(ziel0) || ziel0 === sec) {
     // noch nichts gewaehlt (Fokus auf der Seite): erst einmal ankommen
     e.preventDefault();
     fokus(startElement());
     return;
   }
-  var ziel = naechstes(t, r, ziele());
+  var ziel = naechstes(ziel0, r, ziele());
   e.preventDefault();
   if (!ziel) return;
   // In eine Auswahlgruppe (Staffeln, Sortierung, Bereiche) kommt man auf dem
   // gewaehlten Eintrag an, nicht auf dem geometrisch naechsten
   var gruppe = ziel.closest(".mt-staffeln, .mt-sort, .mt-tabs");
-  if (gruppe && !gruppe.contains(t)) {
+  if (gruppe && !gruppe.contains(ziel0)) {
     ziel = gruppe.querySelector('[aria-selected="true"], [aria-pressed="true"], [aria-current]') || ziel;
   }
   // senkrecht: die neue Reihe moeglichst mittig; waagerecht: nur nachziehen
@@ -952,8 +954,8 @@ export function initMedia() {
     else { clearInterval(heroTakt); if (spielt) schliessePlayer(); }
   });
 
-  sec.querySelectorAll(".mt-tab").forEach(function (t) {
-    t.addEventListener("click", function () { wechsle(t.dataset.mtTab); });
+  sec.querySelectorAll(".mt-tab").forEach(function (tab) {
+    tab.addEventListener("click", function () { wechsle(tab.dataset.mtTab); });
   });
 
   var suchTakt = null;

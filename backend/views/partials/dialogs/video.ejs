@@ -11,22 +11,22 @@
   <div class="video-peek" aria-hidden="true"></div>
   <header class="dialog-head">
     <img src="<%= base %>/static/img/video.svg" alt="" width="22" height="22">
-    <h2 id="dlg-video-title">Video</h2>
+    <h2 id="dlg-video-title"><%= t("video.title") %></h2>
     <%# "Auf Fenstergroesse": vergroessert den DIALOG auf das ganze Fenster —
         etwas anderes als das echte Vollbild, das der Player selbst anbietet.
         Ein Umschalter mit EINEM Symbol: der eingerastete Zustand steht in
         aria-pressed (das CSS faerbt den Knopf dann wie beim Ueberfahren) und
         im Tooltip, den js/files/video-view.js umschreibt. %>
     <button type="button" class="iconbtn" id="dlg-video-max" aria-pressed="false"
-            data-tip="Auf Fenstergröße vergrößern" aria-label="Auf Fenstergröße vergrößern">
+            data-tip="<%= t("video.maximize") %>" aria-label="<%= t("video.maximize") %>">
       <img src="<%= base %>/static/img/window-maximize.svg" alt="" width="16" height="16">
     </button>
     <a class="iconbtn" id="dlg-video-download" href="#" download
-       data-tip="Herunterladen" aria-label="Video herunterladen">
+       data-tip="<%= t("common.download") %>" aria-label="<%= t("video.download") %>">
       <img src="<%= base %>/static/img/download.svg" alt="" width="16" height="16">
     </a>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Schließen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.close") %>">×</button>
     </form>
   </header>
   <div class="video-view">
@@ -36,9 +36,7 @@
         autoplay zu setzen: so laesst sich ein abgelehnter Start abfangen. %>
     <video id="dlg-video-player" controls preload="metadata" playsinline></video>
     <p class="video-err" id="dlg-video-err" hidden>
-      Dieses Video kann der Browser nicht abspielen — vermutlich ein Codec, den
-      er nicht kennt. Über das Herunterladen-Symbol oben lässt es sich mit einem
-      Abspielprogramm öffnen.
+      <%= t("video.err") %>
     </p>
   </div>
   <%# Griff zum Skalieren (nur in normaler Groesse sichtbar; im Fenstermodus

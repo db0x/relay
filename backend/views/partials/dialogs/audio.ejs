@@ -15,13 +15,13 @@
 <dialog id="dlg-audio" class="dialog dialog-audio">
   <header class="dialog-head">
     <img src="<%= base %>/static/img/mimetypes/audio-mp3.svg" alt="" width="22" height="22">
-    <h2 id="dlg-audio-title">Ton</h2>
+    <h2 id="dlg-audio-title"><%= t("audio.title") %></h2>
     <a class="iconbtn" id="dlg-audio-download" href="#" download
-       data-tip="Herunterladen" aria-label="Tondatei herunterladen">
+       data-tip="<%= t("common.download") %>" aria-label="<%= t("audio.download") %>">
       <img src="<%= base %>/static/img/download.svg" alt="" width="16" height="16">
     </a>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Schließen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.close") %>">×</button>
     </form>
   </header>
 
@@ -32,8 +32,7 @@
     <audio id="dlg-audio-player" controls preload="metadata"></audio>
 
     <p class="audio-err" id="dlg-audio-err" hidden>
-      Diese Tondatei kann der Browser nicht abspielen. Über das
-      Herunterladen-Symbol oben lässt sie sich mit einem Abspielprogramm öffnen.
+      <%= t("audio.err") %>
     </p>
 
     <%# Steuerung der Liste. Steht UNTER dem Player, weil der Player die
@@ -44,7 +43,7 @@
           fuer "zurueck/vor" gibt es kein Symbol in img/, und zwei Dateien
           dafuer anzulegen lohnt bei zwei Pfaden nicht. %>
       <button type="button" class="iconbtn" id="dlg-audio-prev"
-              data-tip="Vorheriges Stück" aria-label="Vorheriges Stück">
+              data-tip="<%= t("audio.prev") %>" aria-label="<%= t("audio.prev") %>">
         <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
           <path d="M7 1.5 L3 5 L7 8.5" fill="none" stroke="currentColor"
                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -52,7 +51,7 @@
       </button>
       <span class="audio-stand" id="dlg-audio-stand"></span>
       <button type="button" class="iconbtn" id="dlg-audio-next"
-              data-tip="Nächstes Stück" aria-label="Nächstes Stück">
+              data-tip="<%= t("audio.next") %>" aria-label="<%= t("audio.next") %>">
         <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
           <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor"
                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -62,7 +61,7 @@
           sie das, was ein Hörbuch braucht — abschaltbar, weil bei
           Übungsmaterial genau das stört. %>
       <label class="check audio-weiter">
-        <input type="checkbox" id="dlg-audio-auto" checked> Automatisch weiter
+        <input type="checkbox" id="dlg-audio-auto" checked> <%= t("audio.auto") %>
       </label>
     </div>
 

@@ -15,8 +15,8 @@ const ADMIN = { username: "admin", password: "admin" };
 // Erfuellt die Passwortregel: 12+ Zeichen, gross/klein, Ziffer, Sonderzeichen.
 const STARTPASSWORT = "Start-Passwort-42";
 
-// Eindeutige, fuer Relay gueltige Namen (secureFilename in storage.js erlaubt
-// nur A-Za-z0-9._-). Zaehler zusaetzlich zur Zeit, damit auch zwei Aufrufe in
+// Eindeutige, fuer Relay gueltige Namen (bewusst ASCII: sie dienen auch als
+// Benutzernamen, und die laufen durch secureName in storage.js). Zaehler zusaetzlich zur Zeit, damit auch zwei Aufrufe in
 // derselben Millisekunde verschieden bleiben.
 let counter = 0;
 function uniqueName(prefix) {

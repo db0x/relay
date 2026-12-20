@@ -10,6 +10,7 @@
 // der Serveraufruf fehl, springt sie einfach zurueck.
 import { setNoteStatus } from "./notes/status.js";
 import { showNotice } from "./core/dialogs.js";
+import { t } from "./core/i18n.js";
 
 // config: { baseUrl, notes } — notes ist die Rueckgabe von initNotes()
 // (fuer invalidateNote/hideNoteTip); fehlt sie, laeuft das Board trotzdem.
@@ -131,7 +132,7 @@ export function initBoard(config) {
           // … und bei einem Fehler zurueck an den alten Platz
           card.dataset.status = prev;
           placeCard(card, prev);
-          showNotice("Fehler", "Der Status konnte nicht geändert werden.", { danger: true });
+          showNotice(t("common.error"), t("status.note.err"), { danger: true });
         });
       }
 

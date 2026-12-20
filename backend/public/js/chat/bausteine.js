@@ -3,6 +3,7 @@
 // kurze Hinweise. Und die eine Frage, die mehrere Teile stellen: sieht
 // gerade jemand hin?
 import { state, circleUrl, emit } from "./zustand.js";
+import { t, LOC } from "../core/i18n.js";
 
 export const $ = (s, root = document) => root.querySelector(s);
 
@@ -109,10 +110,10 @@ function gruppenBild() {
 
 /** "online", "abwesend", "nicht stören" oder "zuletzt online vor …". */
 export function statusText(m) {
-  if (!m) return "Ehemaliges Mitglied";
-  if (m.status === "dnd") return "nicht stören";
-  if (m.status === "idle") return "abwesend";
-  if (m.status === "active" || (m.online && !m.status)) return "online";
+  if (!m) return t("chat.formerMember");
+  if (m.status === "dnd") return t("chat.st.dnd");
+  if (m.status === "idle") return t("chat.st.away");
+  if (m.status === "active" || (m.online && !m.status)) return t("chat.st.online");
   return zuletztDa(m.seen);
 }
 
@@ -139,7 +140,6 @@ export function emojiOnly(text) {
 }
 
 // --- Zeiten ---------------------------------------------------------------
-const LOC = "de-DE";
 const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 /** "14:05" heute, "gestern", ein Wochentag in dieser Woche, sonst ein Datum. */
@@ -147,7 +147,7 @@ export function kurzeZeit(at) {
   const d = new Date(at), now = new Date();
   const days = Math.round((dayStart(now) - dayStart(d)) / 86400000);
   if (days === 0) return d.toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
-  if (days === 1) return "gestern";
+  if (days === 1) return t("chat.yesterdayShort");
   if (days < 7) return d.toLocaleDateString(LOC, { weekday: "short" });
   return d.toLocaleDateString(LOC, { day: "numeric", month: "numeric", year: "2-digit" });
 }
@@ -160,8 +160,8 @@ export function uhrzeit(at) {
 export function tagLabel(at) {
   const d = new Date(at), now = new Date();
   const days = Math.round((dayStart(now) - dayStart(d)) / 86400000);
-  if (days === 0) return "Heute";
-  if (days === 1) return "Gestern";
+  if (days === 0) return t("chat.day.today");
+  if (days === 1) return t("chat.day.yesterday");
   return d.toLocaleDateString(LOC, {
     weekday: "long", day: "numeric", month: "long",
     ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
@@ -174,15 +174,15 @@ export function gleicherTag(a, b) {
 
 /** "zuletzt online vor 5 Min." */
 export function zuletztDa(seen) {
-  if (!seen) return "offline";
+  if (!seen) return t("chat.st.offline");
   const s = Math.round((seen - Date.now()) / 1000);
   const rtf = new Intl.RelativeTimeFormat(LOC, { numeric: "auto", style: "short" });
   const abs = Math.abs(s);
-  const ago = abs < 60 ? "gerade eben"
+  const ago = abs < 60 ? t("chat.st.justNow")
     : abs < 3600 ? rtf.format(Math.round(s / 60), "minute")
       : abs < 86400 ? rtf.format(Math.round(s / 3600), "hour")
         : rtf.format(Math.round(s / 86400), "day");
-  return "zuletzt online " + ago;
+  return t("chat.st.lastSeen", { zeit: ago });
 }
 
 // --- Kurze Hinweise -------------------------------------------------------
@@ -203,6 +203,6 @@ export function hinweis(text, schlecht = false) {
 }
 
 export async function kopieren(text) {
-  try { await navigator.clipboard.writeText(text); hinweis("Kopiert ✓"); }
-  catch { hinweis("Kopieren hat nicht geklappt.", true); }
+  try { await navigator.clipboard.writeText(text); hinweis(t("chat.copied")); }
+  catch { hinweis(t("chat.copyFailed"), true); }
 }

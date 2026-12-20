@@ -7,32 +7,32 @@
 <dialog id="dlg-share-<%= i %>" class="dialog">
   <header class="dialog-head">
     <img src="<%= base %>/static/img/share.svg" alt="" width="22" height="22">
-    <h2>„<%= f.label %>“ freigeben</h2>
+    <h2><%= t("share.title", { name: f.label }) %></h2>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Schließen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.close") %>">×</button>
     </form>
   </header>
   <div class="sharebox">
     <% if (f.shares.length) { %>
-    <span class="dialog-label">Bereits freigegeben für</span>
+    <span class="dialog-label"><%= t("share.already") %></span>
     <ul class="share-list">
       <% f.shares.forEach(function(s){ %>
       <li>
         <span><%= s.display_name %>
-          <span class="muted">· <%= s.perm === "edit" ? "Bearbeiten" : "Nur lesen" %></span>
+          <span class="muted">· <%= s.perm === "edit" ? t("share.perm.edit") : t("share.perm.view") %></span>
         </span>
         <form class="unshare-form" action="<%= base %>/unshare/<%= encPath(f.relpath) %>" method="post"
-              data-confirm="Freigabe für <%= s.display_name %> entziehen?">
+              data-confirm="<%= t("share.confirmRemove", { user: s.display_name }) %>">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
           <input type="hidden" name="dir" value="<%= curDir %>">
           <input type="hidden" name="target" value="<%= s.target %>">
-          <button class="btn btn-outline-secondary btn-sm">entziehen</button>
+          <button class="btn btn-outline-secondary btn-sm"><%= t("share.remove") %></button>
         </form>
       </li>
       <% }); %>
     </ul>
     <% } else { %>
-    <p class="muted">Noch für niemanden freigegeben.</p>
+    <p class="muted"><%= t("share.none") %></p>
     <% } %>
 
     <% if (f.availableUsers.length) { %>
@@ -41,21 +41,21 @@
     <form class="stack-form share-add" action="<%= base %>/share/<%= encPath(f.relpath) %>" method="post">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <input type="hidden" name="dir" value="<%= curDir %>">
-      <label class="dialog-label" for="share-target-<%= i %>">Freigeben für</label>
+      <label class="dialog-label" for="share-target-<%= i %>"><%= t("share.with") %></label>
       <select class="field" name="target" id="share-target-<%= i %>">
         <% f.availableUsers.forEach(function(u){ %>
         <option value="<%= u.username %>"><%= u.display_name %></option>
         <% }); %>
       </select>
-      <label class="dialog-label" for="share-perm-<%= i %>">Berechtigung</label>
+      <label class="dialog-label" for="share-perm-<%= i %>"><%= t("share.permission") %></label>
       <select class="field" name="perm" id="share-perm-<%= i %>">
-        <option value="edit">Bearbeiten</option>
-        <option value="view">Nur lesen</option>
+        <option value="edit"><%= t("share.perm.edit") %></option>
+        <option value="view"><%= t("share.perm.view") %></option>
       </select>
-      <button class="btn btn-primary btn-sm dialog-action">Freigeben</button>
+      <button class="btn btn-primary btn-sm dialog-action"><%= t("share.action") %></button>
     </form>
     <% } else { %>
-    <p class="muted">Alle anderen Nutzer haben bereits Zugriff.</p>
+    <p class="muted"><%= t("share.allHave") %></p>
     <% } %>
   </div>
 </dialog>
@@ -63,28 +63,28 @@
 <dialog id="dlg-move-<%= i %>" class="dialog">
   <header class="dialog-head">
     <img src="<%= base %>/static/img/move.svg" alt="" width="22" height="22">
-    <h2>„<%= f.label %>“ verschieben</h2>
+    <h2><%= t("files.moveTitle", { name: f.label }) %></h2>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Schließen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.close") %>">×</button>
     </form>
   </header>
   <% var moveTargets = allDirs.filter(function(d){ return d !== curDir; }); %>
   <% if (curDir === "" && !moveTargets.length) { %>
-  <p class="muted dialog-hint">Es gibt noch keine Ordner — erst über „Neuer Ordner“ einen anlegen.</p>
+  <p class="muted dialog-hint"><%= t("files.noFolders") %></p>
   <% } else { %>
   <form class="stack-form" action="<%= base %>/move/<%= encPath(f.relpath) %>" method="post">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input type="hidden" name="dir" value="<%= curDir %>">
-    <label class="dialog-label" for="move-to-<%= i %>">Zielordner</label>
+    <label class="dialog-label" for="move-to-<%= i %>"><%= t("files.targetFolder") %></label>
     <select class="field" name="to" id="move-to-<%= i %>">
       <% if (curDir !== "") { %>
-      <option value="">Meine Dateien (oberste Ebene)</option>
+      <option value=""><%= t("files.topLevel") %></option>
       <% } %>
       <% moveTargets.forEach(function(d){ %>
       <option value="<%= d %>"><%= d %></option>
       <% }); %>
     </select>
-    <button class="btn btn-primary btn-sm dialog-action">Verschieben</button>
+    <button class="btn btn-primary btn-sm dialog-action"><%= t("files.move") %></button>
   </form>
   <% } %>
 </dialog>

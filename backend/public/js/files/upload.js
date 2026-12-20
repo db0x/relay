@@ -8,6 +8,7 @@
 // starten und zu sagen, WORAN es liegt.
 import { aufgabe } from "../core/status.js";
 import { showNotice } from "../core/dialogs.js";
+import { t, LOC } from "../core/i18n.js";
 
 // Typ-Icon zum Dateinamen. Wie bei den Verweisen im Notiztext fragt auch der
 // Dialog die Route danach, statt eine eigene (und damit veraltende) Liste zu
@@ -18,7 +19,7 @@ function iconUrl(basis, name) {
 }
 
 function mb(bytes) {
-  return (bytes / 1024 / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 });
+  return (bytes / 1024 / 1024).toLocaleString(LOC, { maximumFractionDigits: 1 });
 }
 
 // Zu grosse Dateien AUSSORTIEREN statt den ganzen Vorgang abzublasen: wer
@@ -45,15 +46,15 @@ function zuGrossMeldung(zuGross, maxMb, restGeht) {
   var frag = document.createDocumentFragment();
   if (zuGross.length === 1) {
     var s = document.createElement("strong");
-    s.textContent = "„" + zuGross[0].name + "“";
+    s.textContent = zuGross[0].name;
     frag.appendChild(s);
     frag.appendChild(document.createTextNode(
-      " ist " + mb(zuGross[0].size) + " MB groß — erlaubt sind maximal " + maxMb + " MB."));
+      " " + t("upload.tooBigOne", { size: mb(zuGross[0].size), max: maxMb })));
   } else {
     // Bewusst als Fliesstext statt als <ul>: der Hinweis-Dialog schreibt in
     // ein <p> (core/dialogs.js), eine Liste darin waere ungueltiges Markup.
     frag.appendChild(document.createTextNode(
-      zuGross.length + " Dateien sind größer als die erlaubten " + maxMb + " MB: "));
+      t("upload.tooBigMany", { n: zuGross.length, max: maxMb }) + " "));
     zuGross.forEach(function (f, i) {
       if (i) frag.appendChild(document.createTextNode(", "));
       var st = document.createElement("strong");
@@ -64,8 +65,8 @@ function zuGrossMeldung(zuGross, maxMb, restGeht) {
     frag.appendChild(document.createTextNode("."));
   }
   frag.appendChild(document.createTextNode(restGeht
-    ? " Die übrigen werden hochgeladen."
-    : " Es wurde nichts hochgeladen."));
+    ? " " + t("upload.restGoes")
+    : " " + t("upload.nothingUploaded")));
   return frag;
 }
 
@@ -92,9 +93,7 @@ export function bindUpload(root) {
     // Zu viele auf einmal: das lässt sich nicht sinnvoll aussortieren
     // (welche wären die richtigen?) — hier hilft nur eine klare Ansage.
     if (dateien.length > maxFiles) {
-      showNotice("Zu viele Dateien", "Es wurden " + dateien.length
-        + " Dateien ausgewählt — hochladen lassen sich höchstens " + maxFiles
-        + " auf einmal. Bitte in mehreren Schritten hochladen.", { danger: true });
+      showNotice(t("upload.tooManyTitle"), t("upload.tooManyText", { n: dateien.length, max: maxFiles }), { danger: true });
       uploadInput.value = "";
       return;
     }
@@ -103,7 +102,7 @@ export function bindUpload(root) {
     if (zuGross.length) {
       var rest = dateien.filter(function (f) { return f.size <= maxMb * 1024 * 1024; });
       var restGeht = rest.length > 0 && ohneZuGrosse(uploadInput, rest);
-      showNotice(zuGross.length === 1 ? "Datei zu groß" : "Dateien zu groß",
+      showNotice(t("upload.tooBigTitle", { n: zuGross.length }),
         zuGrossMeldung(zuGross, maxMb, restGeht), {
           danger: true,
           // Ein Symbol ergibt nur bei genau einer Datei Sinn — bei mehreren
@@ -133,7 +132,7 @@ export function bindUpload(root) {
 // der Fusszeile (core/status.js).
 function hochladen(form, input) {
   var n = input.files.length;
-  aufgabe(n === 1 ? "Lädt „" + input.files[0].name + "“ hoch …" : "Lädt " + n + " Dateien hoch …");
+  aufgabe(n === 1 ? t("upload.busyOne", { name: input.files[0].name }) : t("upload.busyMany", { n: n }));
   form.submit();
 }
 

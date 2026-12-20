@@ -8,9 +8,9 @@
         Farbe sofort an (js/notes/color.js setzt --note-color live) %>
     <svg class="note-ico" id="note-dlg-ico" width="22" height="22"
          aria-hidden="true" focusable="false"><use href="#note-ico"/></svg>
-    <h2 id="dlg-note-title">Neue Notiz</h2>
+    <h2 id="dlg-note-title"><%= t("note.new") %></h2>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Schließen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.close") %>">×</button>
     </form>
   </header>
   <form class="note-form" id="note-form" method="post" action="<%= base %>/notes/create">
@@ -26,7 +26,7 @@
             ganz aussen und durch eine Luecke abgesetzt (index.css) — so
             greift man beim Zielen auf "Bearbeiten" nicht daneben. %>
         <button type="button" class="iconbtn" id="note-edit"
-                data-tip="Bearbeiten" aria-label="Bearbeiten" hidden>
+                data-tip="<%= t("note.edit") %>" aria-label="<%= t("note.edit") %>" hidden>
           <img src="<%= base %>/static/img/edit.svg" alt="" width="16" height="16">
         </button>
         <%# Dritter Modus der Lese-Ansicht: das Netz der Verweise
@@ -36,75 +36,75 @@
             aria-pressed traegt den Zustand — und ist hier auch SICHTBAR
             (index.css), man muss ja wissen, in welcher Ansicht man steckt. %>
         <button type="button" class="iconbtn" id="note-netz-btn"
-                data-tip="Verbundene Notizen" aria-label="Verbundene Notizen"
+                data-tip="<%= t("note.netz") %>" aria-label="<%= t("note.netz") %>"
                 aria-pressed="false" hidden>
           <img src="<%= base %>/static/img/tree.svg" alt="" width="22" height="22">
         </button>
         <button type="button" class="iconbtn" id="note-pdf"
-                data-tip="Als PDF öffnen" aria-label="Als PDF öffnen" hidden>
+                data-tip="<%= t("note.pdf") %>" aria-label="<%= t("note.pdf") %>" hidden>
           <img src="<%= base %>/static/img/pdf.svg" alt="" width="16" height="16">
         </button>
         <%# form-Attribut statt Verschachtelung: das Loesch-Formular kann nicht
             IM Notiz-Formular liegen (Formulare lassen sich nicht schachteln),
             steht deshalb darunter und wird von hier aus abgeschickt. %>
         <button type="submit" form="note-del-form" class="iconbtn iconbtn-danger" id="note-delete"
-                data-tip="Notiz löschen" aria-label="Notiz löschen" hidden>
+                data-tip="<%= t("note.delete") %>" aria-label="<%= t("note.delete") %>" hidden>
           <img src="<%= base %>/static/img/delete.svg" alt="" width="16" height="16">
         </button>
       </div>
       <div class="note-editor-pane">
         <div class="note-toolbar" id="note-toolbar" role="toolbar" aria-label="Formatierung">
-          <button type="button" class="note-tb" data-md="bold" data-tip="Fett (Strg+B)" aria-label="Fett">
+          <button type="button" class="note-tb" data-md="bold" data-tip="<%= t("md.bold") %> (<%= t("md.ctrl") %>+B)" aria-label="<%= t("md.bold") %>">
             <img src="<%= base %>/static/img/toolbar/md-bold.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="italic" data-tip="Kursiv (Strg+I)" aria-label="Kursiv">
+          <button type="button" class="note-tb" data-md="italic" data-tip="<%= t("md.italic") %> (<%= t("md.ctrl") %>+I)" aria-label="<%= t("md.italic") %>">
             <img src="<%= base %>/static/img/toolbar/md-italic.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="strike" data-tip="Durchgestrichen" aria-label="Durchgestrichen">
+          <button type="button" class="note-tb" data-md="strike" data-tip="<%= t("md.strike") %>" aria-label="<%= t("md.strike") %>">
             <img src="<%= base %>/static/img/toolbar/md-strike.svg" alt="" width="24" height="24">
           </button>
           <span class="note-tb-sep" aria-hidden="true"></span>
-          <button type="button" class="note-tb" data-md="h1" data-tip="Überschrift 1" aria-label="Überschrift 1">
+          <button type="button" class="note-tb" data-md="h1" data-tip="<%= t("md.heading", { n: 1 }) %>" aria-label="<%= t("md.heading", { n: 1 }) %>">
             <img src="<%= base %>/static/img/toolbar/md-h1.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="h2" data-tip="Überschrift 2" aria-label="Überschrift 2">
+          <button type="button" class="note-tb" data-md="h2" data-tip="<%= t("md.heading", { n: 2 }) %>" aria-label="<%= t("md.heading", { n: 2 }) %>">
             <img src="<%= base %>/static/img/toolbar/md-h2.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="h3" data-tip="Überschrift 3" aria-label="Überschrift 3">
+          <button type="button" class="note-tb" data-md="h3" data-tip="<%= t("md.heading", { n: 3 }) %>" aria-label="<%= t("md.heading", { n: 3 }) %>">
             <img src="<%= base %>/static/img/toolbar/md-h3.svg" alt="" width="24" height="24">
           </button>
           <span class="note-tb-sep" aria-hidden="true"></span>
-          <button type="button" class="note-tb" data-md="ul" data-tip="Aufzählung" aria-label="Aufzählung">
+          <button type="button" class="note-tb" data-md="ul" data-tip="<%= t("md.ul") %>" aria-label="<%= t("md.ul") %>">
             <img src="<%= base %>/static/img/toolbar/md-ul.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="ol" data-tip="Nummerierte Liste" aria-label="Nummerierte Liste">
+          <button type="button" class="note-tb" data-md="ol" data-tip="<%= t("md.ol") %>" aria-label="<%= t("md.ol") %>">
             <img src="<%= base %>/static/img/toolbar/md-ol.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="task" data-tip="Checkliste" aria-label="Checkliste">
+          <button type="button" class="note-tb" data-md="task" data-tip="<%= t("md.task") %>" aria-label="<%= t("md.task") %>">
             <img src="<%= base %>/static/img/toolbar/md-task.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="quote" data-tip="Zitat" aria-label="Zitat">
+          <button type="button" class="note-tb" data-md="quote" data-tip="<%= t("md.quote") %>" aria-label="<%= t("md.quote") %>">
             <img src="<%= base %>/static/img/toolbar/md-quote.svg" alt="" width="24" height="24">
           </button>
           <span class="note-tb-sep" aria-hidden="true"></span>
-          <button type="button" class="note-tb" data-md="codeblock" data-tip="Code-Block" aria-label="Code-Block">
+          <button type="button" class="note-tb" data-md="codeblock" data-tip="<%= t("md.codeblock") %>" aria-label="<%= t("md.codeblock") %>">
             <img src="<%= base %>/static/img/toolbar/md-codeblock.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="code" data-tip="Code" aria-label="Code">
+          <button type="button" class="note-tb" data-md="code" data-tip="<%= t("md.code") %>" aria-label="<%= t("md.code") %>">
             <img src="<%= base %>/static/img/toolbar/md-code.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="link" data-tip="Link" aria-label="Link">
+          <button type="button" class="note-tb" data-md="link" data-tip="<%= t("md.link") %>" aria-label="<%= t("md.link") %>">
             <img src="<%= base %>/static/img/toolbar/md-link.svg" alt="" width="24" height="24">
           </button>
-          <button type="button" class="note-tb" data-md="hr" data-tip="Trennlinie" aria-label="Trennlinie">
+          <button type="button" class="note-tb" data-md="hr" data-tip="<%= t("md.hr") %>" aria-label="<%= t("md.hr") %>">
             <img src="<%= base %>/static/img/toolbar/md-hr.svg" alt="" width="24" height="24">
           </button>
           <span class="note-tb-sep" aria-hidden="true"></span>
           <%# Emoji-Auswahl. Die Palette liegt direkt daneben IM Dialog — der
               ist modal, ausserhalb waere sie nicht bedienbar (gleiche Falle
               wie beim Farbwaehler, siehe js/notes/color.js). %>
-          <button type="button" class="note-tb" id="emoji-btn" data-tip="Emoji einfügen"
-                  aria-label="Emoji einfügen" aria-haspopup="true" aria-expanded="false">
+          <button type="button" class="note-tb" id="emoji-btn" data-tip="<%= t("emoji.insert") %>"
+                  aria-label="<%= t("emoji.insert") %>" aria-haspopup="true" aria-expanded="false">
             <img src="<%= base %>/static/img/toolbar/md-emoji.svg" alt="" width="24" height="24">
           </button>
           <%# befuellt js/notes/emoji.js beim ersten Oeffnen. Liegt IN der
@@ -115,15 +115,15 @@
               die Gruppen kommen IMMER in #emoji-panel-body — sonst reisst das
               Befuellen die Huelle heraus und die Gruppen stehen nebeneinander. %>
           <div class="emoji-panel" id="emoji-panel" role="dialog"
-               aria-label="Emoji auswählen" hidden>
+               aria-label="<%= t("emoji.pick") %>" hidden>
             <div class="emoji-panel-body" id="emoji-panel-body"></div>
           </div>
         </div>
         <textarea class="note-text" name="md" spellcheck="false"
-                  aria-label="Markdown-Inhalt der Notiz"></textarea>
+                  aria-label="<%= t("note.mdLabel") %>"></textarea>
       </div>
       <div class="note-splitter" id="note-splitter" role="separator"
-           aria-orientation="vertical" aria-label="Aufteilung anpassen"></div>
+           aria-orientation="vertical" aria-label="<%= t("note.splitter") %>"></div>
       <%# Zwei Ebenen mit Absicht: #note-preview ist der Scroll-Behaelter (und
           traegt die Bildlaufleiste, js/core/scrollbars.js), das gerenderte
           Markdown landet IMMER in #note-preview-body. Wuerde note-dialog.js
@@ -154,10 +154,10 @@
         <label class="switch-label">
           <input type="checkbox" id="note-todo" name="is_todo" value="1">
           <span class="switch-ui" aria-hidden="true"></span>
-          <span class="switch-text">ToDo</span>
+          <span class="switch-text"><%= t("todo.badge") %></span>
         </label>
         <input type="date" class="field field-sm" name="due_date" id="note-due"
-               aria-label="Fällig am" hidden>
+               aria-label="<%= t("todo.dueOn") %>" hidden>
       </span>
 
       <%# Personen: ein Chip-Feld mit Autocomplete aus den bekannten Nutzern
@@ -167,19 +167,19 @@
       <span class="note-detail-group note-people-field" id="note-people-field"
             data-known="<%= JSON.stringify(knownUsers) %>">
         <img class="note-summary-icon" src="<%= base %>/static/img/users.svg"
-             alt="Betroffene Personen" width="16" height="16">
+             alt="<%= t("note.people") %>" width="16" height="16">
         <span class="chips" id="note-people-chips">
           <input type="text" class="chips-input" id="note-people-input"
-                 aria-label="Betroffene Personen" placeholder="Person …" autocomplete="off">
+                 aria-label="<%= t("note.people") %>" placeholder="<%= t("note.personPh") %>" autocomplete="off">
         </span>
         <span id="note-people-hidden"></span>
       </span>
 
       <span class="note-detail-group">
         <img class="note-summary-icon" src="<%= base %>/static/img/place.svg"
-             alt="Ort" width="16" height="16">
+             alt="<%= t("note.place") %>" width="16" height="16">
         <input class="field field-sm" name="ort" id="note-ort"
-               aria-label="Ort" placeholder="Ort">
+               aria-label="<%= t("note.place") %>" placeholder="<%= t("note.place") %>">
       </span>
     </div>
     <%# Lese-Ansicht der Details: nur sichtbar, wenn etwas gesetzt ist —
@@ -190,12 +190,12 @@
           Fusszeile. Coloris (vendor) macht aus dem Feld einen Farbwaehler;
           leerer Wert = Standardfarbe. %>
       <span class="note-color" id="note-color-wrap"
-            data-tip="Farbe der Notiz">
+            data-tip="<%= t("note.color") %>">
         <input type="text" class="note-color-input" name="color" id="note-color"
-               value="" autocomplete="off" aria-label="Farbe der Notiz">
+               value="" autocomplete="off" aria-label="<%= t("note.color") %>">
       </span>
       <span class="note-status" id="note-status" aria-live="polite"></span>
-      <button class="btn btn-primary btn-sm" id="note-save">Speichern</button>
+      <button class="btn btn-primary btn-sm" id="note-save"><%= t("common.save") %></button>
     </div>
   </form>
   <%# Loeschen: eigenes Formular neben dem Notiz-Formular (Schachteln geht
@@ -203,7 +203,7 @@
       Oeffnen — sie haengen an der jeweiligen Notiz. Die Route ist dieselbe wie
       im Zeilenmenue der Dateiliste und laesst nur den BESITZER loeschen. %>
   <form id="note-del-form" method="post" action=""
-        data-confirm="Diese Notiz wirklich löschen?">
+        data-confirm="<%= t("note.confirmDelete") %>">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input type="hidden" name="dir" value="<%= curDir %>">
   </form>

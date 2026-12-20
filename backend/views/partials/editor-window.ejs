@@ -11,27 +11,27 @@
     Kopfleiste ist dann verborgen (js/files/editor-view.js schaltet beides).
     Die Vollseite /edit/... bleibt bestehen: Voltage oeffnet sie so, und ein
     direkter Link bzw. "In eigenem Tab" soll weiter funktionieren. %>
-<section class="ansicht ansicht-editor" id="editor-win" data-ansicht-name="Dokument" hidden>
+<section class="ansicht ansicht-editor" id="editor-win" data-ansicht-name="<%= t("nav.document") %>" hidden>
   <div class="ansicht-kopf">
     <%# Kein eigener Titel: Name und Symbol des Dokuments zeigt Euro-Office
         selbst (Titelzeile, Logo per customization.logo in routes/editor.js).
         Die Ueberschrift bleibt fuer Bildschirmleser. %>
-    <h1 class="visually-hidden" id="editor-win-title">Dokument</h1>
+    <h1 class="visually-hidden" id="editor-win-title"><%= t("nav.document") %></h1>
     <div class="ansicht-aktionen">
       <%# Nur die Bedienelemente des Editors vergroessern, nicht das Dokument;
           je Geraet gemerkt, ein Klick laedt den Editor gespeichert neu
           (js/files/editor-view.js, ZOOM_STUFEN). %>
-      <div class="btn-leiste editor-zoom d-none d-md-inline-flex" role="group" aria-label="Größe der Bedienelemente">
+      <div class="btn-leiste editor-zoom d-none d-md-inline-flex" role="group" aria-label="<%= t("editor.zoomGroup") %>">
         <button type="button" class="btn btn-outline-secondary btn-sm" id="editor-zoom-kleiner"
-                data-tip="Bedienelemente verkleinern" aria-label="Bedienelemente verkleinern">
+                data-tip="<%= t("editor.zoomOut") %>" aria-label="<%= t("editor.zoomOut") %>">
           <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
             <path d="M3 7h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
           </svg>
         </button>
         <span class="btn btn-outline-secondary btn-sm editor-zoom-wert" id="editor-zoom-wert"
-              data-tip="Größe der Bedienelemente im Editor (nur dieses Gerät)">100 %</span>
+              data-tip="<%= t("editor.zoomValue") %>">100 %</span>
         <button type="button" class="btn btn-outline-secondary btn-sm" id="editor-zoom-groesser"
-                data-tip="Bedienelemente vergrößern" aria-label="Bedienelemente vergrößern">
+                data-tip="<%= t("editor.zoomIn") %>" aria-label="<%= t("editor.zoomIn") %>">
           <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
             <path d="M3 7h8M7 3v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
           </svg>
@@ -40,7 +40,7 @@
       <%# Rueckfall, falls etwas im eingebetteten Editor klemmt — und fuer alle,
           die lieber einen eigenen Tab haben. %>
       <a class="btn btn-outline-secondary btn-sm" id="editor-win-newtab" href="#" target="_blank" rel="noopener">
-        <span class="btn-ico btn-ico-eigener-tab" aria-hidden="true"></span><span class="d-none d-sm-inline">Eigener Tab</span>
+        <span class="btn-ico btn-ico-eigener-tab" aria-hidden="true"></span><span class="d-none d-sm-inline"><%= t("editor.ownTab") %></span>
       </a>
       <%# Schliessen speichert zuerst (forcesave) und beendet dann die Sitzung
           zum DocumentServer (js/files/editor-view.js). %>
@@ -48,18 +48,18 @@
         <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
           <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/>
         </svg>
-        Schließen
+        <%= t("common.close") %>
       </button>
     </div>
   </div>
   <div class="card editor-win-body">
     <%# erst beim Oeffnen befuellt — sonst laedt die Startseite einen Editor mit %>
-    <iframe id="editor-win-frame" title="Dokument bearbeiten"></iframe>
+    <iframe id="editor-win-frame" title="<%= t("editor.frameTitle") %>"></iframe>
     <%# Liegt beim Schliessen ueber dem Editor, solange der DocumentServer
         speichert. Ohne diesen Moment koennte man zumachen, bevor die letzten
         Aenderungen geschrieben sind. %>
     <div class="editor-busy" id="editor-win-busy" hidden>
-      <span class="editor-busy-text">Wird gespeichert …</span>
+      <span class="editor-busy-text"><%= t("editor.saving") %></span>
     </div>
   </div>
 </section>

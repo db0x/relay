@@ -11,10 +11,11 @@
 import { closeMenus, showNotice } from "../core/dialogs.js";
 
 import { schreibKopf } from "../core/base.js";
+import { t } from "../core/i18n.js";
 export var NOTE_STATUS = [
-  { value: "open", label: "Offen" },
-  { value: "wip", label: "In Arbeit" },
-  { value: "closed", label: "Erledigt" },
+  { value: "open", label: t("status.note.open") },
+  { value: "wip", label: t("status.note.wip") },
+  { value: "closed", label: t("status.note.closed") },
 ];
 
 export function statusLabel(value) {
@@ -127,7 +128,7 @@ export function initStatusMenu(config) {
         baseUrl: baseUrl, owner: icon.dataset.owner, rel: icon.dataset.rel,
         status: status, invalidateNote: invalidateNote,
       }).catch(function () {
-        showNotice("Fehler", "Der Status konnte nicht geändert werden.", { danger: true });
+        showNotice(t("common.error"), t("status.note.err"), { danger: true });
       });
     });
   });

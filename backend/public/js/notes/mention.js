@@ -11,6 +11,7 @@
 // (name@beispiel.de) mitten im Tippen die Auswahl aufklappen.
 import { sucheDokumente, fuelleTreffer } from "../search-core.js";
 import { markdownVerweis } from "./doclinks.js";
+import { t } from "../core/i18n.js";
 
 var DEBOUNCE = 160;
 var MAX_QUERY = 40; // laenger tippt niemand einen Dateinamen — dann war es kein Verweis
@@ -32,14 +33,14 @@ export function initMention(config) {
   var liste = document.createElement("ul");
   liste.className = "app-search-results mention-list";
   liste.setAttribute("role", "listbox");
-  liste.setAttribute("aria-label", "Dokument verlinken");
+  liste.setAttribute("aria-label", t("mention.label"));
   var hinweis = document.createElement("p");
   hinweis.className = "app-search-empty mention-hint";
   // Fusszeile nur fuer Bilder: dort gibt es zwei sinnvolle Ergebnisse, und die
   // Wahl steht genau dann da, wenn sie zur Sache gehoert (sonst kein Beiwerk).
   var bildfuss = document.createElement("p");
   bildfuss.className = "mention-foot";
-  bildfuss.textContent = "Eingabe: Bild einbetten · Umschalt: als Verweis";
+  bildfuss.textContent = t("mention.imageHint");
   bildfuss.hidden = true;
   panel.appendChild(liste);
   panel.appendChild(hinweis);
@@ -189,14 +190,14 @@ export function initMention(config) {
     var q = suchbegriff(cm);
     if (q === null) { schliesse(); return; }
     clearTimeout(timer);
-    if (!q) { warte("Tippen, um ein Dokument zu suchen …"); return; }
+    if (!q) { warte(t("mention.typeToSearch")); return; }
     var meins = ++token;
     timer = setTimeout(function () {
       // true = ohne Bibliothek (siehe search-core.js)
       sucheDokumente(baseUrl, q, true).then(function (hits) {
         if (meins !== token || !start) return;
         if (hits.length) zeige(hits);
-        else { treffer = []; warte("Nichts gefunden."); }
+        else { treffer = []; warte(t("search.empty")); }
       });
     }, DEBOUNCE);
   }

@@ -21,6 +21,7 @@ import { imVoltage, oeffneEigenesFenster } from "../core/voltage.js";
 import { inNeuemTab } from "../core/doktab.js";
 import { editorMobil, beiEditorMobilWechsel } from "../core/mobil.js";
 import { aufgabe } from "../core/status.js";
+import { t } from "../core/i18n.js";
 
 var win = null;        // Ansicht aus core/ansichten.js (restore/minimize)
 var el = {};
@@ -107,8 +108,8 @@ function beschrifteUmschalter(name) {
   var bild = el.toggle.querySelector("img");
   if (bild) bild.src = name ? iconUrl(name) : BASE_URL + "/static/img/euro-office.svg";
   var text = el.toggle.querySelector(".relay-nav-text");
-  if (text) text.textContent = name || "Dokument";
-  el.toggle.setAttribute("title", name || "Dokument");
+  if (text) text.textContent = name || t("nav.document");
+  el.toggle.setAttribute("title", name || t("nav.document"));
 }
 
 // Auf schmalen Schirmen die mobile Fassung von Euro-Office anfordern.
@@ -186,7 +187,7 @@ function oeffne(href, beschriftung) {
   schliesstGerade = false;
   // Zoom nur fuer echte Editoren — die Dateiansicht (zip & Co.) hat keine Leisten
   if (el.wurzel) el.wurzel.classList.toggle("ohne-zoom", !istDokument(href));
-  el.titel.textContent = beschriftung || "Dokument";
+  el.titel.textContent = beschriftung || t("nav.document");
   el.newtab.href = adresse(href);
   if (el.busy) el.busy.hidden = true;
   // Adresse erst JETZT setzen: vorher soll nichts geladen werden
@@ -211,7 +212,7 @@ async function speichern(ziel) {
   // Bibliothek und Nur-Ansicht (PDF) haben nichts zu speichern
   if (!ziel || !ziel.owner) return;
   if (el.busy) el.busy.hidden = false;
-  var vorgang = aufgabe("Dokument wird gespeichert …");
+  var vorgang = aufgabe(t("editor.savingDoc"));
   var abbruch = new AbortController();
   var frist = setTimeout(function () { abbruch.abort(); }, FORCESAVE_FRIST_MS);
   try {

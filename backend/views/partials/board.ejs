@@ -3,27 +3,27 @@
     der Liste (Klick oeffnet, Hover zeigt die Vorschau); Ziehen zwischen den
     Spalten setzt den Status (js/board.js). %>
 <% const boardCols = [
-     { key: "open", label: "Offen" },
-     { key: "wip", label: "In Arbeit" },
-     { key: "closed", label: "Erledigt" },
+     { key: "open", label: t("status.note.open") },
+     { key: "wip", label: t("status.note.wip") },
+     { key: "closed", label: t("status.note.closed") },
    ];
    // Der Filter in der Fusszeile hat nur einen Sinn, wenn ueberhaupt fremde
    // (mir freigegebene) Notizen dabei sind — genau wie in der Dateiliste.
    const boardForeign = boardCols.some(function(c){
      return boardNotes[c.key].some(function(n){ return !n.isOwner; });
    }); %>
-<section class="ansicht ansicht-board" id="board" data-ansicht-name="Board" hidden>
+<section class="ansicht ansicht-board" id="board" data-ansicht-name="<%= t("nav.board") %>" hidden>
   <div class="ansicht-kopf">
-    <h1 class="h5 mb-0 ansicht-titel">Notiz-Board</h1>
+    <h1 class="h5 mb-0 ansicht-titel"><%= t("board.title") %></h1>
     <div class="ansicht-aktionen">
       <% if (boardForeign) { %>
       <div class="form-check form-switch mb-0 me-2">
         <input class="form-check-input" type="checkbox" role="switch" id="board-own-only">
-        <label class="form-check-label small" for="board-own-only">Nur eigene</label>
+        <label class="form-check-label small" for="board-own-only"><%= t("files.ownOnly") %></label>
       </div>
       <% } %>
       <button type="button" class="btn btn-outline-secondary btn-sm note-new">
-        <span class="btn-ico btn-ico-notiz-neu" aria-hidden="true"></span><span class="d-none d-sm-inline">Neue Notiz</span>
+        <span class="btn-ico btn-ico-notiz-neu" aria-hidden="true"></span><span class="d-none d-sm-inline"><%= t("note.new") %></span>
       </button>
     </div>
   </div>
@@ -49,7 +49,7 @@
           data-isowner="<%= n.isOwner ? 1 : 0 %>"
                 data-status="<%= n.status %>" data-due="<%= n.dueDate %>"
                 <% if (n.color) { %>style="--note-color:<%= n.color %>"<% } %>
-                aria-label="Notiz: <%= n.label %>">
+                aria-label="<%= t("board.cardAria", { name: n.label }) %>">
           <span class="note-ico-wrap">
             <svg class="note-ico" width="46" height="46" aria-hidden="true" focusable="false"><use href="#note-ico"/></svg>
           </span>
@@ -62,7 +62,7 @@
         <%# Platzhalter IMMER mitliefern, nur ausgeblendet: eine Spalte kann
             auch nachtraeglich leer werden — durch Ziehen oder weil der Filter
             unten alle fremden Karten ausblendet. js/board.js schaltet ihn um. %>
-        <p class="board-empty"<%= boardNotes[col.key].length ? " hidden" : "" %>>nichts hier</p>
+        <p class="board-empty"<%= boardNotes[col.key].length ? " hidden" : "" %>><%= t("board.empty") %></p>
       </div>
     </section>
     <% }); %>
@@ -74,7 +74,7 @@
     die Schliess-Wege aus js/core/dialogs.js greifen. Befuellt und
     positioniert von js/notes/status.js. %>
 <div class="menu-panel note-status-menu" id="note-status-menu" role="menu" hidden>
-  <button type="button" class="menu-item" role="menuitemradio" data-status="open">Offen</button>
-  <button type="button" class="menu-item" role="menuitemradio" data-status="wip">In Arbeit</button>
-  <button type="button" class="menu-item" role="menuitemradio" data-status="closed">Erledigt</button>
+  <button type="button" class="menu-item" role="menuitemradio" data-status="open"><%= t("status.note.open") %></button>
+  <button type="button" class="menu-item" role="menuitemradio" data-status="wip"><%= t("status.note.wip") %></button>
+  <button type="button" class="menu-item" role="menuitemradio" data-status="closed"><%= t("status.note.closed") %></button>
 </div>

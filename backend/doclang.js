@@ -17,16 +17,18 @@ const CODES = [
   "uz-Cyrl-UZ", "uz-Latn-UZ", "vi-VN",
 ];
 
-// deutsche Anzeigenamen ueber Intl. languageDisplay "standard" erzwingt
-// durchgaengig "Sprache (Region)" — also "Deutsch (Schweiz)" statt
-// "Schweizer Hochdeutsch" — damit Varianten einer Sprache beieinander
-// einsortiert werden. Sonderfaelle, die Intl nicht sauber unterscheidet:
+// Anzeigenamen ueber Intl, in der Sprache der Oberflaeche (liste(lang)).
+// languageDisplay "standard" erzwingt durchgaengig "Sprache (Region)" — also
+// "Deutsch (Schweiz)" statt "Schweizer Hochdeutsch" — damit Varianten einer
+// Sprache beieinander einsortiert werden. Sonderfaelle, die Intl nicht sauber
+// unterscheidet (nur fuer die deutsche Oberflaeche noetig):
 const OVERRIDES = {
-  "ca-ES-valencia": "Katalanisch (Valencia)",
-  "nb-NO": "Norwegisch (Bokmål, Norwegen)",   // statt "(Bokmål) (Norwegen)"
-  "nn-NO": "Norwegisch (Nynorsk, Norwegen)",
+  de: {
+    "ca-ES-valencia": "Katalanisch (Valencia)",
+    "nb-NO": "Norwegisch (Bokmål, Norwegen)",   // statt "(Bokmål) (Norwegen)"
+    "nn-NO": "Norwegisch (Nynorsk, Norwegen)",
+  },
 };
-const names = new Intl.DisplayNames(["de"], { type: "language", languageDisplay: "standard" });
 
 // Flaggen-Emoji aus dem Regions-Subtag (de-CH -> CH -> 🇨🇭):
 // Regionsbuchstaben auf die Unicode Regional Indicator Symbols abbilden
@@ -39,9 +41,8 @@ function flag(code) {
 // Endonym: der Sprachname in der Sprache selbst ("Русский", "français").
 // Basis ist der Code ohne Region/Variante (sr-Cyrl-RS -> sr-Cyrl), damit
 // Schrift-Varianten unterscheidbar bleiben. Angehaengt wird es nur, wenn es
-// sich vom deutschen Sprachnamen unterscheidet (bei "Deutsch" waere es doppelt).
-const namesLangOnly = new Intl.DisplayNames(["de"], { type: "language" });
-function endonym(code) {
+// sich vom Namen in der Oberflaechensprache unterscheidet (sonst doppelt).
+function endonym(code, namesLangOnly) {
   const base = code.split("-")
     .filter((p) => !/^[A-Z]{2}$/.test(p) && p !== "valencia").join("-");
   try {
@@ -52,13 +53,23 @@ function endonym(code) {
   }
 }
 
-const LANGS = CODES
-  .map((code) => ({ code, name: OVERRIDES[code] || names.of(code) }))
-  .sort((a, b) => a.name.localeCompare(b.name, "de"))
-  .map(({ code, name }) => {
-    const own = endonym(code);
-    return { code, label: `${flag(code)} ${name}${own ? ` · ${own}` : ""}` };
-  });
+// Auswahlliste [{ code, label }] fuer eine Oberflaechensprache, gemerkt
+const listen = {};
+function liste(ui = "de") {
+  if (listen[ui]) return listen[ui];
+  const names = new Intl.DisplayNames([ui], { type: "language", languageDisplay: "standard" });
+  const namesLangOnly = new Intl.DisplayNames([ui], { type: "language" });
+  const ov = OVERRIDES[ui] || {};
+  listen[ui] = CODES
+    .map((code) => ({ code, name: ov[code] || names.of(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name, ui))
+    .map(({ code, name }) => {
+      const own = endonym(code, namesLangOnly);
+      return { code, label: `${flag(code)} ${name}${own ? ` · ${own}` : ""}` };
+    });
+  return listen[ui];
+}
+const LANGS = liste("de");
 
 function isValid(code) {
   return CODES.includes(code);
@@ -89,4 +100,4 @@ function apply(path, ext, lang) {
   zip.writeZip(path);
 }
 
-module.exports = { LANGS, DEFAULT, isValid, apply };
+module.exports = { LANGS, liste, DEFAULT, isValid, apply };

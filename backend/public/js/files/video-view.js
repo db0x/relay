@@ -7,6 +7,7 @@
 // bindVideoOpen ist root-skopiert: die Liste wird beim Ordnerwechsel
 // getauscht (js/folder-nav.js ruft die Funktion erneut auf).
 import { openDlg } from "../core/dialogs.js";
+import { t } from "../core/i18n.js";
 
 // Merkt sich, ob der Dialog zuletzt auf Fenstergroesse stand — wer Filme so
 // schaut, will das beim naechsten auch (gleiches Muster wie beim Filter
@@ -82,7 +83,7 @@ export function initVideoView() {
       if (an) { dlg.style.width = ""; dlg.style.height = ""; } else { setzeGroesse(); }
       dlg.classList.toggle("video-max", an);
       maxBtn.setAttribute("aria-pressed", an ? "true" : "false");
-      var text = an ? "Auf normale Größe" : "Auf Fenstergröße vergrößern";
+      var text = an ? t("video.restore") : t("video.maximize");
       maxBtn.dataset.tip = text;
       maxBtn.setAttribute("aria-label", text);
       localStorage.setItem(MAX_KEY, an ? "1" : "0");

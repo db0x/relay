@@ -23,6 +23,7 @@
 //
 // bindAudioOpen ist root-skopiert: die Liste wird beim Ordnerwechsel getauscht
 // (js/folder-nav.js ruft die Funktion erneut auf).
+import { t } from "../core/i18n.js";
 import { openDlg } from "../core/dialogs.js";
 
 // Gehoerte Stellen, je Quelle eine Sekundenzahl. Bei Stuecken von acht Minuten
@@ -148,9 +149,9 @@ function spiele(dlg, index) {
 function sichereStelle(audio) {
   var src = audio.getAttribute("src");
   if (!src) return;
-  var t = audio.currentTime, d = audio.duration;
-  if (!isFinite(t)) return;
-  if (t >= POS_MIN_SEK && (!isFinite(d) || t < d - POS_REST_SEK)) merkeStelle(src, t);
+  var pos = audio.currentTime, d = audio.duration;
+  if (!isFinite(pos)) return;
+  if (pos >= POS_MIN_SEK && (!isFinite(d) || pos < d - POS_REST_SEK)) merkeStelle(src, pos);
   else vergissStelle(src);
   zeigeMarke(src);
 }
@@ -171,7 +172,7 @@ function zeigeMarke(src) {
   if (!sek) { if (alt) alt.remove(); return; }
   var marke = alt || document.createElement("span");
   marke.className = "audio-marke";
-  marke.textContent = "bei " + zeit(sek);
+  marke.textContent = t("audio.at", { time: zeit(sek) });
   if (!alt) btn.appendChild(marke);
 }
 
@@ -209,7 +210,7 @@ function zeichneListe(dlg) {
     if (alle[stueck.src]) {
       var marke = document.createElement("span");
       marke.className = "audio-marke";
-      marke.textContent = "bei " + zeit(alle[stueck.src]);
+      marke.textContent = t("audio.at", { time: zeit(alle[stueck.src]) });
       btn.appendChild(marke);
     }
     btn.addEventListener("click", function () { spiele(dlg, i); });
@@ -237,7 +238,7 @@ function markiere(dlg) {
 
 function standText() {
   var stand = document.getElementById("dlg-audio-stand");
-  stand.textContent = liste.length > 1 ? "Stück " + (stelle + 1) + " von " + liste.length : "";
+  stand.textContent = liste.length > 1 ? t("audio.position", { i: stelle + 1, n: liste.length }) : "";
 }
 
 // Einmalige Verdrahtung des Dialogs selbst (nicht der Liste).

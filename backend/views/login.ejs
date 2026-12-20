@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><title><%= appName %> — Anmelden</title>
+<!doctype html><html lang="<%= lang %>"><meta charset="utf-8"><title><%= appName %> — <%= t("auth.title") %></title>
 <%- include('partials/favicon') %>
 <%# Grundfarbe kritisch inline — sonst malt der Browser vor dem Stylesheet
     kurz seinen hellen Standard (derselbe Grund wie in partials/head.ejs). %>
@@ -14,11 +14,16 @@
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <h1><img src="<%= base %>/static/img/relay.svg" alt="" width="26" height="26"><%= appName %></h1>
   <% if (error) { %><div class="err"><%= error %></div><% } %>
-  <input name="username" placeholder="Name" autofocus autocomplete="username">
-  <input name="password" type="password" placeholder="Passwort"
+  <input name="username" placeholder="<%= t("auth.name") %>" autofocus autocomplete="username">
+  <input name="password" type="password" placeholder="<%= t("auth.password") %>"
          autocomplete="current-password">
   <input type="hidden" name="next" value="<%= next %>">
-  <button>Anmelden</button>
+  <button><%= t("auth.login") %></button>
+  <%# Sprache vor dem Anmelden (setzt nur den Keks, routes/auth.js /sprache).
+      Jede in ihrer eigenen Sprache benannt. %>
+  <nav class="version sprachen" aria-label="Language / Sprache / Мова">
+    <% sprachen.forEach(function (l, i) { %><% if (i) { %> · <% } %><% if (l === lang) { %><span aria-current="true"><%= sprachNamen[l] %></span><% } else { %><a href="<%= base %>/sprache?l=<%= l %><%= next ? "&next=" + encodeURIComponent(next) : "" %>" lang="<%= l %>" hreflang="<%= l %>"><%= sprachNamen[l] %></a><% } %><% }) %>
+  </nav>
 </form>
 <% if (locals.bye) { %><script type="module" src="<%= base %>/static/js/account/circle-bye.js?v=<%= v %>"></script><% } %>
 <script nonce="<%= nonce %>">

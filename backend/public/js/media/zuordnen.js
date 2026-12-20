@@ -8,6 +8,7 @@
 import { BASE_URL } from "../core/base.js";
 import { closeMenus } from "../core/dialogs.js";
 import { zuordnen } from "./media.js";
+import { t } from "../core/i18n.js";
 
 function knopf(src, folder, kind, text, ico, aktiv) {
   var b = document.createElement("button");
@@ -26,10 +27,10 @@ function neuMalen(panel, src, folder, kind) {
   var alte = panel.querySelectorAll(".media-zuordnen");
   if (!alte.length) return;
   var neue = [
-    knopf(src, folder, "filme", "Als Filme in Media", kind === "filme" ? "check" : "media", kind === "filme"),
-    knopf(src, folder, "serien", "Als Serien in Media", kind === "serien" ? "check" : "media", kind === "serien"),
+    knopf(src, folder, "filme", t("media.asFilms"), kind === "filme" ? "check" : "media", kind === "filme"),
+    knopf(src, folder, "serien", t("media.asSeries"), kind === "serien" ? "check" : "media", kind === "serien"),
   ];
-  if (kind) neue.push(knopf(src, folder, "", "Nicht mehr in Media", "delete", false));
+  if (kind) neue.push(knopf(src, folder, "", t("media.unmarkMenu"), "delete", false));
   alte[0].before.apply(alte[0], neue);
   alte.forEach(function (a) { a.remove(); });
 }

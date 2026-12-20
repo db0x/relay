@@ -3,6 +3,7 @@
 // Quelle der Wahrheit; versteckte people_known/people_extra-Felder werden
 // daraus synchronisiert (normaler Form-POST), ebenso die Lese-Ansicht.
 import { personAvatar } from "./summary.js";
+import { t } from "../core/i18n.js";
 
 // config: { field, chipsEl, input, hiddenEl, form, baseUrl, onChange }
 // onChange wird bei jeder Aenderung des Chip-Zustands gerufen (Speichern-Button-Refresh).
@@ -44,7 +45,7 @@ export function createPeopleChips(config) {
       chip.appendChild(document.createTextNode(entry.name));
       var x = document.createElement("button");
       x.type = "button"; x.className = "chip-x";
-      x.setAttribute("aria-label", entry.name + " entfernen");
+      x.setAttribute("aria-label", t("note.removePerson", { name: entry.name }));
       x.textContent = "×";
       x.addEventListener("click", function () { removeChipAt(i); notePeopleInput.focus(); });
       chip.appendChild(x);

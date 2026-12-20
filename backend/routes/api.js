@@ -89,7 +89,8 @@ router.get("/api/files", apiAuth, (req, res) => {
 router.post("/api/files/*/forcesave", apiAuth, handleForcesave);
 
 // Inhalt kommt als roher Request-Body (rclone/curl -T) oder als multipart-Feld "file"
-const apiUpload = multer({ storage: multer.memoryStorage() });
+// defParamCharset: Dateinamen als UTF-8 (multer nimmt sonst Latin-1 an)
+const apiUpload = multer({ storage: multer.memoryStorage(), defParamCharset: "utf8" });
 // type:()=>true -> Body immer roh einlesen, auch ohne Content-Type (curl -T, rclone)
 router.put("/api/files/*", apiAuth, express.raw({ type: () => true, limit: `${MAX_FILE_MB}mb` }),
   handleApiUpload);

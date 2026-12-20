@@ -42,7 +42,7 @@ router.post("/zwei-faktor", loginRequired, (req, res) => {
   const gebremst = guard.pruefe(me, req.ip);
   if (gebremst) {
     res.status(429);
-    return fehler(`Zu viele Fehlversuche. Bitte in ${Math.ceil(gebremst.sekunden / 60)} Minuten erneut versuchen.`);
+    return fehler(req.t("auth.err.throttled", { n: Math.ceil(gebremst.sekunden / 60) }));
   }
 
   // Zahl oder Wiederherstellungscode — die Unterscheidung trifft zwei.js,
@@ -52,7 +52,7 @@ router.post("/zwei-faktor", loginRequired, (req, res) => {
   if (!passt) {
     guard.fehlversuch(me, req.ip);
     protokoll.notiere("zweifaktor.fail", req, me);
-    return setTimeout(() => fehler("Der Code stimmt nicht."), 400);
+    return setTimeout(() => fehler(req.t("twofa.err.code")), 400);
   }
   guard.erfolg(me);
   protokoll.notiere("zweifaktor.ok", req, me,
@@ -67,7 +67,7 @@ router.post("/zwei-faktor", loginRequired, (req, res) => {
   }
   const rest = zwei.offeneCodes(me);
   if (rest <= 2) {
-    req.flash("err", `Nur noch ${rest} Wiederherstellungscode(s) übrig — bitte im Konto neue erzeugen.`);
+    req.flash("err", req.t("twofa.codesLeft", { n: rest }));
   }
   res.redirect(ziel);
 });
@@ -108,7 +108,7 @@ router.post("/zwei-faktor/einrichten", loginRequired, einrichtungErlaubt, (req, 
     const geheimnis = zwei.geheimnisVon(me) || zwei.beginneEinrichtung(me);
     const url = totp.otpauthUrl(geheimnis, me, APP_NAME);
     return res.render("zwei-faktor-einrichten", {
-      error: "Der Code stimmt nicht — läuft die Uhr des Geräts richtig?",
+      error: req.t("twofa.err.setupCode"),
       geheimnis: totp.lesbar(geheimnis),
       qr: new QRCode({ content: url, padding: 1, width: 232, height: 232, ecl: "M", join: true }).svg(),
       neu: false,
@@ -131,9 +131,7 @@ router.post("/zwei-faktor/codes", loginRequired, (req, res) => {
 router.post("/zwei-faktor/geraete", loginRequired, (req, res) => {
   const n = zwei.vergissAlleGeraete(req.session.user);
   res.clearCookie(zwei.KEKS, { path: BASE || "/" });
-  req.flash("ok", n
-    ? `${n} vertraute(s) Gerät(e) vergessen — beim nächsten Anmelden wird überall wieder ein Code verlangt.`
-    : "Es waren keine vertrauten Geräte gespeichert.");
+  req.flash("ok", n ? req.t("twofa.devicesForgotten", { n }) : req.t("twofa.noDevices"));
   res.redirect(`${BASE}/`);
 });
 
