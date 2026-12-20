@@ -43,6 +43,10 @@ function ansichtMalen() {
     var karten = document.querySelectorAll("#board .board-card:not([hidden])").length;
     var offen = document.querySelectorAll('#board .board-col:not([data-status="closed"]) .board-card:not([hidden])').length;
     text = anzahl(karten, "Notiz", "Notizen") + (karten ? " · " + offen + " offen" : "");
+  } else if (id === "media") {
+    var m = document.getElementById("media");
+    var z = m && m.mediaZahlen && m.mediaZahlen();
+    text = z ? anzahl(z.filme, "Film", "Filme") + " · " + anzahl(z.serien, "Serie", "Serien") : "";
   } else if (id === "chat") {
     text = "Ende-zu-Ende-verschlüsselt";
   } else if (id === "editor-win") {
@@ -156,6 +160,7 @@ export function initStatus() {
   document.addEventListener("relay:ansicht", ansichtMalen);
   document.addEventListener("relay:ordner", ansichtMalen);
   document.addEventListener("relay:board", ansichtMalen);
+  document.addEventListener("relay:media", ansichtMalen);
   document.addEventListener("relay:chat", function (e) { chatMalen(e.detail || {}); });
   // Status im Profilmenue: js/chat/chat.js setzt ihn — eine Stelle spricht
   // mit circle. Als Ereignis, damit status.js nichts vom Chat wissen muss.

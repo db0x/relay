@@ -1,0 +1,72 @@
+<%# Ansicht "Media": Filme und Serien aus den Ordnern, die der Nutzer im
+    Zeilenmenue der Dateiliste markiert hat (mediathek.js). Den Inhalt baut
+    js/media/media.js aus GET /mediathek/katalog — beim ersten Oeffnen der
+    Ansicht, nicht schon beim Seitenaufbau.
+    Bewusst immer dunkel (data-bs-theme="dark"): eine Kino-Oberflaeche, egal
+    welches Thema der Rest von Relay traegt. %>
+<section class="ansicht ansicht-media" id="media" data-ansicht-name="Media" data-bs-theme="dark" hidden>
+  <div class="mt-kopf">
+    <%# Solange Media offen ist, sind Relays Kopf- und Fusszeile weg — der Weg
+        zurueck sitzt hier. Fuer den spaeteren Kiosk-Betrieb entfaellt er
+        (.mt-raus, per data-kiosk am <html> ausblendbar). %>
+    <button type="button" class="mt-raus" data-ansicht="page" data-tip="Zurück zu Relay" aria-label="Zurück zu Relay">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <img src="<%= base %>/static/img/relay.svg" alt="" width="22" height="22">
+    </button>
+    <nav class="mt-tabs" aria-label="Bereiche">
+      <button type="button" class="mt-tab" data-mt-tab="start" aria-current="page">Start</button>
+      <button type="button" class="mt-tab" data-mt-tab="filme">Filme</button>
+      <button type="button" class="mt-tab" data-mt-tab="serien">Serien</button>
+    </nav>
+    <div class="mt-suche" role="search">
+      <img class="mt-suche-icon" src="<%= base %>/static/img/search.svg" alt="" width="16" height="16">
+      <input type="search" class="form-control form-control-sm" id="mt-suche"
+             placeholder="Filme und Serien" autocomplete="off" spellcheck="false"
+             aria-label="Filme und Serien durchsuchen">
+    </div>
+    <div class="menu mt-ordner-menu">
+      <button type="button" class="btn btn-outline-secondary btn-sm menu-btn" aria-haspopup="true"
+              aria-expanded="false" data-tip="Ordner in Media" aria-label="Ordner in Media">
+        <img src="<%= base %>/static/img/folder.svg" alt="" width="16" height="16"><span class="d-none d-md-inline">Ordner</span>
+      </button>
+      <div class="menu-panel mt-ordner-panel" id="mt-ordner-panel" hidden></div>
+    </div>
+  </div>
+
+  <div class="mt-inhalt" id="mt-inhalt">
+    <div class="mt-laden"><span class="spinner-border" aria-hidden="true"></span></div>
+  </div>
+
+  <%# Player: deckt das ganze Fenster ab, Escape oder "Zurück" schliesst %>
+  <div class="mt-player" id="mt-player" tabindex="-1" hidden>
+    <video id="mt-video" controls playsinline preload="metadata"></video>
+    <div class="mt-player-kopf">
+      <button type="button" class="mt-player-zu" id="mt-player-zu" aria-label="Zurück">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="mt-player-titel">
+        <strong id="mt-player-titel"></strong>
+        <span id="mt-player-unter"></span>
+      </div>
+    </div>
+    <%# Eigene Anzeige fuer die Bedienung per Taste/Fernbedienung — die Leiste
+        des Browsers gibt es nur fuer Maus und Touch (js/media/media.js) %>
+    <div class="mt-osd" id="mt-osd" aria-hidden="true">
+      <span class="mt-osd-ico"></span>
+      <span class="mt-osd-zeit" id="mt-osd-zeit">0:00</span>
+      <span class="mt-osd-spur"><span id="mt-osd-balken"></span></span>
+      <span class="mt-osd-zeit" id="mt-osd-rest">0:00</span>
+    </div>
+    <div class="mt-naechste" id="mt-naechste" hidden>
+      <span class="mt-naechste-text">Nächste Folge in <b id="mt-naechste-sek">8</b> s</span>
+      <strong id="mt-naechste-titel"></strong>
+      <div class="mt-naechste-knoepfe">
+        <button type="button" class="btn btn-light btn-sm" id="mt-naechste-los">Jetzt abspielen</button>
+        <button type="button" class="btn btn-outline-light btn-sm" id="mt-naechste-nein">Abbrechen</button>
+      </div>
+    </div>
+    <p class="mt-player-fehler" id="mt-player-fehler" hidden>
+      Dieses Video kann der Browser nicht abspielen (Format oder Tonspur).
+    </p>
+  </div>
+</section>

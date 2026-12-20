@@ -148,6 +148,24 @@ router.post("/users/admin", adminRequired, (req, res) => {
   res.redirect(`${BASE}/`);
 });
 
+// Ansicht "Media" fuer einen Nutzer an/aus. Auch fuer Admins und den eigenen
+// Zugang — es ist eine Ansicht, kein Recht auf fremde Daten.
+router.post("/users/media", adminRequired, (req, res) => {
+  const target = (req.body.target || "").trim();
+  const an = req.body.value === "1";
+  const row = users.get(target);
+  if (!row) {
+    req.flash("err", "Unbekannter Nutzer.");
+  } else {
+    users.setMedia(target, an);
+    protokoll.notiere("admin.media", req, req.session.user, `${target} -> ${an ? "an" : "aus"}`);
+    req.flash("ok", an
+      ? `${row.display_name} sieht jetzt die Ansicht „Media“.`
+      : `Die Ansicht „Media“ ist für ${row.display_name} ausgeschaltet.`);
+  }
+  res.redirect(`${BASE}/`);
+});
+
 router.post("/users/lock", adminRequired, (req, res) => {
   const target = (req.body.target || "").trim();
   const lock = req.body.value === "1";

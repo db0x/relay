@@ -48,10 +48,18 @@ function docTabVon(req) {
   return !!(u && u.doc_tab);
 }
 
+// Ansicht "Media" freigeschaltet? (Spalte media, Nutzerverwaltung)
+function mediaVon(req) {
+  if (!req.session || !req.session.user) return false;
+  const u = require("./users").get(req.session.user);
+  return !!(u && u.media);
+}
+
 function themeLocals(req, res, next) {
   res.locals.relayTheme = themeVon(req);
   res.locals.docTab = docTabVon(req);
+  res.locals.mediaAn = mediaVon(req);
   next();
 }
 
-module.exports = { WAHLEN, gueltig, themeVon, editorTheme, themeLocals };
+module.exports = { WAHLEN, gueltig, themeVon, editorTheme, themeLocals, mediaVon };

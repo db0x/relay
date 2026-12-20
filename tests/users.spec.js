@@ -126,7 +126,9 @@ test.describe("Admin-Rechte", () => {
     await loginAsAdmin(page);
     // In der Oberflaeche gibt es den Knopf fuer die eigene Zeile gar nicht …
     await openMenuDialog(page, "dlg-users");
-    await expect(userRow(page, ADMIN.username).locator("form")).toHaveCount(0);
+    // (Bibliothek und Media gibt es auch fuer die eigene Zeile — gemeint ist
+    // nur das Entziehen der Admin-Rechte)
+    await expect(userRow(page, ADMIN.username).locator('form[action$="/users/admin"]')).toHaveCount(0);
 
     // … und der Server lehnt es ebenfalls ab.
     await postForm(page, "/users/admin", { target: ADMIN.username, value: "0" });

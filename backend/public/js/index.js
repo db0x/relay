@@ -27,6 +27,8 @@ import { initLibraryPicker } from "./library-picker.js";
 import { initFolderNav } from "./folder-nav.js";
 import { initSearch } from "./search.js";
 import { initChat } from "./chat/chat.js";
+import { initMedia } from "./media/media.js";
+import { initMediaZuordnen } from "./media/zuordnen.js";
 import { initCircleKeyHook } from "./account/circle-key.js";
 
 // Zurueck-Navigation aus dem Editor: der Browser stellt die Seite sonst aus
@@ -64,6 +66,8 @@ initVideoView();
 initAudioView();
 // Ansichten (Dateien | Board | Chat | Dokument) und die Fusszeile. Relay
 // startet immer in den Dateien.
+initMedia();
+initMediaZuordnen();
 initAnsichten();
 initStatus();
 

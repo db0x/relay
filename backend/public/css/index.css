@@ -119,7 +119,14 @@
 .avatar{border-radius:50%;object-fit:cover;display:block}
 .notif-badge{position:absolute;right:-5px;bottom:-3px;font-size:.6rem;pointer-events:none}
 
-.profil-panel{width:min(92vw,340px);max-height:min(80vh,560px);overflow-y:auto}
+/* Darf so lang werden, wie der Bildschirm unter der Kopfleiste hergibt
+   (Kopf ~3.1rem + Abstand + unten etwas Luft). Gerollt wird erst, wenn das
+   Fenster wirklich zu niedrig ist — frueher schon ab 560px. dvh: auf dem
+   Telefon ohne die Adressleiste. */
+.profil-panel{
+  width:min(92vw,340px);overflow-y:auto;
+  max-height:calc(100vh - 4.5rem);max-height:calc(100dvh - 4.5rem);
+}
 .profil-kopf{display:flex;align-items:center;gap:.75rem;padding:.5rem .65rem .6rem}
 .profil-kopf .chat-av{--av:44px;--av-bg:var(--bs-body-bg);margin:4px}
 .profil-wer{min-width:0;display:flex;flex-direction:column;line-height:1.25}
@@ -275,6 +282,10 @@
 /* Groesse der Bedienelemente: der Wert in der Mitte ist Anzeige, kein Knopf */
 /* Dateiansicht (zip & Co., views/datei.ejs) hat nichts zu vergroessern */
 .ohne-zoom .editor-zoom{display:none !important}
+/* Telefon im Querformat: breit genug fuer d-md-*, bekommt aber die Touch-
+   Fassung des Editors (js/core/mobil.js editorMobil) — dort wirkt der Regler
+   nicht, also auch nicht zeigen. Dieselbe Bedingung wie dort. */
+@media (pointer:coarse) and (max-height:599.98px){.editor-zoom{display:none !important}}
 .editor-zoom .editor-zoom-wert{cursor:default;min-width:4.2em;justify-content:center;font-variant-numeric:tabular-nums;color:var(--muted)}
 .editor-zoom .editor-zoom-wert:hover{background:transparent;color:var(--muted)}
 .editor-zoom .btn:not(.editor-zoom-wert){width:28px;padding:0;justify-content:center}
@@ -2389,6 +2400,374 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
    funktionieren sie ja. */
 @media (hover:none){
   [data-tip]::after{display:none}
+}
+
+/* --- Ansicht "Media" (views/partials/media.ejs, js/media/media.js) ---------
+   Kino-Oberflaeche im Stil eines Streaming-Dienstes: immer dunkel (die
+   Section traegt data-bs-theme="dark"), randlos ueber die ganze Breite.
+   Oben ein grosses Titelbild, darunter Reihen, die seitwaerts rollen. */
+.ansicht-media{
+  --mt-bg:#0f171e;--mt-flaeche:#1b2530;--mt-text:#f2f4f5;--mt-leise:#8fa3b0;
+  --mt-akzent:#1a98ff;--mt-rand:clamp(1rem,4vw,3rem);
+}
+.ansicht-media:not([hidden]){max-width:none;min-height:100%;background:var(--mt-bg);color:var(--mt-text)}
+.relay-ansichten:has(> .ansicht-media:not([hidden])){padding:0;background:#0f171e}
+
+.mt-kopf{
+  position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:.75rem;
+  padding:.55rem var(--mt-rand);
+  background:linear-gradient(rgba(15,23,30,.96),rgba(15,23,30,.82));
+  backdrop-filter:blur(10px);
+}
+/* Media ist eine eigene Welt: Relays Kopf- und Fusszeile sind weg, solange
+   sie offen ist; zurueck geht es ueber .mt-raus links im Media-Kopf */
+body[data-ansicht="media"] > .relay-kopf,
+body[data-ansicht="media"] > .relay-fuss{display:none}
+body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
+/* Media rollt in sich selbst (mit OverlayScrollbars, js/media/media.js),
+   <main> steht still — so gehoert die Leiste zur dunklen Flaeche */
+.relay-ansichten:has(> .ansicht-media:not([hidden])){overflow:hidden}
+.ansicht-media:not([hidden]){height:100%;overflow-y:auto;overflow-x:hidden}
+.os-scrollbar.os-theme-media{ /* doppelte Klasse: das Bibliotheks-CSS kommt NACH index.css */
+  --os-size:12px;--os-padding-perpendicular:3px;--os-padding-axis:3px;
+  --os-track-border-radius:10px;--os-handle-border-radius:10px;--os-handle-interactive-area-offset:4px;
+  --os-handle-bg:rgba(255,255,255,.28);--os-handle-bg-hover:rgba(255,255,255,.5);--os-handle-bg-active:rgba(255,255,255,.62);
+  --os-handle-perpendicular-size:60%;--os-handle-perpendicular-size-hover:100%;--os-handle-perpendicular-size-active:100%;
+  --os-handle-min-size:44px;box-sizing:border-box;z-index:7;
+}
+.mt-raus{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:.35rem;
+  padding:.3rem .65rem .3rem .45rem;border:1px solid rgba(255,255,255,.14);border-radius:999px;
+  background:rgba(255,255,255,.06);color:#d3dbe0;transition:background-color .15s,color .15s;
+}
+.mt-raus:hover{background:rgba(255,255,255,.14);color:#fff}
+[data-kiosk] .mt-raus{display:none}
+/* Tooltips in Media: --fl-0 kommt hier aus dem Dunkel-Thema der Section,
+   --ink aber vom hellen :root — dunkel auf dunkel. Darum feste Farben. */
+.ansicht-media [data-tip]::after{
+  background:#1f2b36;color:#f2f4f5;border-color:rgba(255,255,255,.16);
+  box-shadow:0 8px 28px rgba(0,0,0,.55);
+}
+.mt-tabs{display:flex;gap:.15rem;flex:1 1 auto;min-width:0}
+.mt-tab{
+  border:0;background:none;color:#b7c4cc;font-weight:600;font-size:1rem;
+  padding:.4rem .85rem;border-radius:8px;transition:color .15s,background-color .15s;
+}
+.mt-tab:hover{color:#fff;background:rgba(255,255,255,.07)}
+.mt-tab[aria-current]{color:#fff;background:rgba(255,255,255,.14)}
+.mt-tab:focus-visible,.mt-chip:focus-visible,.mt-knopf:focus-visible,.mt-folge:focus-visible,
+.mt-zurueck:focus-visible,.mt-alle:focus-visible,.mt-mini:focus-visible{outline:3px solid var(--mt-akzent);outline-offset:2px}
+.mt-suche{position:relative;width:clamp(9rem,22vw,17rem)}
+.mt-suche .form-control{
+  padding-left:2rem;border-radius:999px;background:rgba(255,255,255,.08);
+  border-color:rgba(255,255,255,.12);color:#fff;
+}
+.mt-suche .form-control:focus{background:rgba(255,255,255,.12);border-color:var(--mt-akzent);box-shadow:none}
+.mt-suche .form-control::placeholder{color:#8fa3b0}
+.mt-suche-icon{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);opacity:.6;pointer-events:none}
+.mt-ordner-menu .btn img{filter:none}
+.mt-ordner-panel{width:min(92vw,360px);max-height:min(70vh,520px);overflow-y:auto}
+.mt-ordner-panel .profil-abschnitt{color:var(--bs-secondary-color)}
+.mt-ordner-zeile{display:flex;align-items:center;gap:.5rem;padding:.4rem .65rem;border-radius:8px}
+.mt-ordner-zeile:hover{background:var(--bs-tertiary-bg)}
+.mt-ordner-name{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.mt-ordner-name > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.mt-ordner-name small{color:var(--bs-secondary-color);font-size:.75rem}
+.mt-ordner-leer{margin:0;padding:.3rem .65rem .6rem;font-size:.85rem;color:var(--bs-secondary-color)}
+
+.mt-inhalt{padding-bottom:3rem}
+.mt-laden{display:grid;place-items:center;min-height:50vh;color:var(--mt-leise)}
+
+/* Bild bzw. erzeugte Titelkarte */
+.mt-bild{position:relative;overflow:hidden;border-radius:8px;background:var(--mt-flaeche)}
+.mt-bild > img{display:block;width:100%;height:100%;object-fit:cover}
+.mt-bild-poster{aspect-ratio:2/3}
+.mt-bild-breit{aspect-ratio:16/9}
+.mt-gen{
+  background:
+    radial-gradient(120% 70% at 85% 0%,hsl(var(--h) 70% 62% / .55),transparent 60%),
+    linear-gradient(160deg,hsl(var(--h) 52% 36%) 0%,hsl(calc(var(--h) + 35) 58% 20%) 55%,hsl(calc(var(--h) + 60) 50% 9%) 100%);
+}
+.mt-gen::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(115deg,rgba(255,255,255,.035) 0 2px,transparent 2px 14px);
+}
+.mt-gen-text{
+  position:absolute;inset:auto 0 0 0;display:flex;flex-direction:column;gap:.3rem;
+  padding:clamp(.6rem,1vw,.9rem);
+}
+.mt-bild:not(.mt-gen) > .mt-gen-text,.mt-bild-hero > .mt-gen-text{display:none}
+.mt-gen-titel{
+  font-weight:800;font-size:clamp(.95rem,1.25vw,1.3rem);line-height:1.08;letter-spacing:-.01em;
+  color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.45);text-wrap:balance;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;
+}
+.mt-gen-titel::before{
+  content:"";display:block;width:1.6rem;height:3px;border-radius:2px;margin-bottom:.45rem;
+  background:hsl(calc(var(--h) + 180) 85% 65%);
+}
+.mt-gen-jahr{font-size:.78rem;font-weight:600;color:rgba(255,255,255,.7)}
+.mt-bild-breit .mt-gen-titel{font-size:clamp(1rem,1.4vw,1.35rem);-webkit-line-clamp:2}
+.mt-balken{
+  position:absolute;left:.5rem;right:.5rem;bottom:.5rem;height:4px;z-index:1;
+  border-radius:2px;overflow:hidden;background:rgba(255,255,255,.28);
+}
+.mt-balken > span{display:block;height:100%;background:var(--mt-akzent)}
+
+/* Karten */
+.mt-karte{
+  display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;
+  border-radius:8px;scroll-snap-align:start;cursor:pointer;
+  transition:transform .2s ease;
+}
+.mt-karte .mt-bild{box-shadow:0 4px 14px rgba(0,0,0,.35);transition:box-shadow .2s ease}
+.mt-karte:hover,.mt-karte:focus-visible{transform:translateY(-4px)}
+.mt-karte:hover .mt-bild{box-shadow:0 10px 28px rgba(0,0,0,.55)}
+.mt-karte:focus-visible{outline:none}
+.mt-karte:focus-visible .mt-bild{box-shadow:0 0 0 3px #fff,0 10px 28px rgba(0,0,0,.55)}
+.mt-karte-info{display:flex;flex-direction:column;padding:.5rem .1rem 0;min-width:0}
+.mt-karte-titel{font-size:.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-karte-unter{font-size:.76rem;color:var(--mt-leise);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* die erzeugte Karte zeigt den Titel schon gross — darunter nicht nochmal */
+.mt-karte:has(.mt-gen) .mt-karte-titel{display:none}
+.mt-play-rund{
+  position:absolute;left:50%;top:50%;width:3.2rem;height:3.2rem;transform:translate(-50%,-50%) scale(.9);
+  border-radius:50%;background:rgba(15,23,30,.6);border:2px solid rgba(255,255,255,.85);
+  opacity:0;transition:opacity .2s,transform .2s;
+}
+.mt-play-rund::after{
+  content:"";position:absolute;left:54%;top:50%;width:.9rem;height:1.05rem;transform:translate(-50%,-50%);
+  background:#fff;clip-path:polygon(0 0,100% 50%,0 100%);
+}
+.mt-karte:hover .mt-play-rund,.mt-karte:focus-visible .mt-play-rund{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+/* Reihen */
+.mt-reihe{position:relative;z-index:1;margin-bottom:1rem}
+.mt-reihe-kopf{display:flex;align-items:baseline;gap:1rem;padding:0 var(--mt-rand)}
+.mt-reihe-kopf h2{font-size:1.2rem;font-weight:700;margin:.3rem 0 0;color:#fff}
+.mt-alle{border:0;background:none;color:var(--mt-akzent);font-weight:600;font-size:.85rem;padding:0;border-radius:4px}
+.mt-alle:hover{text-decoration:underline}
+.mt-schiene-rahmen{position:relative}
+.mt-schiene{
+  display:grid;grid-auto-flow:column;grid-auto-columns:clamp(118px,13vw,185px);gap:.8rem;
+  overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;
+  padding:.7rem var(--mt-rand) .6rem;scroll-padding-inline:var(--mt-rand);
+}
+.mt-schiene::-webkit-scrollbar{display:none}
+.mt-schiene:has(> .mt-weiter){grid-auto-columns:clamp(230px,23vw,330px)}
+.mt-pfeil{
+  position:absolute;top:0;bottom:2.6rem;z-index:3;width:var(--mt-rand);min-width:2.4rem;border:0;
+  color:#fff;opacity:0;transition:opacity .2s;
+}
+.mt-pfeil-l{left:0;background:linear-gradient(90deg,rgba(15,23,30,.95),rgba(15,23,30,0))}
+.mt-pfeil-r{right:0;background:linear-gradient(270deg,rgba(15,23,30,.95),rgba(15,23,30,0))}
+.mt-pfeil::before{
+  content:"";display:block;margin:auto;width:.85rem;height:.85rem;
+  border:solid #fff;border-width:0 3px 3px 0;transform:rotate(-45deg);
+}
+.mt-pfeil-l::before{transform:rotate(135deg)}
+.mt-schiene-rahmen:hover .mt-pfeil{opacity:1}
+.mt-pfeil[hidden]{display:none}
+@media (hover:none){.mt-pfeil{display:none}}
+.mt-weiter{display:flex;flex-direction:column;min-width:0;scroll-snap-align:start}
+.mt-weiter-aktionen{display:flex;gap:.3rem;margin-top:.1rem;opacity:0;transition:opacity .15s}
+.mt-weiter:hover .mt-weiter-aktionen,.mt-weiter:focus-within .mt-weiter-aktionen{opacity:1}
+@media (hover:none){.mt-weiter-aktionen{opacity:1}}
+.mt-mini{border:0;background:none;color:var(--mt-leise);font-size:.75rem;font-weight:600;padding:.1rem .3rem;border-radius:4px}
+.mt-mini:hover{color:#fff;background:rgba(255,255,255,.08)}
+
+/* Titelbild */
+.mt-hero{position:relative;height:clamp(340px,58vh,640px);margin-bottom:-3.5rem;overflow:hidden}
+.mt-hero-folie{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .9s ease,visibility 0s .9s}
+.mt-hero-folie.aktiv{opacity:1;visibility:visible;transition:opacity .9s ease}
+.mt-bild-hero{position:absolute;inset:0;border-radius:0;background-color:var(--mt-bg)}
+.mt-bild-hero.mt-gen{
+  background:
+    radial-gradient(70% 90% at 78% 30%,hsl(var(--h) 62% 42% / .95),transparent 70%),
+    radial-gradient(50% 60% at 95% 85%,hsl(calc(var(--h) + 50) 60% 30% / .8),transparent 70%),
+    var(--mt-bg);
+}
+.mt-bild-hero::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    linear-gradient(90deg,var(--mt-bg) 0%,rgba(15,23,30,.88) 28%,rgba(15,23,30,.2) 62%,rgba(15,23,30,0) 80%),
+    linear-gradient(0deg,var(--mt-bg) 0%,rgba(15,23,30,0) 42%);
+}
+.mt-hero-text{
+  position:relative;z-index:1;max-width:min(620px,92%);
+  padding:clamp(3.5rem,12vh,8rem) var(--mt-rand) 0;
+}
+.mt-hero-art{font-size:.78rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mt-akzent)}
+.mt-hero-titel{
+  font-size:clamp(2rem,4.6vw,3.8rem);font-weight:800;line-height:1.02;letter-spacing:-.02em;
+  margin:.35rem 0 .7rem;color:#fff;text-shadow:0 2px 24px rgba(0,0,0,.5);text-wrap:balance;
+}
+.mt-hero-meta{color:#c5d0d6;font-weight:500;margin-bottom:1.3rem}
+.mt-hero-knoepfe{display:flex;flex-wrap:wrap;gap:.7rem}
+.mt-knopf{
+  display:inline-flex;align-items:center;gap:.6rem;border:0;border-radius:8px;
+  padding:.7rem 1.35rem;font-weight:700;font-size:1rem;transition:background-color .15s,transform .15s;
+}
+.mt-knopf:active{transform:scale(.97)}
+.mt-knopf-play{background:#fff;color:#0f171e}
+.mt-knopf-play:hover{background:#dfe5e9}
+.mt-knopf-zweit{background:rgba(255,255,255,.16);color:#fff}
+.mt-knopf-zweit:hover{background:rgba(255,255,255,.26)}
+.mt-play-ico{width:.8rem;height:.95rem;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+/* ohne Hintergrundbild: das Cover gross rechts, leicht gedreht */
+.mt-hero-cover{
+  position:absolute;z-index:1;right:clamp(2rem,9vw,9rem);top:50%;
+  width:clamp(170px,17vw,260px);transform:translateY(-58%) perspective(900px) rotateY(-14deg) rotate(1.5deg);
+  filter:drop-shadow(0 24px 40px rgba(0,0,0,.65));
+}
+.mt-hero-cover .mt-bild{border-radius:10px}
+.mt-hero-cover .mt-gen-titel{font-size:clamp(1.1rem,1.6vw,1.6rem)}
+@media (max-width:991.98px){.mt-hero-cover{display:none}}
+.mt-hero-punkte{position:absolute;z-index:2;right:var(--mt-rand);bottom:5rem;display:flex;gap:.4rem}
+.mt-hero-punkt{width:1.4rem;height:4px;padding:0;border:0;border-radius:2px;background:rgba(255,255,255,.3);transition:background-color .2s,width .2s}
+.mt-hero-punkt[aria-current="true"]{background:#fff;width:2.2rem}
+
+/* Raster (Filme / Serien / Suche) */
+.mt-raster-kopf{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:1.3rem var(--mt-rand) .9rem}
+.mt-raster-kopf h2{font-size:1.6rem;font-weight:800;margin:0;color:#fff}
+.mt-anzahl{color:var(--mt-leise);font-weight:600}
+.mt-sort,.mt-staffeln{display:flex;flex-wrap:wrap;gap:.45rem}
+.mt-sort{margin-left:auto}
+.mt-chip{
+  border:1px solid rgba(255,255,255,.2);background:transparent;color:#d3dbe0;
+  border-radius:999px;padding:.32rem .9rem;font-size:.85rem;font-weight:600;
+  transition:background-color .15s,color .15s,border-color .15s;
+}
+.mt-chip:hover{background:rgba(255,255,255,.08);color:#fff}
+.mt-chip[aria-pressed="true"],.mt-chip[aria-selected="true"]{background:#fff;color:#0f171e;border-color:#fff}
+.mt-raster{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(118px,12vw,175px),1fr));
+  gap:1.4rem .9rem;padding:0 var(--mt-rand);
+}
+.mt-hinweis{padding:0 var(--mt-rand);color:var(--mt-leise)}
+
+/* Detail */
+.mt-detail-kopf{position:relative;min-height:clamp(380px,62vh,620px);display:flex}
+.mt-detail-inhalt{
+  position:relative;z-index:1;width:100%;display:flex;flex-direction:column;justify-content:space-between;
+  gap:2rem;padding:1rem var(--mt-rand) 2rem;
+}
+.mt-zurueck{
+  align-self:flex-start;display:inline-flex;align-items:center;gap:.4rem;border:0;border-radius:999px;
+  padding:.35rem .95rem .35rem .7rem;background:rgba(255,255,255,.12);color:#fff;font-weight:600;
+}
+.mt-zurueck span{font-size:1.4rem;line-height:1;margin-top:-.15rem}
+.mt-zurueck:hover{background:rgba(255,255,255,.22)}
+.mt-detail-zeile{display:flex;align-items:flex-end;gap:clamp(1rem,3vw,2.5rem)}
+.mt-detail-poster{flex:0 0 auto;width:clamp(140px,15vw,220px)}
+.mt-detail-poster .mt-bild{box-shadow:0 14px 40px rgba(0,0,0,.6)}
+.mt-detail-text{min-width:0;max-width:680px}
+.mt-detail-text > .mt-balken{position:relative;left:auto;right:auto;bottom:auto;margin-top:1.1rem;max-width:320px}
+.mt-detail-folgen{padding:0 var(--mt-rand)}
+.mt-detail-folgen .mt-staffeln{padding:.2rem 0 1rem}
+.mt-folgen{list-style:none;margin:0;padding:0;max-width:1100px}
+.mt-folgen li + li{border-top:1px solid rgba(255,255,255,.06)}
+.mt-folge{
+  display:flex;align-items:center;gap:1rem;width:100%;border:0;background:none;color:inherit;
+  text-align:left;padding:.85rem 1rem;border-radius:10px;transition:background-color .15s;
+}
+.mt-folge:hover{background:rgba(255,255,255,.06)}
+.mt-folge-weiter{background:rgba(26,152,255,.12)}
+.mt-folge-nr{flex:0 0 2.2rem;text-align:right;font-size:1.35rem;font-weight:700;color:var(--mt-leise)}
+.mt-folge-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.15rem}
+.mt-folge-titel{font-weight:600;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-folge-unter{font-size:.8rem;color:var(--mt-leise)}
+.mt-folge .mt-balken{position:relative;left:auto;right:auto;bottom:auto;margin-top:.4rem;max-width:260px}
+.mt-play-klein{position:relative;left:auto;top:auto;flex:0 0 auto;width:2.4rem;height:2.4rem;transform:none;opacity:.55}
+.mt-play-klein::after{width:.7rem;height:.8rem}
+.mt-folge:hover .mt-play-klein,.mt-folge:focus-visible .mt-play-klein{opacity:1;transform:none;background:var(--mt-akzent);border-color:var(--mt-akzent)}
+
+/* Nichts zugeordnet / Fehler */
+.mt-leer{
+  display:flex;flex-direction:column;align-items:center;gap:.8rem;text-align:center;
+  max-width:540px;margin:12vh auto 0;padding:0 1.5rem;
+}
+.mt-leer h2{font-size:1.5rem;font-weight:800;margin:.5rem 0 0;color:#fff}
+.mt-leer p{color:var(--mt-leise);margin-bottom:.6rem}
+
+/* Player: ganzes Fenster */
+.mt-player{position:fixed;inset:0;z-index:2000;background:#000}
+.mt-player[hidden]{display:none}
+.mt-player:focus{outline:none}
+.mt-player video{width:100%;height:100%;object-fit:contain;background:#000}
+.mt-player-kopf{
+  position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:.9rem;
+  padding:1rem 1.25rem 3rem;background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,0));
+  opacity:0;pointer-events:none;transition:opacity .3s;
+}
+.mt-player.mt-wach .mt-player-kopf{opacity:1;pointer-events:auto}
+.mt-player-zu{
+  flex:0 0 auto;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;
+  background:rgba(255,255,255,.16);color:#fff;
+}
+.mt-player-zu:hover{background:rgba(255,255,255,.28)}
+.mt-player-zu:focus-visible{outline:3px solid var(--mt-akzent);outline-offset:2px}
+.mt-player-titel{display:flex;flex-direction:column;min-width:0;color:#fff;line-height:1.25}
+.mt-player-titel strong{font-size:1.1rem}
+.mt-player-titel span{font-size:.85rem;color:#c5d0d6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-naechste{
+  position:absolute;right:2rem;bottom:5.5rem;display:flex;flex-direction:column;gap:.35rem;
+  max-width:340px;padding:1rem 1.2rem;border-radius:12px;color:#fff;
+  background:rgba(20,28,36,.94);box-shadow:0 10px 40px rgba(0,0,0,.6);
+}
+.mt-naechste[hidden],.mt-player-fehler[hidden]{display:none}
+.mt-naechste-text{font-size:.8rem;color:#c5d0d6}
+.mt-naechste-knoepfe{display:flex;gap:.5rem;margin-top:.4rem}
+.mt-player-fehler{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;
+  padding:1rem 1.4rem;border-radius:12px;background:rgba(20,28,36,.94);color:#fff;text-align:center;
+}
+
+/* Fernbedienung: deutlich sichtbarer Fokus auf alles, auch aus 3 m Abstand.
+   Programmatischer Fokus nach einer Taste zaehlt als :focus-visible. */
+.ansicht-media :is(button,input):focus-visible{outline:3px solid #fff;outline-offset:3px}
+.ansicht-media .mt-karte:focus-visible{outline:none;transform:scale(1.06);z-index:2}
+.ansicht-media .mt-karte:focus-visible .mt-bild{box-shadow:0 0 0 3px #fff,0 14px 34px rgba(0,0,0,.65)}
+.ansicht-media .mt-folge:focus-visible{outline:none;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 2px #fff}
+.ansicht-media .mt-knopf-zweit:focus-visible,.ansicht-media .mt-chip:focus-visible{background:rgba(255,255,255,.28)}
+.ansicht-media .mt-knopf-play:focus-visible{background:#fff;box-shadow:0 0 0 6px rgba(255,255,255,.25)}
+/* nicht unter den klebenden Kopf rollen */
+#mt-inhalt :is(button,input){scroll-margin-top:5rem;scroll-margin-bottom:1.5rem}
+
+/* Player-Anzeige bei Tastenbedienung */
+.mt-osd{
+  position:absolute;left:0;right:0;bottom:0;display:none;align-items:center;gap:1rem;
+  padding:2.5rem clamp(1.25rem,4vw,3rem) 1.6rem;color:#fff;font-weight:600;font-variant-numeric:tabular-nums;
+  background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.8));opacity:0;transition:opacity .3s;
+}
+.mt-player.mt-tasten .mt-osd{display:flex}
+.mt-player.mt-tasten.mt-wach .mt-osd,.mt-player.mt-tasten .mt-osd.mt-osd-pause{opacity:1}
+.mt-player.mt-tasten video{cursor:none}
+.mt-osd-spur{flex:1 1 auto;height:6px;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden}
+.mt-osd-spur > span{display:block;height:100%;width:0;background:var(--mt-akzent)}
+.mt-osd-ico{flex:0 0 auto;width:1rem;height:1.15rem;background:linear-gradient(90deg,#fff 0 35%,transparent 35% 65%,#fff 65%)}
+.mt-osd.mt-osd-pause .mt-osd-ico{background:#fff;clip-path:polygon(0 0,100% 50%,0 100%)}
+.mt-player.mt-tasten .mt-naechste{bottom:6.5rem}
+
+@media (max-width:767.98px){
+  .mt-kopf{flex-wrap:wrap;gap:.5rem;padding:.5rem .75rem}
+  .mt-raus{order:0}
+  .mt-tabs{order:1}
+  .mt-ordner-menu{order:2}
+  .mt-suche{order:3;width:100%}
+  .mt-tab{padding:.35rem .65rem;font-size:.95rem}
+  .mt-hero{height:clamp(270px,40vh,360px);margin-bottom:-1.5rem}
+  .mt-hero-text{padding-top:2.2rem}
+  .mt-hero-punkte{bottom:2.4rem}
+  .mt-detail-kopf{min-height:clamp(260px,40vh,380px)}
+  .mt-knopf{padding:.6rem 1rem;font-size:.95rem}
+  .mt-detail-poster{display:none}
+  .mt-sort{margin-left:0;width:100%}
+  .mt-folge{padding:.75rem .4rem;gap:.7rem}
+  .mt-naechste{left:1rem;right:1rem;bottom:4.5rem;max-width:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .mt-hero-folie,.mt-karte,.mt-play-rund{transition:none}
 }
 
 /* ==========================================================================

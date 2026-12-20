@@ -19,7 +19,7 @@
 import { BASE_URL, schreibKopf } from "../core/base.js";
 import { imVoltage, oeffneEigenesFenster } from "../core/voltage.js";
 import { inNeuemTab } from "../core/doktab.js";
-import { istMobil, beiMobilWechsel } from "../core/mobil.js";
+import { editorMobil, beiEditorMobilWechsel } from "../core/mobil.js";
 import { aufgabe } from "../core/status.js";
 
 var win = null;        // Ansicht aus core/ansichten.js (restore/minimize)
@@ -133,7 +133,7 @@ function adresse(href) {
   // Die Touch-Fassung ist von sich aus gross genug; vergroessert liefe ihre
   // Leiste auf Telefonbreite aus dem Bild. Darum dort keine Vergroesserung
   // (und kein Regler, siehe editor-window.ejs).
-  if (istMobil()) marken.push("m=1");
+  if (editorMobil()) marken.push("m=1");
   else if (bedienZoom() !== 100) marken.push("z=" + bedienZoom());
   if (!marken.length) return href;
   return href + (href.indexOf("?") === -1 ? "?" : "&") + marken.join("&");
@@ -305,7 +305,8 @@ function oeffneDokument(url, name) {
     return;
   }
   if (inNeuemTab() && istEuroOffice(url)) {
-    var tab = window.open(url, "_blank");
+    // mit denselben Marken wie eingebettet (?m=1 auf dem Telefon, ?z=)
+    var tab = window.open(adresse(url), "_blank");
     if (tab) {
       try { tab.opener = null; } catch (e) { /* egal */ }
       return;
@@ -366,7 +367,7 @@ export function initEditorView(config) {
   zoomMalen();
 
   // Schmal <-> breit bei offenem Dokument: in der passenden Fassung neu laden
-  beiMobilWechsel(function () { if (offen) neuLadenBald(); });
+  beiEditorMobilWechsel(function () { if (offen) neuLadenBald(); });
   // Darstellung gewechselt (core/theme.js): Euro-Office kann sein Theme nicht
   // im laufenden Betrieb tauschen — gespeichert neu laden, mit dem neuen
   // Theme aus der Config.

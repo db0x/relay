@@ -1,5 +1,5 @@
 <%# Die Kopfleiste: Navigation in Relay. Links Marke und die Ansichten
-    (Dateien | Board | Chat | Dokument), rechts Suche, "Neu" und das Profil
+    (Dateien | Board | Media | Chat | Dokument), rechts Suche, "Neu" und das Profil
     (Avatar + Menue). Die Ansichten schaltet js/core/ansichten.js um — die Knoepfe
     behalten ihre alten ids (page-toggle, board-toggle, ...), an denen andere
     Module haengen (Zaehler am Chat-Knopf, Dokument-Knopf des Editors).
@@ -24,6 +24,14 @@
         <img src="<%= base %>/static/img/board.svg" alt="" width="20" height="20">
         <span class="relay-nav-text">Board</span>
       </button>
+      <%# Filme und Serien aus markierten Ordnern (js/media/media.js) — nur,
+          wenn der Admin die Ansicht fuer diesen Nutzer eingeschaltet hat %>
+      <% if (locals.mediaAn) { %>
+      <button type="button" class="nav-link" id="media-toggle" data-ansicht="media">
+        <img src="<%= base %>/static/img/media.svg" alt="" width="20" height="20">
+        <span class="relay-nav-text">Media</span>
+      </button>
+      <% } %>
       <% if (locals.circleAn) { %>
       <%# Chat (Messenger circle). Den Ungelesen-Zaehler haengt js/chat/hinweise.js an. %>
       <button type="button" class="nav-link" id="chat-toggle" data-ansicht="chat">

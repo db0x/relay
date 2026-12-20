@@ -17,6 +17,7 @@ const notifications = require("../notifications");
 const noteicon = require("../noteicon");
 const mimeicons = require("../mimeicons");
 const library = require("../library");
+const mediathek = require("../mediathek");
 const circle = require("../circle");
 const foldersort = require("../foldersort");
 const { accessFor } = require("../access");
@@ -435,7 +436,13 @@ router.get("/", loginRequired, (req, res) => {
     // sie ab, verschluckte sie der naechste Hintergrund-Aufruf (app.js).
     flashes: res.holeMeldungen(),
     // Reihenfolge: eigene Ordner, Bibliotheksordner, dann alle Dateien
-    files: folders.concat(libFolders).concat(files),
+    // mediaKind: als Filme/Serien in der Media-Ansicht markiert (Zeilenmenue)
+    files: (() => {
+      const markiert = mediathek.ordnerMap(me);
+      return folders.concat(libFolders)
+        .map((f) => ({ ...f, mediaKind: markiert.get(`${f.isLib ? "lib" : "own"}:${f.relpath}`) || "" }))
+        .concat(files);
+    })(),
     // Fingerabdruck DIESES Standes — die Oberflaeche vergleicht ihn im Takt
     // gegen GET /changed und laedt nur bei Abweichung nach (js/folder-nav.js)
     listFp: listFingerprint(me, ort),
@@ -648,8 +655,11 @@ router.post("/create", loginRequired, (req, res) => {
   // ein Dokument zeigt (eine Voltage-App fuer diesen Dateityp, ohne Datei gestartet).
   // Dort waere die Dateiliste mit einem gezeichneten Fenster darin der falsche Ort:
   // es geht ganzseitig in den Editor. Im Browser bleibt es beim bisherigen Weg.
+  // m=1: die Oberflaeche sitzt auf einem Telefon -> Touch-Fassung des Editors
+  // (js/core/mobil.js editorMobil, routes/editor.js willMobil)
   if (req.body.ganzseitig === "1") {
-    return res.redirect(`${BASE}/edit/${encodeURIComponent(req.session.user)}/${encPath(fid)}`);
+    const mobil = req.body.m === "1" ? "?m=1" : "";
+    return res.redirect(`${BASE}/edit/${encodeURIComponent(req.session.user)}/${encPath(fid)}${mobil}`);
   }
   const ziel = cur ? `${BASE}/?p=${encodeURIComponent(cur)}&` : `${BASE}/?`;
   res.redirect(`${ziel}open=${encodeURIComponent(`${req.session.user}/${fid}`)}`);

@@ -120,6 +120,29 @@ function db() {
       dir      TEXT NOT NULL,   -- 'asc' | 'desc'
       PRIMARY KEY (username, folder)
     );
+
+    -- Media-Ansicht (mediathek.js): welche Ordner ein Nutzer als Filme- oder
+    -- Serien-Ordner zeigt. src = 'lib' (geteilte Bibliothek) oder 'own'
+    -- (eigene Ablage); folder ist der Pfad relativ zur jeweiligen Wurzel.
+    -- Je Nutzer, weil auch die Bibliotheksrechte je Nutzer gelten.
+    CREATE TABLE IF NOT EXISTS media_folders (
+      username TEXT NOT NULL,
+      src      TEXT NOT NULL,   -- 'lib' | 'own'
+      folder   TEXT NOT NULL,
+      kind     TEXT NOT NULL,   -- 'filme' | 'serien'
+      PRIMARY KEY (username, src, folder)
+    );
+
+    -- Wiedergabestand je Nutzer und Titel ("Weiterschauen"). item ist der
+    -- Schluessel aus mediathek.js ('lib:pfad' oder 'own:pfad').
+    CREATE TABLE IF NOT EXISTS media_progress (
+      username TEXT NOT NULL,
+      item     TEXT NOT NULL,
+      pos      REAL NOT NULL,
+      dauer    REAL NOT NULL,
+      updated  INTEGER NOT NULL,
+      PRIMARY KEY (username, item)
+    );
   `);
   // Migration fuer Bestands-Datenbanken: is_admin und locked kamen spaeter dazu
   const cols = _db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
@@ -135,6 +158,10 @@ function db() {
   // in der eingebetteten Ansicht — Wahl im Profilmenue, Vorgabe aus (0)
   if (!cols.includes("doc_tab"))
     _db.exec("ALTER TABLE users ADD COLUMN doc_tab INTEGER NOT NULL DEFAULT 0");
+  // Ansicht "Media" je Nutzer, schaltet der Admin in der Nutzerverwaltung —
+  // Vorgabe aus (0)
+  if (!cols.includes("media"))
+    _db.exec("ALTER TABLE users ADD COLUMN media INTEGER NOT NULL DEFAULT 0");
   if (!cols.includes("email"))
     _db.exec("ALTER TABLE users ADD COLUMN email TEXT"); // optional, NULL = nicht gepflegt
   // must_change: Zugang muss erst ein eigenes Passwort bekommen (Bootstrap-Admin).

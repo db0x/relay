@@ -78,13 +78,16 @@
         <a class="fname" href="<%= f.isLib ? f.href : base + "/?p=" + encodeURIComponent(f.relpath) %>"><%= f.label %></a>
         <span class="ordner-meta"><%= f.isLib ? ("Bibliothek" + (f.libHint ? " · " + f.libHint : "")) : f.size %></span>
       </span>
-      <% if (!f.isLib) { %>
+      <% if (!f.isLib || locals.mediaAn) { %>
       <div class="row-menu">
         <button type="button" class="iconbtn row-menu-btn" aria-haspopup="true"
                 aria-expanded="false" data-tip="Aktionen" aria-label="Aktionen">
           <img src="<%= base %>/static/img/open-menu.svg" alt="" width="16" height="16">
         </button>
         <div class="menu-panel row-menu-panel" hidden>
+          <% if (locals.mediaAn) { %><%- include("media-menu", { f: f }) %><% } %>
+          <% if (!f.isLib) { %>
+          <% if (locals.mediaAn) { %><div class="menu-sep"></div><% } %>
           <form class="del-form" action="<%= base %>/rmdir/<%= encPath(f.relpath) %>" method="post"
                 data-confirm="Ordner „<%= f.label %>“ löschen? Das geht nur, wenn er leer ist.">
             <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -93,6 +96,7 @@
               <img src="<%= base %>/static/img/delete.svg" alt="" width="16" height="16">Löschen
             </button>
           </form>
+          <% } %>
         </div>
       </div>
       <% } %>
@@ -251,8 +255,8 @@
           <td class="col-size"><%= f.size %></td>
           <td class="col-date" title="<%= f.modifiedFull || "" %>"><%= f.modified %></td>
           <td class="col-actions">
-            <%# Bibliotheksordner haben keine Aktion — kein Kebab-Knopf %>
-            <% if (!(f.isLib && f.isDir)) { %>
+            <%# Bibliotheksordner haben nur die Media-Zuordnung (und ohne Media gar nichts) %>
+            <% if (!(f.isLib && f.isDir) || locals.mediaAn) { %>
             <%# alle Aktionen in EINEM Kontextmenue pro Zeile (Kebab-Knopf) %>
             <div class="row-menu">
               <button type="button" class="iconbtn row-menu-btn" aria-haspopup="true"
@@ -260,11 +264,17 @@
                 <img src="<%= base %>/static/img/open-menu.svg" alt="" width="16" height="16">
               </button>
               <div class="menu-panel row-menu-panel" hidden>
-                <% if (f.isLib) { %>
+                <% if (f.isLib && f.isDir) { %>
+                <%- include("media-menu", { f: f }) %>
+                <% } else if (f.isLib) { %>
                 <a class="menu-item menu-item-ico" href="<%= f.download %>">
                   <img src="<%= base %>/static/img/download.svg" alt="" width="16" height="16">Herunterladen
                 </a>
                 <% } else if (f.isDir) { %>
+                <% if (locals.mediaAn) { %>
+                <%- include("media-menu", { f: f }) %>
+                <div class="menu-sep"></div>
+                <% } %>
                 <form class="del-form" action="<%= base %>/rmdir/<%= encPath(f.relpath) %>" method="post"
                       data-confirm="Ordner „<%= f.label %>“ löschen? Das geht nur, wenn er leer ist.">
                   <input type="hidden" name="_csrf" value="<%= csrf %>">
