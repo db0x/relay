@@ -51,7 +51,7 @@ COPY package.json package-lock.json ./
 # Paket-Updates laufen stattdessen ueber Dependabot (.github/dependabot.yml)
 # als Pull Request — also gesehen, nicht zugefallen.
 RUN npm ci --omit=dev
-COPY app.js config.js storage.js access.js avatars.js db.js circle.js internal.js passwortregel.js doclang.js settings.js users.js loginguard.js zone.js totp.js twofactor.js sessionstore.js eventlog.js csrf.js shares.js notemeta.js notifications.js noteicon.js mimeicons.js manage.js maintenance.js format.js library.js foldersort.js scratch.js dsdurchreichen.js theme.js i18n.js mediathek.js ./
+COPY app.js config.js storage.js access.js avatars.js db.js circle.js internal.js passwortregel.js doclang.js settings.js users.js loginguard.js zone.js totp.js twofactor.js sessionstore.js eventlog.js csrf.js shares.js notemeta.js notifications.js noteicon.js mimeicons.js manage.js maintenance.js format.js library.js foldersort.js scratch.js dsdurchreichen.js theme.js i18n.js mediathek.js tmdb.js ./
 COPY routes ./routes
 COPY views ./views
 COPY public ./public

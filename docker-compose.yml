@@ -65,6 +65,7 @@ services:
       - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-}                # Browser-Upload-Limit; leer = 128
       - MAX_FILE_MB=${MAX_FILE_MB:-}                    # harte Datei-Obergrenze (API); leer = 512
       - SHARED_LIB=${SHARED_LIB:-}                      # Host-Pfad der Video-Bibliothek; leer = keine Bibliothek
+      - TMDB_TOKEN=${TMDB_TOKEN:-}                      # TMDB-Lesetoken fuer Poster der Media-Ansicht; leer = aus
       - CIRCLE_SECRET=${CIRCLE_SECRET:-}                # Messenger (circle) hinter /circle/; leer = aus
     # Haertung: keine zusaetzlichen Rechte, keine Capabilities. Der Prozess
     # laeuft weiterhin als root IM Container -- ein Wechsel auf einen eigenen

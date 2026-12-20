@@ -241,6 +241,7 @@ function heroFolie(k) {
       h("span", { class: "mt-hero-art", text: film ? t("media.film") : t("media.serie") }),
       h("h1", { class: "mt-hero-titel", text: e.titel }),
       h("p", { class: "mt-hero-meta", text: meta.filter(Boolean).join(" · ") }),
+      e.inhalt ? h("p", { class: "mt-hero-beschreibung", text: e.inhalt }) : null,
       h("div", { class: "mt-hero-knoepfe" }, [
         h("button", {
           type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play",
@@ -373,6 +374,7 @@ function detailKopf(e, art, knoepfe, meta) {
           h("span", { class: "mt-hero-art", text: art }),
           h("h1", { class: "mt-hero-titel", text: e.titel }),
           h("p", { class: "mt-hero-meta", text: meta.filter(Boolean).join(" · ") }),
+          e.inhalt ? h("p", { class: "mt-detail-beschreibung", text: e.inhalt }) : null,
           h("div", { class: "mt-hero-knoepfe" }, knoepfe),
         ]),
       ]),
@@ -390,6 +392,7 @@ function filmDetail(f) {
     type: "button", class: "mt-knopf mt-knopf-zweit", text: t("media.fromStart"),
     onclick: function () { spiele(f.id, 0); },
   }));
+  knoepfe.push(korrekturKnopf("film", f));
   var meta = [f.jahr, groesse(f.groesse), st ? t("media.left", { zeit: minuten(st.dauer - st.pos) }) : null];
   var kopf = detailKopf(f, t("media.film"), knoepfe, meta);
   if (st) kopf.querySelector(".mt-detail-text").append(balken(st));
@@ -405,6 +408,7 @@ function serieDetail(s) {
       [h("span", { class: "mt-play-ico", "aria-hidden": "true" }),
         angefangen ? t("media.continueWith", { folge: folgeKurz(weiter) }) : t("media.playFirst")]),
   ];
+  knoepfe.push(korrekturKnopf("serie", s));
   var meta = [s.jahr, staffelnText(s.staffeln.length), folgenText(s.folgen.length)];
   var teile = [detailKopf(s, t("media.serie"), knoepfe, meta)];
 
@@ -452,8 +456,8 @@ function male(ohneFokus) {
   if (zustand.detail) {
     var d = zustand.detail;
     var e = d.art === "film" ? filmVon(d.id) : serieVon(d.id);
-    if (!e) { zustand.detail = null; return male(); }
-    teile = d.art === "film" ? filmDetail(e) : serieDetail(e);
+    if (!e) { zustand.detail = null; wahl = null; return male(); }
+    teile = wahl ? wahlSeite(e) : (d.art === "film" ? filmDetail(e) : serieDetail(e));
   } else if (nichts) {
     teile = [leer()];
   } else if (zustand.suche) {
@@ -528,6 +532,7 @@ function oeffneDetail(art, id) {
 function schliesseDetail() {
   var id = zustand.detail && zustand.detail.id;
   zustand.detail = null;
+  wahl = null;
   male(true);
   var main = rollbereich();
   if (main) main.scrollTop = rueckRolle;
@@ -536,6 +541,142 @@ function schliesseDetail() {
   var karte = karten[rueckIndex] && karten[rueckIndex].dataset.id === id ? karten[rueckIndex]
     : (id && el.inhalt.querySelector('.mt-karte[data-id="' + CSS.escape(id) + '"]'));
   if (karte) karte.focus({ preventScroll: true });
+}
+
+// --- TMDB-Treffer korrigieren (nur Admins) ----------------------------------
+// Eine Unterseite der Detailansicht: Suchfeld, Trefferliste als Poster,
+// "Automatisch" und "Kein Poster". Die Wahl gilt fuer alle Nutzer.
+var wahl = null;   // { art, id, q, treffer, stand, laedt, fehler }
+
+function korrekturKnopf(art, e) {
+  if (!daten.tmdb || !daten.tmdb.korrigieren) return null;
+  return h("button", {
+    type: "button", class: "mt-knopf mt-knopf-zweit", "data-nav": "tmdb", text: t("media.tmdbChange"),
+    onclick: function () { oeffneWahl(art, e); },
+  });
+}
+
+// das Jahr aus dem Dateinamen — so steht der Titel im TMDB-Schluessel
+function namensJahr(e) { return e.namensJahr !== undefined ? e.namensJahr : e.jahr; }
+function wahlEintrag() { return wahl && (wahl.art === "film" ? filmVon(wahl.id) : serieVon(wahl.id)); }
+
+function oeffneWahl(art, e) {
+  wahl = { art: art, id: e.id, q: e.titel, treffer: null, stand: null, laedt: true, fehler: null };
+  male(true);
+  rolleNachOben();
+  fokus(findeNav("wahl-zurueck"));
+  wahlSuchen(e.titel, true);
+}
+
+function schliesseWahl() {
+  wahl = null;
+  male(true);
+  rolleNachOben();
+  fokus(findeNav("tmdb") || startElement());
+}
+
+function wahlSuchen(q, mitJahr) {
+  var w = wahl, e = wahlEintrag();
+  if (!w || !e) return;
+  var imFeld = document.activeElement && document.activeElement.id === "mt-wahl-q";
+  w.q = q; w.laedt = true; w.fehler = null;
+  male(true);
+  if (imFeld) fokus(document.getElementById("mt-wahl-q"));
+  var nj = namensJahr(e);
+  var qs = new URLSearchParams({ art: w.art, q: q, titel: e.titel, namensJahr: nj || "", jahr: mitJahr && nj ? nj : "" });
+  fetch(BASE_URL + "/mediathek/tmdb-suche?" + qs, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+    .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+    .then(function (d) {
+      if (wahl !== w) return;
+      w.treffer = d.treffer; w.stand = d.stand; w.laedt = false;
+      male(true);
+      if (!imFeld) fokus(el.inhalt.querySelector(".mt-wahl-karte") || document.getElementById("mt-wahl-q"));
+      else fokus(document.getElementById("mt-wahl-q"));
+    })
+    .catch(function () {
+      if (wahl !== w) return;
+      w.laedt = false; w.fehler = "suche";
+      male(true);
+    });
+}
+
+function wahlWaehlen(wert) {
+  var w = wahl, e = wahlEintrag();
+  if (!w || !e) return;
+  post("/mediathek/tmdb-wahl", { art: w.art, titel: e.titel, namensJahr: namensJahr(e) || "", tmdb: wert })
+    .then(function (r) {
+      if (!r.ok) throw new Error(String(r.status));
+      wahl = null;
+      return lade(true);
+    })
+    .then(function () { rolleNachOben(); fokus(findeNav("tmdb") || startElement()); })
+    .catch(function () {
+      if (wahl !== w) return;
+      w.fehler = "speichern";
+      male(true);
+    });
+}
+
+function wahlSeite(e) {
+  var w = wahl;
+  var aktuell = function (id) {
+    return w.stand && (w.stand.status === "ok" || w.stand.status === "wahl") && w.stand.id === id;
+  };
+  var status = null;
+  if (w.laedt) status = t("media.tmdbLoading");
+  else if (w.fehler === "suche") status = t("media.tmdbErr");
+  else if (w.fehler === "speichern") status = t("media.tmdbSaveErr");
+  else if (w.treffer && !w.treffer.length) status = t("media.tmdbNoHits");
+  var karten = (w.laedt || !w.treffer) ? [] : w.treffer.map(function (tr) {
+    var an = aktuell(tr.id);
+    return h("button", {
+      type: "button", class: "mt-karte mt-wahl-karte" + (an ? " mt-wahl-an" : ""), "data-nav": "wahl:" + tr.id,
+      "aria-current": an ? "true" : null,
+      "aria-label": tr.titel + (tr.jahr ? " (" + tr.jahr + ")" : "") + (an ? " – " + t("media.tmdbCurrent") : ""),
+      onclick: function () { wahlWaehlen(String(tr.id)); },
+    }, [
+      bildflaeche(tr.titel, tr.jahr, tr.poster ? BASE_URL + "/mediathek/tmdb-vorschau" + tr.poster : null, "poster"),
+      h("span", { class: "mt-karte-info" }, [
+        h("span", { class: "mt-karte-titel", text: tr.titel }),
+        h("span", { class: "mt-karte-unter", text: [tr.jahr, tr.original].filter(Boolean).join(" · ") }),
+        an ? h("span", { class: "mt-wahl-aktuell", text: t("media.tmdbCurrent") }) : null,
+      ]),
+    ]);
+  });
+  var aus = w.stand && w.stand.status === "aus";
+  return [h("section", { class: "mt-wahl" }, [
+    h("button", { type: "button", class: "mt-zurueck", "data-nav": "wahl-zurueck", onclick: schliesseWahl }, [
+      h("span", { "aria-hidden": "true", text: "‹" }), t("media.back"),
+    ]),
+    h("h2", { class: "mt-wahl-titel", text: t("media.tmdbPickTitle", { titel: e.titel }) }),
+    h("p", { class: "mt-wahl-hinweis", text: t("media.tmdbPickHint") }),
+    h("form", {
+      class: "mt-wahl-suche", role: "search",
+      onsubmit: function (ev) {
+        ev.preventDefault();
+        var q = ev.target.elements.q.value.trim();
+        if (q) wahlSuchen(q, false);
+      },
+    }, [
+      h("input", {
+        type: "search", name: "q", id: "mt-wahl-q", class: "mt-wahl-feld", value: w.q, autocomplete: "off",
+        "aria-label": t("media.tmdbSearchAria"), "data-eigen-enter": "1",
+      }),
+      h("button", { type: "submit", class: "mt-knopf mt-knopf-zweit", "data-nav": "wahl-suchen", text: t("media.tmdbSearch") }),
+      h("span", { class: "mt-wahl-trenner", "aria-hidden": "true" }),
+      h("button", {
+        type: "button", class: "mt-knopf mt-knopf-zweit", "data-nav": "wahl-auto", text: t("media.tmdbAuto"),
+        onclick: function () { wahlWaehlen("auto"); },
+      }),
+      h("button", {
+        type: "button", class: "mt-knopf mt-knopf-zweit" + (aus ? " mt-wahl-an" : ""), "data-nav": "wahl-aus",
+        "aria-pressed": String(!!aus), text: t("media.tmdbNone"),
+        onclick: function () { wahlWaehlen("aus"); },
+      }),
+    ]),
+    status ? h("p", { class: "mt-hinweis", role: "status", text: status }) : null,
+    karten.length ? h("div", { class: "mt-raster mt-wahl-raster" }, karten) : null,
+  ])];
 }
 
 // --- Ordnerliste im Kopf ----------------------------------------------------
@@ -560,6 +701,12 @@ function ordnerMalen() {
       }, [h("img", { src: BASE_URL + "/static/img/delete.svg", alt: "", width: "16", height: "16" })]),
     ]));
   });
+  // TMDB verlangt einen sichtbaren Hinweis, wenn seine Daten genutzt werden
+  if (daten.tmdb && daten.tmdb.aktiv) {
+    kinder.push(h("p", { class: "mt-tmdb-hinweis" }, [
+      h("span", { text: t("media.tmdbNote") }), " ", h("span", { lang: "en", text: t("media.tmdbLegal") }),
+    ]));
+  }
   p.replaceChildren.apply(p, kinder);
 }
 
@@ -592,7 +739,7 @@ function lade(neu) {
   if (daten && !neu && !daten.veraltet) { male(); return Promise.resolve(); }
   laedt = fetch(BASE_URL + "/mediathek/katalog", { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
     .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-    .then(function (d) { daten = d; male(); })
+    .then(function (d) { daten = d; male(); nachladenPlanen(); })
     .catch(function () {
       el.inhalt.replaceChildren(h("div", { class: "mt-leer" }, [
         h("h2", { text: t("media.loadErr") }),
@@ -602,6 +749,36 @@ function lade(neu) {
     })
     .finally(function () { laedt = null; });
   return laedt;
+}
+
+// Solange TMDB im Hintergrund noch Titel nachschlaegt (tmdb.offen > 0), den
+// Katalog alle paar Sekunden still neu holen. Neu gezeichnet wird nur alle
+// paar Runden und am Ende — jedes Neuzeichnen setzt das Titelbild zurueck.
+var nachTakt = null;
+var nachRunde = 0;
+function nachladenPlanen() {
+  clearTimeout(nachTakt);
+  if (!daten || !daten.tmdb || !daten.tmdb.offen) { nachRunde = 0; return; }
+  if (nachRunde > 150) return;          // ~10 Minuten; danach beim naechsten Oeffnen
+  nachTakt = setTimeout(function () {
+    var sec = document.getElementById("media");
+    if (!sec || sec.hidden) { daten.veraltet = true; nachRunde = 0; return; }
+    nachRunde++;
+    fetch(BASE_URL + "/mediathek/katalog", { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(function (d) {
+        var fertig = !d.tmdb || !d.tmdb.offen;
+        daten = d;
+        if (!spielt && (fertig || nachRunde % 5 === 0)) {
+          var rb = rollbereich();
+          var oben = rb ? rb.scrollTop : 0;
+          male();
+          if (rb) rb.scrollTop = oben;
+        }
+        nachladenPlanen();
+      })
+      .catch(function () { nachRunde = 0; });
+  }, 4000);
 }
 
 // --- Player -----------------------------------------------------------------
@@ -803,6 +980,7 @@ function zurueck() {
     if (knopf) knopf.focus();
     return true;
   }
+  if (wahl) { schliesseWahl(); return true; }
   if (zustand.detail) { schliesseDetail(); return true; }
   if (zustand.suche) {
     el.suche.value = ""; zustand.suche = ""; male(); fokus(startElement()); return true;
@@ -824,6 +1002,8 @@ function ansichtTasten(e) {
   }
   var r = RICHTUNG[e.key];
   if (!r) {
+    // Felder mit eigener Enter-Bedeutung (TMDB-Suche) behalten sie
+    if (tippt && ziel0.dataset.eigenEnter) return;
     // OK im Suchfeld: zum ersten Treffer
     if (tippt && e.key === "Enter") { e.preventDefault(); fokus(el.inhalt.querySelector(".mt-karte")); }
     return;
