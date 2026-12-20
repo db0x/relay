@@ -91,10 +91,13 @@ test.describe("Media-Schalter in der Nutzerverwaltung", () => {
     await logout(page);
     await login(page, user.username, user.password);
     await waitAppReady(page);
-    const res = await postForm(page, "/users/media", { target: user.username, value: "1" });
-    expect(res.status()).not.toBe(302);
+    // Nicht-Admins werden mit Hinweis auf die Startseite geschickt —
+    // entscheidend ist, dass sich NICHTS aendert
+    await postForm(page, "/users/media", { target: user.username, value: "1" });
     await page.goto("/");
+    await waitAppReady(page);
     await expect(page.locator('.relay-nav [data-ansicht="media"]')).toHaveCount(0);
+    expect((await page.request.get("/mediathek/katalog")).status()).toBe(404);
   });
 });
 
@@ -129,6 +132,8 @@ test.describe("Media-Ansicht", () => {
     const ordner = uniqueName("Filme");
     await neuerOrdner(page, ordner);
     await hinein(page, ordner);
+    // Eigene Dateinamen laufen durch secureFilename: daraus wird
+    // "Der_Testfilm_1999.mp4" — das Jahr muss trotzdem erkannt werden
     await uploadFile(page, "Der Testfilm (1999).mp4", "video");
     await page.goto("/");
     await waitAppReady(page);
@@ -154,8 +159,9 @@ test.describe("Media-Ansicht", () => {
     const ordner = uniqueName("Serien");
     await neuerOrdner(page, ordner);
     await hinein(page, ordner);
-    await neuerOrdner(page, "Testserie (2001)");
-    await hinein(page, "Testserie (2001)");
+    // Ordnernamen werden ebenfalls bereinigt: "Testserie 2001" -> "Testserie_2001"
+    await neuerOrdner(page, "Testserie 2001");
+    await hinein(page, "Testserie_2001");
     await uploadFile(page, "Testserie - S01E02 - Die Zweite.mp4", "v");
     await uploadFile(page, "Testserie - S01E01 - Die Erste.mp4", "v");
     await uploadFile(page, "Testserie - S02E01 - Neubeginn.mp4", "v");

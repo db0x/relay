@@ -131,10 +131,16 @@ function lesbar(text) {
 }
 
 // "Das Boot (1981)" -> { titel: "Das Boot", jahr: 1981 }
+// Auch ohne Klammern am Ende ("Das.Boot.1981", "Das_Boot_1981" — so sieht
+// es nach secureFilename in der eigenen Ablage aus). Ein Jahr in der Zukunft
+// ist keines ("Blade Runner 2049"), ein Titel, der NUR aus der Zahl besteht
+// ("2012"), bleibt der Titel.
 function titelJahr(text) {
   const t = lesbar(text);
-  const m = t.match(/^(.*?)[\s.]*[([]((?:19|20)\d\d)[)\]]\s*$/);
-  if (m && m[1]) return { titel: m[1].trim(), jahr: Number(m[2]) };
+  const m = t.match(/^(.*?)[\s.]*[([]((?:19|20)\d\d)[)\]]\s*$/)
+    || t.match(/^(.*?\S)\s+((?:19|20)\d\d)$/);
+  if (m && m[1] && Number(m[2]) <= new Date().getFullYear() + 1)
+    return { titel: m[1].trim(), jahr: Number(m[2]) };
   return { titel: t, jahr: null };
 }
 
