@@ -163,6 +163,7 @@
           <td>
             <% if (u.is_admin) { %><span class="badge">Admin</span><% } %>
             <% if (u.locked) { %><span class="badge badge-lock">gesperrt</span><% } %>
+            <% if (u.media) { %><span class="badge badge-soft">Media</span><% } %>
             <% if (u.libGrants.length) { %><span class="badge badge-soft">Bibliothek · <%= u.libGrants.length %></span><% } %>
           </td>
           <td class="users-actions">
@@ -184,6 +185,13 @@
                 <button type="button" class="menu-item" data-dialog="dlg-lib-<%= i %>">
                   Bibliothek freigeben …
                 </button>
+                <%# Ansicht "Media" (Filme/Serien) — Vorgabe aus, auch fuer sich selbst %>
+                <form class="del-form" action="<%= base %>/users/media" method="post">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <input type="hidden" name="target" value="<%= u.username %>">
+                  <input type="hidden" name="value" value="<%= u.media ? 0 : 1 %>">
+                  <button class="menu-item"><%= u.media ? "Media ausschalten" : "Media einschalten" %></button>
+                </form>
                 <% if (u.username !== me) { %>
                 <%# gesperrte Nutzer koennen keine Admins werden — Eintrag entfaellt %>
                 <% if (u.is_admin || !u.locked) { %>

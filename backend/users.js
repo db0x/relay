@@ -122,6 +122,12 @@ function setDocTab(username, an) {
   if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
 }
 
+// Ansicht "Media" fuer diesen Nutzer an/aus (Nutzerverwaltung, Admin)
+function setMedia(username, an) {
+  const r = db().prepare("UPDATE users SET media=? WHERE username=?").run(an ? 1 : 0, username);
+  if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
+}
+
 // optionale E-Mail-Adresse; null loescht sie wieder
 function setEmail(username, email) {
   const r = db().prepare("UPDATE users SET email=? WHERE username=?")
@@ -139,13 +145,16 @@ function del(username) {
   db().prepare("DELETE FROM library_access WHERE username=?").run(username);
   // und die gemerkten Sortierungen seiner Ordner (foldersort.js)
   db().prepare("DELETE FROM folder_sort WHERE username=?").run(username);
+  // und seine Media-Zuordnungen samt Wiedergabestand (mediathek.js)
+  db().prepare("DELETE FROM media_folders WHERE username=?").run(username);
+  db().prepare("DELETE FROM media_progress WHERE username=?").run(username);
   require("./avatars").remove(username); // lazy: vermeidet Zyklus beim Modul-Laden
   gemeldet();
 }
 
 function listUsers() {
   return db().prepare(
-    "SELECT username, display_name, is_admin, locked FROM users ORDER BY display_name").all();
+    "SELECT username, display_name, is_admin, locked, media FROM users ORDER BY display_name").all();
 }
 
 // Bootstrap: gibt es ueberhaupt keinen Nutzer (Erstinstallation oder alle
@@ -183,5 +192,5 @@ module.exports = {
   schluesselVerwerfen,
   ready,
   addUser, setAdmin, setLocked, verify, get, getByHandle, setPassword, setMustChange,
-  setDisplayName, setEmail, setTheme, setDocTab, del, listUsers,
+  setDisplayName, setEmail, setTheme, setDocTab, setMedia, del, listUsers,
 };

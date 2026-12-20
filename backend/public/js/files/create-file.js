@@ -7,6 +7,7 @@
 import { openDlg, closeMenus } from "../core/dialogs.js";
 import { inNeuemTab } from "../core/doktab.js";
 import { imVoltage } from "../core/voltage.js";
+import { editorMobil } from "../core/mobil.js";
 
 var createTitles = {
   docx: "Neues Textdokument",
@@ -93,9 +94,15 @@ function bindNeuerTab() {
     if (!inNeuemTab() || imVoltage() || flagge.value === "1") return;
     form.target = "_blank";
     flagge.value = "1";
+    // Telefon: der neue Tab soll gleich die Touch-Fassung des Editors laden
+    // (routes/browse.js haengt dann ?m=1 an die Editor-Adresse)
+    var m = document.createElement("input");
+    m.type = "hidden"; m.name = "m"; m.value = editorMobil() ? "1" : "";
+    form.appendChild(m);
     setTimeout(function () {
       form.removeAttribute("target");
       flagge.value = "";
+      m.remove();
       dlg.close();
     }, 0);
   });

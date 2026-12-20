@@ -19,3 +19,18 @@ export function istMobil() { return mq.matches; }
 export function beiMobilWechsel(fn) {
   mq.addEventListener("change", fn);
 }
+
+// Welche Fassung von Euro-Office? Breiter gefasst als istMobil(): auch ein
+// Telefon im QUERFORMAT bekommt die Touch-Fassung. Lange 21:9-Displays
+// (Sony Xperia & Co.) sind quer 900+ CSS-Pixel breit und lagen damit ueber
+// der 768er-Grenze — die Desktop-Fassung ist dort mit dem Finger nicht zu
+// bedienen. Erkennungsmerkmal: Touch als Hauptzeiger UND niedrige Hoehe.
+// Touch-Notebooks und Tablets sind hoeher (ab ~700px) und bleiben bei der
+// Desktop-Fassung; die Relay-Oberflaeche selbst behaelt ihre 768er-Grenze.
+var mqEditor = window.matchMedia(MOBIL_Q + ", (pointer: coarse) and (max-height: 599.98px)");
+
+export function editorMobil() { return mqEditor.matches; }
+
+export function beiEditorMobilWechsel(fn) {
+  mqEditor.addEventListener("change", fn);
+}

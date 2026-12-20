@@ -1,0 +1,1018 @@
+// Ansicht "Media": Filme und Serien im Stil eines Streaming-Dienstes.
+//
+// Daten: GET /mediathek/katalog (mediathek.js) — einmal beim ersten Oeffnen,
+// danach bei jedem erneuten Wechsel in die Ansicht frisch (der Server merkt
+// sich den Dateisystem-Durchlauf ohnehin eine Minute).
+//
+// Aufbau: Kopf mit Bereichen (Start | Filme | Serien), Suche und Ordnerliste;
+// darunter EIN Inhaltsbereich, der je nach Zustand neu gezeichnet wird:
+//   Start   — grosses Titelbild (wechselt), darunter Reihen zum Seitwaerts-
+//             rollen: Weiterschauen, Neu hinzugefuegt, Filme, Serien
+//   Filme / Serien — Raster aller Titel, sortierbar
+//   Detail  — ein Film (Abspielen) oder eine Serie (Staffeln, Folgen)
+// Abgespielt wird im Vollbild-Player dieser Ansicht; der Stand geht im Takt
+// an POST /mediathek/stand ("Weiterschauen", auch auf anderen Geraeten).
+//
+// Bedienung auch ohne Maus (Fernbedienung am Fernseher): alle Karten sind
+// Knoepfe, Pfeiltasten wandern innerhalb einer Reihe und zwischen Reihen.
+// Namen kommen aus dem Dateisystem: gebaut wird ausschliesslich mit
+// textContent, nie mit innerHTML.
+import { BASE_URL, schreibKopf } from "../core/base.js";
+import { zeige } from "../core/ansichten.js";
+import { closeMenus } from "../core/dialogs.js";
+
+var daten = null;          // Antwort von /mediathek/katalog
+var laedt = null;          // laufender Abruf (Promise)
+var zustand = { bereich: "start", detail: null, sort: "titel", suche: "", staffel: null };
+var heroTakt = null;
+var el = {};
+
+// --- kleine Helfer ----------------------------------------------------------
+function h(tag, attrs, kinder) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function (k) {
+    var v = attrs[k];
+    if (v === null || v === undefined || v === false) return;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k === "style") e.setAttribute("style", v);
+    else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  });
+  (kinder || []).forEach(function (c) {
+    if (c === null || c === undefined || c === false) return;
+    e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  });
+  return e;
+}
+
+// Farbton aus dem Titel: dieselbe Serie hat immer dieselbe Karte. Nur aus
+// einer ausgesuchten Palette — freie Farbtoene landen oft bei Oliv/Senf.
+var PALETTE = [212, 228, 248, 266, 284, 304, 326, 345, 8, 20, 188, 172, 198];
+function hashVon(text) {
+  var x = 0;
+  for (var i = 0; i < text.length; i++) x = (x * 31 + text.charCodeAt(i)) >>> 0;
+  return x;
+}
+function farbton(text) { return PALETTE[hashVon(text) % PALETTE.length]; }
+
+function minuten(sek) {
+  var m = Math.max(1, Math.round(sek / 60));
+  if (m < 60) return m + " Min.";
+  return Math.floor(m / 60) + " Std. " + (m % 60 ? (m % 60) + " Min." : "");
+}
+
+function groesse(b) {
+  if (!b) return "";
+  var gb = b / 1024 / 1024 / 1024;
+  return gb >= 1 ? gb.toFixed(1).replace(".", ",") + " GB" : Math.round(b / 1024 / 1024) + " MB";
+}
+
+function folgenText(n) { return n + (n === 1 ? " Folge" : " Folgen"); }
+function staffelnText(n) { return n + (n === 1 ? " Staffel" : " Staffeln"); }
+
+function filmVon(id) { return daten.filme.find(function (f) { return f.id === id; }); }
+function serieVon(id) { return daten.serien.find(function (s) { return s.id === id; }); }
+function stand(id) { return daten.fortschritt[id] || null; }
+
+// Wo steht man in einer Serie? Die zuletzt angefangene Folge, sonst die erste.
+function serieWeiter(s) {
+  var w = daten.weiter.find(function (x) { return x.serie === s.id; });
+  if (w) return s.folgen.find(function (f) { return f.id === w.id; }) || s.folgen[0];
+  return s.folgen[0];
+}
+
+function folgeKurz(f) {
+  return "S" + f.staffel + (f.folge != null ? " F" + f.folge : "");
+}
+
+// --- Bild oder erzeugte Titelkarte -----------------------------------------
+// poster: Hochformat; breit: 16:9 (Weiterschauen, Titelbild)
+function bildflaeche(titel, jahr, bild, art) {
+  var hue = farbton(titel);
+  var flaeche = h("div", { class: "mt-bild mt-bild-" + art, style: "--h:" + hue });
+  if (bild) {
+    var img = h("img", { src: bild, alt: "", loading: "lazy", decoding: "async" });
+    img.addEventListener("error", function () { img.remove(); flaeche.classList.add("mt-gen"); });
+    flaeche.append(img);
+  } else {
+    flaeche.classList.add("mt-gen");
+  }
+  // die erzeugte Karte traegt den Titel selbst; beim echten Bild bleibt er
+  // fuer den Fall, dass es nicht laedt, darunter verborgen
+  flaeche.append(h("div", { class: "mt-gen-text" }, [
+    h("span", { class: "mt-gen-titel", text: titel }),
+    jahr ? h("span", { class: "mt-gen-jahr", text: String(jahr) }) : null,
+  ]));
+  return flaeche;
+}
+
+function balken(st) {
+  if (!st || !st.dauer) return null;
+  var p = Math.min(100, Math.max(2, st.pos / st.dauer * 100));
+  return h("div", { class: "mt-balken" }, [h("span", { style: "width:" + p.toFixed(1) + "%" })]);
+}
+
+// Fortschritt unten ins Bild legen
+function mitBalken(flaeche, st) {
+  var b = balken(st);
+  if (b) flaeche.append(b);
+  return flaeche;
+}
+
+// --- Karten -----------------------------------------------------------------
+function posterKarte(eintrag, art) {
+  var st = art === "film" ? stand(eintrag.id) : null;
+  var unter = art === "film"
+    ? (eintrag.jahr ? String(eintrag.jahr) : "")
+    : staffelnText(eintrag.staffeln.length);
+  return h("button", {
+    type: "button", class: "mt-karte", "data-art": art, "data-id": eintrag.id,
+    "aria-label": eintrag.titel + (eintrag.jahr ? " (" + eintrag.jahr + ")" : ""),
+    onclick: function () { oeffneDetail(art, eintrag.id); },
+  }, [
+    mitBalken(bildflaeche(eintrag.titel, null, eintrag.poster, "poster"), st),
+    h("span", { class: "mt-karte-info" }, [
+      h("span", { class: "mt-karte-titel", text: eintrag.titel }),
+      unter ? h("span", { class: "mt-karte-unter", text: unter }) : null,
+    ]),
+  ]);
+}
+
+// Weiterschauen: breite Karte, Klick spielt direkt weiter
+function weiterKarte(w) {
+  var titel, unter, bild, abspielen, detail;
+  var st = stand(w.id);
+  if (w.art === "film") {
+    var f = filmVon(w.id);
+    if (!f) return null;
+    titel = f.titel; bild = f.fanart || f.poster;
+    unter = st ? "Noch " + minuten(st.dauer - st.pos) : "";
+    abspielen = function () { spiele(f.id); };
+    detail = function () { oeffneDetail("film", f.id); };
+  } else {
+    var s = serieVon(w.serie);
+    var fo = s && s.folgen.find(function (x) { return x.id === w.id; });
+    if (!fo) return null;
+    titel = s.titel; bild = s.fanart || s.poster;
+    unter = folgeKurz(fo) + (fo.titel ? " · " + fo.titel : "");
+    abspielen = function () { spiele(fo.id); };
+    detail = function () { oeffneDetail("serie", s.id); };
+  }
+  return h("div", { class: "mt-weiter" }, [
+    h("button", {
+      type: "button", class: "mt-karte mt-karte-breit", "data-id": w.id,
+      "aria-label": titel + " weiterschauen", onclick: abspielen,
+    }, [
+      (function () {
+        var b = mitBalken(bildflaeche(titel, null, bild, "breit"), st);
+        b.append(h("span", { class: "mt-play-rund", "aria-hidden": "true" }));
+        return b;
+      })(),
+      h("span", { class: "mt-karte-info" }, [
+        h("span", { class: "mt-karte-titel", text: titel }),
+        h("span", { class: "mt-karte-unter", text: unter }),
+      ]),
+    ]),
+    h("div", { class: "mt-weiter-aktionen" }, [
+      h("button", { type: "button", class: "mt-mini", text: "Details", onclick: detail }),
+      h("button", {
+        type: "button", class: "mt-mini", text: "Entfernen",
+        onclick: function () { vergessen(w.id); },
+      }),
+    ]),
+  ]);
+}
+
+// --- Reihen -----------------------------------------------------------------
+function reihe(titel, karten, alle) {
+  karten = karten.filter(Boolean);
+  if (!karten.length) return null;
+  var schiene = h("div", { class: "mt-schiene" }, karten);
+  function rolle(richtung) {
+    schiene.scrollBy({ left: richtung * schiene.clientWidth * 0.85, behavior: "smooth" });
+  }
+  var zurueck = h("button", { type: "button", class: "mt-pfeil mt-pfeil-l", "aria-label": "Zurück", tabindex: "-1",
+    onclick: function () { rolle(-1); } });
+  var vor = h("button", { type: "button", class: "mt-pfeil mt-pfeil-r", "aria-label": "Weiter", tabindex: "-1",
+    onclick: function () { rolle(1); } });
+  function pfeile() {
+    zurueck.hidden = schiene.scrollLeft < 8;
+    vor.hidden = schiene.scrollLeft + schiene.clientWidth > schiene.scrollWidth - 8;
+  }
+  schiene.addEventListener("scroll", pfeile, { passive: true });
+  requestAnimationFrame(pfeile);
+  return h("section", { class: "mt-reihe" }, [
+    h("div", { class: "mt-reihe-kopf" }, [
+      h("h2", { text: titel }),
+      alle ? h("button", { type: "button", class: "mt-alle", text: "Alle anzeigen", onclick: alle }) : null,
+    ]),
+    h("div", { class: "mt-schiene-rahmen" }, [zurueck, schiene, vor]),
+  ]);
+}
+
+// --- Titelbild (Start) ------------------------------------------------------
+function heroAuswahl() {
+  var kand = daten.filme.map(function (f) { return { art: "film", e: f }; })
+    .concat(daten.serien.map(function (s) { return { art: "serie", e: s }; }));
+  // mit echtem Hintergrundbild zuerst, sonst die zuletzt hinzugekommenen
+  var mitBild = kand.filter(function (k) { return k.e.fanart; });
+  var basis = mitBild.length >= 3 ? mitBild : kand.slice().sort(function (a, b) { return b.e.hinzu - a.e.hinzu; }).slice(0, 24);
+  // Tageszufall: dieselbe Auswahl ueber den Tag, morgen eine andere
+  var tag = Math.floor(Date.now() / 86400000);
+  return basis.map(function (k, i) { return { k: k, r: (hashVon(k.e.id) + tag * 7919 + i) % 997 }; })
+    .sort(function (a, b) { return a.r - b.r; }).slice(0, 5).map(function (x) { return x.k; });
+}
+
+function heroFolie(k) {
+  var e = k.e, film = k.art === "film";
+  var st = film ? stand(e.id) : null;
+  var folge = film ? null : serieWeiter(e);
+  var weiter = film ? !!st : daten.weiter.some(function (w) { return w.serie === e.id; });
+  var meta = film
+    ? [e.jahr, st ? "Noch " + minuten(st.dauer - st.pos) : null]
+    : [e.jahr, staffelnText(e.staffeln.length), folgenText(e.folgen.length)];
+  return h("div", { class: "mt-hero-folie" + (e.fanart ? "" : " mt-hero-ohne-bild") }, [
+    bildflaeche(e.titel, null, e.fanart, "hero"),
+    e.fanart ? null : h("div", { class: "mt-hero-cover", "aria-hidden": "true" }, [bildflaeche(e.titel, e.jahr, e.poster, "poster")]),
+    h("div", { class: "mt-hero-text" }, [
+      h("span", { class: "mt-hero-art", text: film ? "Film" : "Serie" }),
+      h("h1", { class: "mt-hero-titel", text: e.titel }),
+      h("p", { class: "mt-hero-meta", text: meta.filter(Boolean).join(" · ") }),
+      h("div", { class: "mt-hero-knoepfe" }, [
+        h("button", {
+          type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play",
+          onclick: function () { spiele(film ? e.id : folge.id); },
+        }, [h("span", { class: "mt-play-ico", "aria-hidden": "true" }),
+          weiter ? "Fortsetzen" : (film ? "Abspielen" : "Folge 1 abspielen")]),
+        h("button", {
+          type: "button", class: "mt-knopf mt-knopf-zweit", text: "Details",
+          onclick: function () { oeffneDetail(k.art, e.id); },
+        }),
+      ]),
+    ]),
+  ]);
+}
+
+function hero() {
+  var auswahl = heroAuswahl();
+  if (!auswahl.length) return null;
+  var folien = auswahl.map(heroFolie);
+  var punkte = h("div", { class: "mt-hero-punkte" });
+  var aktiv = 0;
+  function setze(i) {
+    aktiv = (i + folien.length) % folien.length;
+    folien.forEach(function (f, j) { f.classList.toggle("aktiv", j === aktiv); });
+    Array.prototype.forEach.call(punkte.children, function (p, j) {
+      p.setAttribute("aria-current", j === aktiv ? "true" : "false");
+    });
+  }
+  folien.forEach(function (_, i) {
+    if (folien.length > 1) punkte.append(h("button", {
+      type: "button", class: "mt-hero-punkt", "aria-label": "Titel " + (i + 1),
+      onclick: function () { setze(i); starteTakt(); },
+    }));
+  });
+  var box = h("section", { class: "mt-hero" }, folien.concat([punkte]));
+  function starteTakt() {
+    clearInterval(heroTakt);
+    if (folien.length > 1) heroTakt = setInterval(function () {
+      // nicht weiterblaettern, solange man darauf zeigt oder darin steht
+      if (box.matches(":hover, :focus-within")) return;
+      setze(aktiv + 1);
+    }, 9000);
+  }
+  setze(0);
+  starteTakt();
+  return box;
+}
+
+// --- Bereiche ---------------------------------------------------------------
+function leer() {
+  var dateien = h("button", { type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play", text: "Zu den Dateien",
+    onclick: function () { zeige("page"); } });
+  return h("div", { class: "mt-leer" }, [
+    h("img", { src: BASE_URL + "/static/img/media.svg", alt: "", width: "72", height: "72" }),
+    h("h2", { text: "Noch nichts in Media" }),
+    h("p", { text: "Öffne in den Dateien das Menü eines Ordners (⋮) und wähle „Als Filme in Media“ oder „Als Serien in Media“. Das geht mit eigenen Ordnern und mit Ordnern der Bibliothek." }),
+    dateien,
+  ]);
+}
+
+function startSeite() {
+  var teile = [hero()];
+  teile.push(reihe("Weiterschauen", daten.weiter.map(weiterKarte)));
+  var neu = daten.filme.map(function (f) { return { art: "film", e: f }; })
+    .concat(daten.serien.map(function (s) { return { art: "serie", e: s }; }))
+    .sort(function (a, b) { return b.e.hinzu - a.e.hinzu; }).slice(0, 20);
+  teile.push(reihe("Neu hinzugefügt", neu.map(function (k) { return posterKarte(k.e, k.art); })));
+  if (daten.filme.length) teile.push(reihe("Filme", daten.filme.slice(0, 40).map(function (f) { return posterKarte(f, "film"); }),
+    function () { wechsle("filme"); }));
+  if (daten.serien.length) teile.push(reihe("Serien", daten.serien.slice(0, 40).map(function (s) { return posterKarte(s, "serie"); }),
+    function () { wechsle("serien"); }));
+  return teile;
+}
+
+var SORTEN = [["titel", "A–Z"], ["neu", "Neu hinzugefügt"], ["jahr", "Jahr"]];
+
+function sortiert(liste) {
+  var l = liste.slice();
+  if (zustand.sort === "neu") l.sort(function (a, b) { return b.hinzu - a.hinzu; });
+  else if (zustand.sort === "jahr") l.sort(function (a, b) { return (b.jahr || 0) - (a.jahr || 0); });
+  return l;   // "titel": kommt schon so vom Server
+}
+
+function raster(titel, liste, art, mitSort) {
+  var kopf = h("div", { class: "mt-raster-kopf" }, [
+    h("h2", { text: titel }),
+    h("span", { class: "mt-anzahl", text: String(liste.length) }),
+  ]);
+  if (mitSort) {
+    var gruppe = h("div", { class: "mt-sort", role: "group", "aria-label": "Sortierung" });
+    SORTEN.forEach(function (s) {
+      gruppe.append(h("button", {
+        type: "button", class: "mt-chip", text: s[1], "aria-pressed": String(zustand.sort === s[0]), "data-nav": "sort:" + s[0],
+        onclick: function () { zustand.sort = s[0]; male(); },
+      }));
+    });
+    kopf.append(gruppe);
+  }
+  if (!liste.length) return [kopf, h("p", { class: "mt-hinweis", text: "Keine Treffer." })];
+  return [kopf, h("div", { class: "mt-raster" }, sortiert(liste).map(function (e) {
+    return posterKarte(e, e.folgen ? "serie" : art);
+  }))];
+}
+
+function sucheSeite() {
+  var q = zustand.suche.toLowerCase();
+  var treffer = daten.filme.filter(function (f) { return f.titel.toLowerCase().indexOf(q) !== -1; })
+    .concat(daten.serien.filter(function (s) {
+      return s.titel.toLowerCase().indexOf(q) !== -1
+        || s.folgen.some(function (f) { return f.titel && f.titel.toLowerCase().indexOf(q) !== -1; });
+    }));
+  return raster("Suche: „" + zustand.suche + "“", treffer, "film", false);
+}
+
+// --- Detail -----------------------------------------------------------------
+function zurueckKnopf() {
+  return h("button", { type: "button", class: "mt-zurueck", onclick: schliesseDetail }, [
+    h("span", { "aria-hidden": "true", text: "‹" }), "Zurück",
+  ]);
+}
+
+function detailKopf(e, art, knoepfe, meta) {
+  return h("section", { class: "mt-detail-kopf" }, [
+    bildflaeche(e.titel, null, e.fanart, "hero"),
+    h("div", { class: "mt-detail-inhalt" }, [
+      zurueckKnopf(),
+      h("div", { class: "mt-detail-zeile" }, [
+        h("div", { class: "mt-detail-poster" }, [bildflaeche(e.titel, e.jahr, e.poster, "poster")]),
+        h("div", { class: "mt-detail-text" }, [
+          h("span", { class: "mt-hero-art", text: art }),
+          h("h1", { class: "mt-hero-titel", text: e.titel }),
+          h("p", { class: "mt-hero-meta", text: meta.filter(Boolean).join(" · ") }),
+          h("div", { class: "mt-hero-knoepfe" }, knoepfe),
+        ]),
+      ]),
+    ]),
+  ]);
+}
+
+function filmDetail(f) {
+  var st = stand(f.id);
+  var knoepfe = [
+    h("button", { type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play", onclick: function () { spiele(f.id); } },
+      [h("span", { class: "mt-play-ico", "aria-hidden": "true" }), st ? "Fortsetzen" : "Abspielen"]),
+  ];
+  if (st) knoepfe.push(h("button", {
+    type: "button", class: "mt-knopf mt-knopf-zweit", text: "Von vorn",
+    onclick: function () { spiele(f.id, 0); },
+  }));
+  var meta = [f.jahr, groesse(f.groesse), st ? "Noch " + minuten(st.dauer - st.pos) : null];
+  var kopf = detailKopf(f, "Film", knoepfe, meta);
+  if (st) kopf.querySelector(".mt-detail-text").append(balken(st));
+  return [kopf];
+}
+
+function serieDetail(s) {
+  var weiter = serieWeiter(s);
+  var angefangen = daten.weiter.some(function (w) { return w.serie === s.id; });
+  if (zustand.staffel === null || s.staffeln.indexOf(zustand.staffel) === -1) zustand.staffel = weiter.staffel;
+  var knoepfe = [
+    h("button", { type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play", onclick: function () { spiele(weiter.id); } },
+      [h("span", { class: "mt-play-ico", "aria-hidden": "true" }),
+        angefangen ? "Weiter: " + folgeKurz(weiter) : "Folge 1 abspielen"]),
+  ];
+  var meta = [s.jahr, staffelnText(s.staffeln.length), folgenText(s.folgen.length)];
+  var teile = [detailKopf(s, "Serie", knoepfe, meta)];
+
+  var leiste = h("div", { class: "mt-staffeln", role: "tablist", "aria-label": "Staffeln" });
+  s.staffeln.forEach(function (n) {
+    leiste.append(h("button", {
+      type: "button", class: "mt-chip", role: "tab", text: "Staffel " + n, "data-nav": "staffel:" + n,
+      "aria-selected": String(n === zustand.staffel),
+      onclick: function () { zustand.staffel = n; male(); },
+    }));
+  });
+  var liste = h("ol", { class: "mt-folgen" });
+  s.folgen.filter(function (f) { return f.staffel === zustand.staffel; }).forEach(function (f) {
+    var st = stand(f.id);
+    liste.append(h("li", null, [h("button", {
+      type: "button", class: "mt-folge" + (f.id === weiter.id && angefangen ? " mt-folge-weiter" : ""), "data-nav": f.id,
+      onclick: function () { spiele(f.id); },
+    }, [
+      h("span", { class: "mt-folge-nr", text: f.folge != null ? String(f.folge) : "•" }),
+      h("span", { class: "mt-folge-text" }, [
+        h("span", { class: "mt-folge-titel", text: f.titel || ("Folge " + (f.folge || "")) }),
+        h("span", { class: "mt-folge-unter", text: folgeKurz(f) + (st ? " · noch " + minuten(st.dauer - st.pos) : "") }),
+        balken(st),
+      ]),
+      h("span", { class: "mt-play-rund mt-play-klein", "aria-hidden": "true" }),
+    ])]));
+  });
+  teile.push(h("section", { class: "mt-detail-folgen" }, [s.staffeln.length > 1 ? leiste : null, liste]));
+  return teile;
+}
+
+// --- Zeichnen ---------------------------------------------------------------
+// ohneFokus: der Aufrufer setzt den Fokus selbst (sonst rollte die Rettung
+// unten die Seite an eine andere Stelle als die gewuenschte)
+function male(ohneFokus) {
+  clearInterval(heroTakt);
+  if (!daten) return;
+  // Fokus merken: das Neuzeichnen ersetzt die Knoepfe, mit der Fernbedienung
+  // stuende man danach im Nichts
+  var vorher = document.activeElement;
+  var warDrin = vorher && el.inhalt.contains(vorher);
+  var navKey = warDrin ? navSchluessel(vorher) : null;
+  var teile;
+  var nichts = !daten.filme.length && !daten.serien.length;
+  if (zustand.detail) {
+    var d = zustand.detail;
+    var e = d.art === "film" ? filmVon(d.id) : serieVon(d.id);
+    if (!e) { zustand.detail = null; return male(); }
+    teile = d.art === "film" ? filmDetail(e) : serieDetail(e);
+  } else if (nichts) {
+    teile = [leer()];
+  } else if (zustand.suche) {
+    teile = sucheSeite();
+  } else if (zustand.bereich === "filme") {
+    teile = raster("Filme", daten.filme, "film", true);
+  } else if (zustand.bereich === "serien") {
+    teile = raster("Serien", daten.serien, "serie", true);
+  } else {
+    teile = startSeite();
+  }
+  el.inhalt.replaceChildren.apply(el.inhalt, teile.filter(Boolean));
+  el.inhalt.classList.toggle("mt-mit-detail", !!zustand.detail);
+  document.querySelectorAll("#media .mt-tab").forEach(function (t) {
+    var an = !zustand.detail && !zustand.suche && t.dataset.mtTab === zustand.bereich;
+    if (an) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
+  });
+  ordnerMalen();
+  if (warDrin && !ohneFokus) {
+    fokus(findeNav(navKey) || startElement());
+  }
+  document.dispatchEvent(new CustomEvent("relay:media"));
+}
+
+// Was rollt? Media rollt in sich selbst (nicht in <main> wie die anderen
+// Ansichten) — mit OverlayScrollbars im Viewport, den die Leiste hineinbaut.
+var leiste = null;
+function rollbereich() {
+  var vp = leiste && leiste.elements ? leiste.elements().viewport : null;
+  return vp || document.getElementById("media");
+}
+
+function leisteAnbringen(sec) {
+  var g = window.OverlayScrollbarsGlobal;
+  if (!g) return;   // ohne Bibliothek bleibt die native Leiste — funktioniert trotzdem
+  leiste = g.OverlayScrollbars(sec, {
+    overflow: { x: "hidden" },
+    scrollbars: { theme: "os-theme-media", autoHide: "move", autoHideDelay: 900, clickScroll: true },
+  });
+}
+
+function rolleNachOben() {
+  var main = rollbereich();
+  if (main) main.scrollTop = 0;
+}
+
+function wechsle(bereich) {
+  zustand.bereich = bereich;
+  zustand.detail = null;
+  zustand.suche = "";
+  if (el.suche) el.suche.value = "";
+  male();
+  rolleNachOben();
+}
+
+var rueckRolle = 0, rueckIndex = -1;
+function oeffneDetail(art, id) {
+  var main = rollbereich();
+  if (!zustand.detail) {
+    rueckRolle = main ? main.scrollTop : 0;
+    // dieselbe Karte kann in mehreren Reihen stehen — die Stelle merken
+    rueckIndex = Array.prototype.indexOf.call(el.inhalt.querySelectorAll(".mt-karte"), document.activeElement);
+  }
+  zustand.detail = { art: art, id: id };
+  zustand.staffel = null;
+  male();
+  rolleNachOben();
+  var play = el.inhalt.querySelector(".mt-knopf-play");
+  if (play) play.focus({ preventScroll: true });
+}
+
+function schliesseDetail() {
+  var id = zustand.detail && zustand.detail.id;
+  zustand.detail = null;
+  male(true);
+  var main = rollbereich();
+  if (main) main.scrollTop = rueckRolle;
+  // Fokus zurueck auf die Karte, von der man kam (Fernbedienung)
+  var karten = el.inhalt.querySelectorAll(".mt-karte");
+  var karte = karten[rueckIndex] && karten[rueckIndex].dataset.id === id ? karten[rueckIndex]
+    : (id && el.inhalt.querySelector('.mt-karte[data-id="' + CSS.escape(id) + '"]'));
+  if (karte) karte.focus({ preventScroll: true });
+}
+
+// --- Ordnerliste im Kopf ----------------------------------------------------
+function ordnerMalen() {
+  var p = el.ordnerPanel;
+  if (!p || !daten) return;
+  var kinder = [h("div", { class: "profil-abschnitt", text: "Ordner in Media" })];
+  if (!daten.ordner.length) {
+    kinder.push(h("p", { class: "mt-ordner-leer", text: "Noch keine. Markiert wird im Menü (⋮) eines Ordners in den Dateien." }));
+  }
+  daten.ordner.forEach(function (o) {
+    kinder.push(h("div", { class: "mt-ordner-zeile" }, [
+      h("span", { class: "mt-ordner-name" }, [
+        h("span", { text: o.label }),
+        h("small", { text: (o.kind === "filme" ? "Filme" : "Serien") + (o.src === "lib" ? " · Bibliothek" : " · eigene Dateien") }),
+      ]),
+      h("button", {
+        type: "button", class: "iconbtn", "data-tip": "Aus Media entfernen", "aria-label": "Aus Media entfernen",
+        onclick: function () {
+          zuordnen(o.src, o.folder, "").then(function () { lade(true); });
+        },
+      }, [h("img", { src: BASE_URL + "/static/img/delete.svg", alt: "", width: "16", height: "16" })]),
+    ]));
+  });
+  p.replaceChildren.apply(p, kinder);
+}
+
+// --- Server -----------------------------------------------------------------
+function post(pfad, felder, keepalive) {
+  var kopf = schreibKopf({ "Content-Type": "application/x-www-form-urlencoded" });
+  return fetch(BASE_URL + pfad, {
+    method: "POST", credentials: "same-origin", headers: kopf, keepalive: !!keepalive,
+    body: new URLSearchParams(felder).toString(),
+  });
+}
+
+export function zuordnen(src, folder, kind) {
+  return post("/mediathek/ordner", { src: src, folder: folder, kind: kind || "" }).then(function (r) {
+    if (!r.ok) throw new Error(String(r.status));
+    // der Katalog ist ueberholt: beim naechsten Oeffnen neu holen
+    if (daten) daten.veraltet = true;
+  });
+}
+
+function vergessen(id) {
+  delete daten.fortschritt[id];
+  daten.weiter = daten.weiter.filter(function (w) { return w.id !== id; });
+  male();
+  post("/mediathek/vergessen", { item: id });
+}
+
+function lade(neu) {
+  if (laedt) return laedt;
+  if (daten && !neu && !daten.veraltet) { male(); return Promise.resolve(); }
+  laedt = fetch(BASE_URL + "/mediathek/katalog", { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+    .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+    .then(function (d) { daten = d; male(); })
+    .catch(function () {
+      el.inhalt.replaceChildren(h("div", { class: "mt-leer" }, [
+        h("h2", { text: "Media konnte nicht geladen werden" }),
+        h("button", { type: "button", class: "mt-knopf mt-knopf-zweit", text: "Nochmal versuchen",
+          onclick: function () { lade(true); } }),
+      ]));
+    })
+    .finally(function () { laedt = null; });
+  return laedt;
+}
+
+// --- Player -----------------------------------------------------------------
+var spielt = null;        // { id, titel, unter, naechste }
+var letzteMeldung = 0;
+var naechsteTakt = null;
+
+function finde(id) {
+  var f = filmVon(id);
+  if (f) return { id: id, src: f.src, titel: f.titel, unter: f.jahr ? String(f.jahr) : "", naechste: null };
+  for (var i = 0; i < daten.serien.length; i++) {
+    var s = daten.serien[i];
+    var j = s.folgen.findIndex(function (x) { return x.id === id; });
+    if (j !== -1) {
+      var fo = s.folgen[j];
+      return {
+        id: id, src: fo.src, titel: s.titel,
+        unter: folgeKurz(fo) + (fo.titel ? " · " + fo.titel : ""),
+        naechste: s.folgen[j + 1] || null,
+      };
+    }
+  }
+  return null;
+}
+
+function standMelden(sofort) {
+  if (!spielt) return;
+  var v = el.video;
+  if (!v.duration || !isFinite(v.duration)) return;
+  var jetzt = Date.now();
+  if (!sofort && jetzt - letzteMeldung < 10000) return;
+  letzteMeldung = jetzt;
+  var pos = v.currentTime, dauer = v.duration;
+  // lokal mitfuehren, damit "Weiterschauen" ohne neuen Abruf stimmt
+  var ende = dauer - pos < Math.min(120, dauer * 0.03);
+  if (ende) delete daten.fortschritt[spielt.id];
+  else if (pos >= 30) daten.fortschritt[spielt.id] = { pos: pos, dauer: dauer };
+  post("/mediathek/stand", { item: spielt.id, pos: pos.toFixed(1), dauer: dauer.toFixed(1) }, true);
+}
+
+function spiele(id, ab) {
+  var t = finde(id);
+  if (!t) return;
+  // wohin nach dem Schliessen? (die Ansicht wird dann neu gezeichnet)
+  if (!spielt) vorPlayer = navSchluessel(document.activeElement);
+  clearInterval(naechsteTakt);
+  el.naechste.hidden = true;
+  el.fehler.hidden = true;
+  spielt = t;
+  el.titel.textContent = t.titel;
+  el.unter.textContent = t.unter;
+  var st = stand(id);
+  var start = ab === 0 ? 0 : (st ? Math.max(0, st.pos - 5) : 0);
+  el.video.src = t.src;
+  // Sprung erst, wenn die Laenge bekannt ist — vorher ignoriert der Browser ihn
+  if (start) el.video.addEventListener("loadedmetadata", function () {
+    if (start < el.video.duration) el.video.currentTime = start;
+  }, { once: true });
+  el.player.classList.toggle("mt-tasten", perTaste);
+  el.video.controls = !perTaste;
+  el.player.hidden = false;
+  document.body.classList.add("mt-spielt");
+  el.video.play().catch(function () { /* Autoplay verweigert: Nutzer drueckt selbst */ });
+  // Fokus in den Player: sonst bliebe der Knopf dahinter gewaehlt
+  el.player.focus({ preventScroll: true });
+}
+
+var vorPlayer = null;
+function schliessePlayer() {
+  if (!spielt) return;
+  standMelden(true);
+  clearInterval(naechsteTakt);
+  if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+  el.video.pause();
+  el.video.removeAttribute("src");
+  el.video.load();
+  el.player.hidden = true;
+  document.body.classList.remove("mt-spielt");
+  spielt = null;
+  // Weiterschauen neu ordnen: der gerade gesehene Titel kommt nach vorn
+  var key = vorPlayer;
+  lade(true).then(function () { fokus(findeNav(key) || startElement()); });
+}
+
+function amEnde() {
+  standMelden(true);
+  if (!spielt || !spielt.naechste) return;
+  var n = spielt.naechste, sek = 8;
+  el.naechsteTitel.textContent = folgeKurz(n) + (n.titel ? " · " + n.titel : "");
+  el.naechsteSek.textContent = String(sek);
+  el.naechste.hidden = false;
+  el.naechsteLos.focus();
+  naechsteTakt = setInterval(function () {
+    sek -= 1;
+    el.naechsteSek.textContent = String(sek);
+    if (sek <= 0) { clearInterval(naechsteTakt); spiele(n.id, 0); }
+  }, 1000);
+}
+
+// --- Tastatur / Fernbedienung -----------------------------------------------
+// Ziel: alles mit Pfeilen, OK und Zurueck bedienbar — eine TV-Fernbedienung
+// (HDMI-CEC) liefert genau diese Tasten, dazu Mediatasten. Keine Maus noetig.
+//
+//   Pfeile   raeumlich zum naechsten Bedienelement in der Richtung (Kopf,
+//            Titelbild, Karten, Staffeln, Folgen, offene Menues)
+//   OK       = Enter, loest den Knopf aus (Browser-Standard)
+//   Zurueck  Escape, Backspace (ausser beim Tippen), BrowserBack/GoBack:
+//            Player -> Menue -> Detail -> Suche -> Startseite
+//   Player   OK/Leertaste/Play-Pause, links/rechts 10 s, Spultasten 30 s,
+//            hoch/runter zeigt die Anzeige, Stopp schliesst, "Weiter" = naechste Folge
+// Zuletzt per Taste bedient? Dann startet der Player gleich mit der eigenen
+// Anzeige statt der Maus-Leiste des Browsers.
+var perTaste = false;
+document.addEventListener("keydown", function () { perTaste = true; }, true);
+document.addEventListener("pointerdown", function () { perTaste = false; }, true);
+document.addEventListener("mousemove", function () { perTaste = false; }, { capture: true, passive: true });
+
+var RICHTUNG = { ArrowLeft: "l", ArrowRight: "r", ArrowUp: "o", ArrowDown: "u" };
+var ZURUECK = ["Escape", "Backspace", "BrowserBack", "GoBack"];
+
+// sichtbares Element zu einem Schluessel (data-nav oder Karten-id)
+function findeNav(key) {
+  if (!key) return null;
+  var q = '[data-nav="' + CSS.escape(key) + '"], .mt-karte[data-id="' + CSS.escape(key) + '"]';
+  return Array.prototype.find.call(el.inhalt.querySelectorAll(q), sichtbar) || null;
+}
+
+function navSchluessel(e) {
+  if (!e || !e.dataset) return null;
+  return e.dataset.nav || e.dataset.id || null;
+}
+
+function fokus(e, wie) {
+  if (!e) return;
+  e.focus({ preventScroll: true });
+  e.scrollIntoView({ block: wie || "nearest", inline: "nearest", behavior: "smooth" });
+}
+
+// Womit faengt man an? Abspielen im Titelbild/Detail, sonst die erste Karte
+function startElement() {
+  return el.inhalt.querySelector(".mt-hero-folie.aktiv .mt-knopf-play, .mt-detail-kopf .mt-knopf-play")
+    || el.inhalt.querySelector(".mt-karte, .mt-folge, .mt-knopf, button")
+    || document.querySelector('#media .mt-tab[aria-current]');
+}
+
+function sichtbar(e) {
+  if (e.disabled || e.tabIndex < 0 || e.closest("[hidden]")) return false;
+  if (e.checkVisibility) return e.checkVisibility({ visibilityProperty: true, opacityProperty: false });
+  return e.getClientRects().length > 0;
+}
+
+// Alle Ziele: Kopf der Ansicht, Inhalt, offenes Menue
+function ziele() {
+  var sec = document.getElementById("media");
+  return Array.prototype.filter.call(
+    sec.querySelectorAll(".mt-kopf button, .mt-kopf input, #mt-inhalt button, .menu-panel:not([hidden]) button"),
+    sichtbar);
+}
+
+// Naechstes Ziel in Richtung r ausgehend von Rechteck a. Bevorzugt wird, was
+// in der Bewegungsachse ueberlappt (gleiche Zeile/Spalte), dann der Abstand.
+function naechstes(von, r, kandidaten) {
+  var a = von.getBoundingClientRect();
+  var beste = null, wert = Infinity;
+  kandidaten.forEach(function (k) {
+    if (k === von) return;
+    var b = k.getBoundingClientRect();
+    var haupt, quer, ueberlappt;
+    if (r === "r" || r === "l") {
+      var bx = b.left + b.width / 2, ax = a.left + a.width / 2;
+      if (r === "r" ? bx <= ax + 2 : bx >= ax - 2) return;
+      haupt = r === "r" ? b.left - a.right : a.left - b.right;
+      // waagerecht nur innerhalb derselben Zeile — nie schraeg in den Kopf
+      // oder in eine andere Reihe springen
+      ueberlappt = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) * 0.3;
+      if (!ueberlappt) return;
+      quer = Math.abs((b.top + b.height / 2) - (a.top + a.height / 2));
+    } else {
+      if (r === "u" ? (b.top + b.height / 2) <= (a.top + a.height / 2) + 2 : (b.top + b.height / 2) >= (a.top + a.height / 2) - 2) return;
+      haupt = r === "u" ? b.top - a.bottom : a.top - b.bottom;
+      ueberlappt = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0;
+      // Abstand zur LINKEN Kante zaehlt: aus dem Titelbild nach unten landet
+      // man so auf der ersten Karte der Reihe, nicht irgendwo in der Mitte
+      quer = Math.abs(b.left - a.left);
+      // Karten ausserhalb des sichtbaren Teils einer Reihe sind schlechtere Ziele
+      if (b.right < 0 || b.left > window.innerWidth) quer += window.innerWidth;
+    }
+    var w = Math.max(0, haupt) + quer * (ueberlappt ? 0.5 : 2.5) + (ueberlappt ? 0 : 400);
+    if (w < wert) { wert = w; beste = k; }
+  });
+  return beste;
+}
+
+function zurueck() {
+  var offen = document.querySelector("#media .menu-panel:not([hidden])");
+  if (offen) {
+    closeMenus();
+    var knopf = offen.parentElement.querySelector(".menu-btn");
+    if (knopf) knopf.focus();
+    return true;
+  }
+  if (zustand.detail) { schliesseDetail(); return true; }
+  if (zustand.suche) {
+    el.suche.value = ""; zustand.suche = ""; male(); fokus(startElement()); return true;
+  }
+  if (zustand.bereich !== "start") { wechsle("start"); fokus(startElement()); return true; }
+  return false;
+}
+
+function ansichtTasten(e) {
+  if (document.body.dataset.ansicht !== "media" || spielt) return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  var t = e.target;
+  var tippt = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+  if (ZURUECK.indexOf(e.key) !== -1) {
+    if (tippt && e.key === "Backspace") return;
+    if (document.fullscreenElement) return;
+    if (zurueck()) { e.preventDefault(); e.stopPropagation(); }
+    return;
+  }
+  var r = RICHTUNG[e.key];
+  if (!r) {
+    // OK im Suchfeld: zum ersten Treffer
+    if (tippt && e.key === "Enter") { e.preventDefault(); fokus(el.inhalt.querySelector(".mt-karte")); }
+    return;
+  }
+  // im Suchfeld bewegen links/rechts den Cursor — erst am Rand geht es hinaus
+  if (tippt && r === "r" && t.selectionStart < t.value.length) return;
+  if (tippt && r === "l" && (t.selectionStart > 0 || t.selectionEnd > 0)) return;
+  var sec = document.getElementById("media");
+  if (!sec.contains(t) || t === sec) {
+    // noch nichts gewaehlt (Fokus auf der Seite): erst einmal ankommen
+    e.preventDefault();
+    fokus(startElement());
+    return;
+  }
+  var ziel = naechstes(t, r, ziele());
+  e.preventDefault();
+  if (!ziel) return;
+  // In eine Auswahlgruppe (Staffeln, Sortierung, Bereiche) kommt man auf dem
+  // gewaehlten Eintrag an, nicht auf dem geometrisch naechsten
+  var gruppe = ziel.closest(".mt-staffeln, .mt-sort, .mt-tabs");
+  if (gruppe && !gruppe.contains(t)) {
+    ziel = gruppe.querySelector('[aria-selected="true"], [aria-pressed="true"], [aria-current]') || ziel;
+  }
+  // senkrecht: die neue Reihe moeglichst mittig; waagerecht: nur nachziehen
+  fokus(ziel, (r === "o" || r === "u") && el.inhalt.contains(ziel) && !ziel.closest(".mt-hero") ? "center" : "nearest");
+  if (ziel.closest(".mt-hero, .mt-kopf")) {
+    var main = rollbereich();
+    if (main && ziel.closest(".mt-hero")) main.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
+// --- Player per Taste -------------------------------------------------------
+function zeit(s) {
+  if (!isFinite(s)) return "0:00";
+  s = Math.max(0, Math.floor(s));
+  var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0");
+}
+
+function osdMalen() {
+  var v = el.video;
+  el.osdZeit.textContent = zeit(v.currentTime);
+  el.osdRest.textContent = "-" + zeit((v.duration || 0) - v.currentTime);
+  el.osdBalken.style.width = (v.duration ? v.currentTime / v.duration * 100 : 0).toFixed(2) + "%";
+  el.osd.classList.toggle("mt-osd-pause", v.paused);
+}
+
+var springZiel = null, springTakt = null;
+function springe(sek) {
+  var v = el.video;
+  if (!v.duration) return;
+  // gehaltene Taste: Ziel sammeln und erst nach kurzer Ruhe setzen — jedes
+  // einzelne Setzen loest einen Bereichsabruf aus
+  springZiel = Math.min(v.duration - 1, Math.max(0, (springZiel === null ? v.currentTime : springZiel) + sek));
+  el.osdZeit.textContent = zeit(springZiel);
+  el.osdBalken.style.width = (springZiel / v.duration * 100).toFixed(2) + "%";
+  clearTimeout(springTakt);
+  springTakt = setTimeout(function () { v.currentTime = springZiel; springZiel = null; }, 350);
+}
+
+function playerTasten(e, wach) {
+  if (!spielt) return;
+  var k = e.key;
+  var naechsteOffen = !el.naechste.hidden;
+  if (ZURUECK.indexOf(k) !== -1 || k === "MediaStop") {
+    if (document.fullscreenElement && k === "Escape") return;   // erst das Vollbild
+    e.preventDefault(); e.stopPropagation();
+    schliessePlayer();
+    return;
+  }
+  // Tastenbedienung: eigene Anzeige statt der Maus-Leiste des Browsers
+  el.player.classList.add("mt-tasten");
+  el.video.controls = false;
+  wach();
+  if (naechsteOffen && (RICHTUNG[k] || k === "Enter" || k === " ")) {
+    if (k === "ArrowLeft" || k === "ArrowRight") {
+      e.preventDefault();
+      (document.activeElement === el.naechsteLos ? document.getElementById("mt-naechste-nein") : el.naechsteLos).focus();
+    }
+    return;     // Enter/Leertaste loesen den gewaehlten Knopf aus
+  }
+  var v = el.video, fertig = true;
+  if (k === "Enter" || k === " " || k === "MediaPlayPause" || k === "k") { if (v.paused) v.play(); else v.pause(); }
+  else if (k === "MediaPlay") v.play();
+  else if (k === "MediaPause") v.pause();
+  else if (k === "ArrowRight") springe(10);
+  else if (k === "ArrowLeft") springe(-10);
+  else if (k === "MediaFastForward") springe(30);
+  else if (k === "MediaRewind") springe(-30);
+  else if (k === "MediaTrackNext" && spielt.naechste) spiele(spielt.naechste.id, 0);
+  else if (k === "ArrowUp" || k === "ArrowDown") { /* nur Anzeige zeigen */ }
+  else fertig = false;
+  if (fertig) { e.preventDefault(); e.stopPropagation(); osdMalen(); }
+}
+
+// --- Start ------------------------------------------------------------------
+export function initMedia() {
+  var sec = document.getElementById("media");
+  if (!sec) return;
+  el = {
+    inhalt: document.getElementById("mt-inhalt"),
+    suche: document.getElementById("mt-suche"),
+    ordnerPanel: document.getElementById("mt-ordner-panel"),
+    player: document.getElementById("mt-player"),
+    video: document.getElementById("mt-video"),
+    titel: document.getElementById("mt-player-titel"),
+    unter: document.getElementById("mt-player-unter"),
+    fehler: document.getElementById("mt-player-fehler"),
+    naechste: document.getElementById("mt-naechste"),
+    naechsteSek: document.getElementById("mt-naechste-sek"),
+    naechsteTitel: document.getElementById("mt-naechste-titel"),
+    naechsteLos: document.getElementById("mt-naechste-los"),
+    osd: document.getElementById("mt-osd"),
+    osdZeit: document.getElementById("mt-osd-zeit"),
+    osdRest: document.getElementById("mt-osd-rest"),
+    osdBalken: document.getElementById("mt-osd-balken"),
+  };
+
+  leisteAnbringen(sec);
+
+  document.addEventListener("relay:ansicht", function (e) {
+    if (e.detail && e.detail.id === "media") {
+      // per Taste hereingekommen (Alt+Ziffer, Fernbedienung): gleich etwas waehlen
+      lade(!!daten).then(function () {
+        if (perTaste && !sec.contains(document.activeElement)) fokus(startElement());
+      });
+    }
+    else { clearInterval(heroTakt); if (spielt) schliessePlayer(); }
+  });
+
+  sec.querySelectorAll(".mt-tab").forEach(function (t) {
+    t.addEventListener("click", function () { wechsle(t.dataset.mtTab); });
+  });
+
+  var suchTakt = null;
+  el.suche.addEventListener("input", function () {
+    clearTimeout(suchTakt);
+    suchTakt = setTimeout(function () {
+      zustand.suche = el.suche.value.trim();
+      zustand.detail = null;
+      male();
+    }, 150);
+  });
+
+  // Capture: vor Relays globalen Tasten (Escape schliesst sonst Menues/Dialoge)
+  document.addEventListener("keydown", ansichtTasten, true);
+
+  document.getElementById("mt-player-zu").addEventListener("click", schliessePlayer);
+  document.getElementById("mt-naechste-nein").addEventListener("click", function () {
+    clearInterval(naechsteTakt); el.naechste.hidden = true;
+  });
+  el.naechsteLos.addEventListener("click", function () {
+    clearInterval(naechsteTakt);
+    if (spielt && spielt.naechste) spiele(spielt.naechste.id, 0);
+  });
+  el.video.addEventListener("timeupdate", function () { standMelden(false); });
+  el.video.addEventListener("pause", function () { standMelden(true); });
+  el.video.addEventListener("ended", amEnde);
+  el.video.addEventListener("error", function () { if (spielt) el.fehler.hidden = false; });
+
+  // Kopf des Players blendet sich beim Schauen aus und bei Bewegung wieder ein
+  var ruhe = null;
+  function wach() {
+    el.player.classList.add("mt-wach");
+    clearTimeout(ruhe);
+    ruhe = setTimeout(function () { if (!el.video.paused) el.player.classList.remove("mt-wach"); }, 2500);
+  }
+  // Maus/Touch: die Leiste des Browsers; Tasten: die eigene Anzeige (playerTasten)
+  ["mousemove", "touchstart"].forEach(function (n) {
+    el.player.addEventListener(n, function () {
+      if (el.player.classList.contains("mt-tasten")) {
+        el.player.classList.remove("mt-tasten");
+        el.video.controls = true;
+      }
+      wach();
+    }, { passive: true });
+  });
+  el.video.addEventListener("pause", function () { wach(); osdMalen(); });
+  el.video.addEventListener("play", osdMalen);
+  el.video.addEventListener("timeupdate", function () {
+    if (el.player.classList.contains("mt-wach") && springZiel === null) osdMalen();
+  });
+  // Capture am Dokument: sonst verarbeitet das fokussierte <video> Pfeile und
+  // Leertaste selbst noch einmal (doppelt gespult bzw. sofort wieder Pause)
+  document.addEventListener("keydown", function (e) { playerTasten(e, wach); }, true);
+
+  // Seite verlassen: Stand noch abgeben (keepalive traegt den Abruf ueber das Ende)
+  window.addEventListener("pagehide", function () { standMelden(true); });
+
+  // Fuer die Fusszeile
+  sec.mediaZahlen = function () {
+    return daten ? { filme: daten.filme.length, serien: daten.serien.length } : null;
+  };
+}

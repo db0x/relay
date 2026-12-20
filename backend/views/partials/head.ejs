@@ -54,4 +54,10 @@
 <script defer src="<%= base %>/static/vendor/marked.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/purify.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/highlight.min.js?v=<%= v %>"></script>
+<% if (locals.mediaAn) { %>
+<%# Bildlaufleiste der Media-Ansicht (js/media/media.js): eine schmale
+    Overlay-Leiste auf dunklem Grund statt der hellen System-Leiste %>
+<link rel="stylesheet" href="<%= base %>/static/vendor/overlayscrollbars.min.css?v=<%= v %>">
+<script defer src="<%= base %>/static/vendor/overlayscrollbars.min.js?v=<%= v %>"></script>
+<% } %>
 <script type="module" src="<%= base %>/static/js/index.js?v=<%= v %>"></script>
