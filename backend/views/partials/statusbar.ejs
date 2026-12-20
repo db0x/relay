@@ -9,8 +9,8 @@
     <span class="fuss-teil fuss-aufgaben ms-auto" id="fuss-aufgaben" aria-live="polite"></span>
     <% if (locals.circleAn) { %>
     <button type="button" class="fuss-teil fuss-chat" id="fuss-chat" data-ansicht="chat"
-            aria-label="Zum Chat">
-      <span class="fuss-punkt" aria-hidden="true"></span><span class="fuss-chat-text">Chat</span>
+            aria-label="<%= t("status.toChatPlain") %>">
+      <span class="fuss-punkt" aria-hidden="true"></span><span class="fuss-chat-text"><%= t("nav.chat") %></span>
     </button>
     <% } %>
     <span class="fuss-teil text-body-secondary d-none d-sm-inline"

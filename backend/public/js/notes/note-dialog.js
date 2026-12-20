@@ -15,6 +15,7 @@ import { initMention } from "./mention.js";
 import { initNetz } from "./netz.js";
 import { istMobil } from "../core/mobil.js";
 import { oeffneImEditor } from "../files/editor-view.js";
+import { t } from "../core/i18n.js";
 
 // baseUrl: Basis-URL der Notiz-Endpunkte (.../notes/create ohne den Suffix).
 // Rueckgabe: { openNote } — von notes.js an das Hover-/Klick-Modul weitergereicht.
@@ -102,7 +103,7 @@ export function initNoteDialog(baseUrl) {
       html = renderMarkdown(noteVal());
       noteStatus.textContent = "";
     } catch (e) {
-      noteStatus.textContent = "Markdown-Fehler: " + (e && e.message || e);
+      noteStatus.textContent = t("note.err.markdown", { msg: (e && e.message) || String(e) });
       return;
     }
     notePreview.innerHTML = html;
@@ -368,7 +369,7 @@ export function initNoteDialog(baseUrl) {
     // dabei zu, sonst laege er ueber dem Dokument.
     notePdfBtn.addEventListener("click", function () {
       if (!noteExportUrl) return;
-      var titel = ((noteTitleEl && noteTitleEl.textContent.trim()) || "Notiz").replace(/\.md$/i, "");
+      var titel = ((noteTitleEl && noteTitleEl.textContent.trim()) || t("new.note")).replace(/\.md$/i, "");
       noteDlg.close();
       oeffneImEditor(noteExportUrl, titel + ".pdf");
     });
@@ -385,8 +386,7 @@ export function initNoteDialog(baseUrl) {
     noteDeleteUrl = deleteUrl || null;
     if (noteDelForm && noteDeleteUrl) {
       noteDelForm.action = noteDeleteUrl;
-      noteDelForm.dataset.confirm = "„" + title
-        + "“ wirklich löschen? Das lässt sich nicht rückgängig machen.";
+      noteDelForm.dataset.confirm = t("files.confirmDelete", { name: title });
     }
     noteTitleEl.textContent = title;
     noteForm.action = action;
@@ -491,7 +491,7 @@ export function initNoteDialog(baseUrl) {
   document.querySelectorAll(".note-new").forEach(function (btn) {
     btn.addEventListener("click", function () {
       closeMenus(); // falls der Ausloeser im "Neu"-Menue sitzt
-      openNote("Neue Notiz", "# Titel\n\n", noteCreateAction, true, true);
+      openNote(t("note.new"), "# " + t("note.titlePlaceholder") + "\n\n", noteCreateAction, true, true);
       // "Titel" vorselektieren: lostippen ersetzt das Platzhalterwort
       if (noteCM) noteCM.setSelection({ line: 0, ch: 2 }, { line: 0, ch: 7 });
       else noteText.setSelectionRange(2, 7);

@@ -12,8 +12,8 @@
     data-doc-tab: Dokumente gleich in einem neuen Tab oeffnen statt in der
     eingebetteten Ansicht (Wahl am Konto, js/core/doktab.js). %>
 <% var relayTh = locals.relayTheme || "system"; %>
-<html lang="de" data-relay-theme="<%= relayTh %>" data-bs-theme="<%= relayTh === "dunkel" ? "dark" : "light" %>" data-doc-tab="<%= locals.docTab ? "1" : "0" %>">
-<meta charset="utf-8"><title><%= appName %> — Dokumente</title>
+<html lang="<%= lang %>" data-relay-theme="<%= relayTh %>" data-bs-theme="<%= relayTh === "dunkel" ? "dark" : "light" %>" data-doc-tab="<%= locals.docTab ? "1" : "0" %>">
+<meta charset="utf-8"><title><%= appName %> — <%= t("app.title") %></title>
 <meta name="color-scheme" content="<%= relayTh === "dunkel" ? "dark" : relayTh === "hell" ? "light" : "light dark" %>">
 <script nonce="<%= nonce %>">(function () {
   var h = document.documentElement, mq = matchMedia("(prefers-color-scheme: dark)");
@@ -38,6 +38,9 @@
 <meta name="csrf-token" content="<%= csrf %>">
 <%# Pfad-Praefix (BASE_PATH) fuer die Module, gelesen von js/core/base.js %>
 <meta name="relay-base" content="<%= base %>">
+<%# Sprache der Oberflaeche (i18n.js) und Bau-Kennung fuer den Cache der
+    Texte — gelesen von js/core/i18n.js %>
+<meta name="relay-lang" content="<%= lang %>" data-v="<%= v %>">
 <%- include('favicon') %>
 <%# Bootstrap 5.3 (MIT), lokal ausgeliefert — kein CDN, die CSP bleibt 'self'.
     MUSS vor index.css stehen: Relays Ergaenzungen sollen gewinnen. %>

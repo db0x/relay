@@ -4,30 +4,30 @@
     Ansicht, nicht schon beim Seitenaufbau.
     Bewusst immer dunkel (data-bs-theme="dark"): eine Kino-Oberflaeche, egal
     welches Thema der Rest von Relay traegt. %>
-<section class="ansicht ansicht-media" id="media" data-ansicht-name="Media" data-bs-theme="dark" hidden>
+<section class="ansicht ansicht-media" id="media" data-ansicht-name="<%= t("nav.media") %>" data-bs-theme="dark" hidden>
   <div class="mt-kopf">
     <%# Solange Media offen ist, sind Relays Kopf- und Fusszeile weg — der Weg
         zurueck sitzt hier. Fuer den spaeteren Kiosk-Betrieb entfaellt er
         (.mt-raus, per data-kiosk am <html> ausblendbar). %>
-    <button type="button" class="mt-raus" data-ansicht="page" data-tip="Zurück zu Relay" aria-label="Zurück zu Relay">
+    <button type="button" class="mt-raus" data-ansicht="page" data-tip="<%= t("media.backToRelay") %>" aria-label="<%= t("media.backToRelay") %>">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <img src="<%= base %>/static/img/relay.svg" alt="" width="22" height="22">
     </button>
-    <nav class="mt-tabs" aria-label="Bereiche">
-      <button type="button" class="mt-tab" data-mt-tab="start" aria-current="page">Start</button>
-      <button type="button" class="mt-tab" data-mt-tab="filme">Filme</button>
-      <button type="button" class="mt-tab" data-mt-tab="serien">Serien</button>
+    <nav class="mt-tabs" aria-label="<%= t("media.areas") %>">
+      <button type="button" class="mt-tab" data-mt-tab="start" aria-current="page"><%= t("media.home") %></button>
+      <button type="button" class="mt-tab" data-mt-tab="filme"><%= t("media.films") %></button>
+      <button type="button" class="mt-tab" data-mt-tab="serien"><%= t("media.series") %></button>
     </nav>
     <div class="mt-suche" role="search">
       <img class="mt-suche-icon" src="<%= base %>/static/img/search.svg" alt="" width="16" height="16">
       <input type="search" class="form-control form-control-sm" id="mt-suche"
-             placeholder="Filme und Serien" autocomplete="off" spellcheck="false"
-             aria-label="Filme und Serien durchsuchen">
+             placeholder="<%= t("media.searchPh") %>" autocomplete="off" spellcheck="false"
+             aria-label="<%= t("media.searchAria") %>">
     </div>
     <div class="menu mt-ordner-menu">
       <button type="button" class="btn btn-outline-secondary btn-sm menu-btn" aria-haspopup="true"
-              aria-expanded="false" data-tip="Ordner in Media" aria-label="Ordner in Media">
-        <img src="<%= base %>/static/img/folder.svg" alt="" width="16" height="16"><span class="d-none d-md-inline">Ordner</span>
+              aria-expanded="false" data-tip="<%= t("media.folders") %>" aria-label="<%= t("media.folders") %>">
+        <img src="<%= base %>/static/img/folder.svg" alt="" width="16" height="16"><span class="d-none d-md-inline"><%= t("media.foldersShort") %></span>
       </button>
       <div class="menu-panel mt-ordner-panel" id="mt-ordner-panel" hidden></div>
     </div>
@@ -41,7 +41,7 @@
   <div class="mt-player" id="mt-player" tabindex="-1" hidden>
     <video id="mt-video" controls playsinline preload="metadata"></video>
     <div class="mt-player-kopf">
-      <button type="button" class="mt-player-zu" id="mt-player-zu" aria-label="Zurück">
+      <button type="button" class="mt-player-zu" id="mt-player-zu" aria-label="<%= t("media.back") %>">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <div class="mt-player-titel">
@@ -58,15 +58,15 @@
       <span class="mt-osd-zeit" id="mt-osd-rest">0:00</span>
     </div>
     <div class="mt-naechste" id="mt-naechste" hidden>
-      <span class="mt-naechste-text">Nächste Folge in <b id="mt-naechste-sek">8</b> s</span>
+      <span class="mt-naechste-text"><%- t("media.nextIn", { sek: '<b id="mt-naechste-sek">8</b>' }) %></span>
       <strong id="mt-naechste-titel"></strong>
       <div class="mt-naechste-knoepfe">
-        <button type="button" class="btn btn-light btn-sm" id="mt-naechste-los">Jetzt abspielen</button>
-        <button type="button" class="btn btn-outline-light btn-sm" id="mt-naechste-nein">Abbrechen</button>
+        <button type="button" class="btn btn-light btn-sm" id="mt-naechste-los"><%= t("media.playNow") %></button>
+        <button type="button" class="btn btn-outline-light btn-sm" id="mt-naechste-nein"><%= t("common.cancel") %></button>
       </div>
     </div>
     <p class="mt-player-fehler" id="mt-player-fehler" hidden>
-      Dieses Video kann der Browser nicht abspielen (Format oder Tonspur).
+      <%= t("media.cantPlay") %>
     </p>
   </div>
 </section>

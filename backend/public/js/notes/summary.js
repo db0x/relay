@@ -2,6 +2,7 @@
 // der Notiz-Lese-Ansicht — gemeinsam genutzt vom Personen-Chip-Feld, der
 // Dialog-Zusammenfassung UND dem Hover-Tooltip in der Dateiliste.
 import { statusBadge } from "./status.js";
+import { t, LOC } from "../core/i18n.js";
 
 // Avatar (bekannt+Bild) bzw. Initialen-Kreis (bekannt ohne Bild) —
 // Freitext-Personen bekommen kein Rund; size in px
@@ -21,8 +22,10 @@ export function personAvatar(entry, size, baseUrl) {
 }
 
 export function formatDueLabel(iso) {
-  var p = (iso || "").split("-");
-  return p.length === 3 ? p[2] + "." + p[1] + "." + p[0] : "";
+  var p = (iso || "").split("-").map(Number);
+  if (p.length !== 3 || !p[0]) return "";
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2])).toLocaleDateString(LOC,
+    { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
 }
 
 // Kleines Icon (place.svg/users.svg) als Abschnittsmarkierung in der
@@ -55,8 +58,8 @@ export function appendSummaryBadges(target, meta, knownByUsername, baseUrl, opts
     var shared = document.createElement("span");
     shared.className = "note-summary-badge note-shared-by";
     shared.appendChild(noteSummaryIcon("share", icoSize, baseUrl));
-    shared.appendChild(document.createTextNode("Freigegeben von " + meta.sharedBy.name
-      + (meta.sharedBy.perm === "view" ? " · nur lesen" : "")));
+    shared.appendChild(document.createTextNode(t("share.sharedBy") + " " + meta.sharedBy.name
+      + (meta.sharedBy.perm === "view" ? " · " + t("share.readOnlyLower") : "")));
     target.appendChild(shared); count++;
   }
 
@@ -71,7 +74,7 @@ export function appendSummaryBadges(target, meta, knownByUsername, baseUrl, opts
     // wie die Personen-/Ort-Badges; badge-todo(-over) faerbt es gelb/rot
     var badge = document.createElement("span");
     badge.className = "note-summary-badge badge-todo" + (overdue ? " badge-todo-over" : "");
-    badge.textContent = "ToDo" + (meta.dueDate ? " · fällig " + formatDueLabel(meta.dueDate) : "");
+    badge.textContent = t("todo.badge") + (meta.dueDate ? " · " + t("todo.due", { date: formatDueLabel(meta.dueDate) }) : "");
     target.appendChild(badge); count++;
   }
 

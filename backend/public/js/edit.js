@@ -14,6 +14,10 @@
   // "?relay-retry" an -> die /edit-Route vergibt dann einen FRISCHEN Key.)
   function isRetry() { return new URLSearchParams(location.search).has("relay-retry"); }
 
+  // Texte in der Sprache der Oberflaeche (views/edit.ejs, #edit-texte)
+  var TX = {};
+  try { TX = JSON.parse(document.getElementById("edit-texte").textContent); } catch (e) { /* deutsch-los */ }
+
   function showBox(html) {
     var div = document.createElement("div");
     div.className = "edit-error";
@@ -26,7 +30,7 @@
     showBox("<p></p>");
     document.querySelector(".edit-error p").textContent = msg;
     var a = document.createElement("a");
-    a.href = location.href; a.textContent = "Nochmal versuchen";
+    a.href = location.href; a.textContent = TX.retry;
     document.querySelector(".edit-error").appendChild(a);
   }
 
@@ -37,7 +41,8 @@
     if (isRetry()) { fail(failMsg); return; }
     var url = new URL(location.href);
     url.searchParams.set("relay-retry", "1");
-    showBox("<p>Der Editor reagiert nicht — wird neu geladen…</p>");
+    showBox("<p></p>");
+    document.querySelector(".edit-error p").textContent = TX.reloading;
     setTimeout(function () { location.replace(url.toString()); }, 500);
   }
 
@@ -60,16 +65,14 @@
     watchdog = setTimeout(function () {
       watchdog = null;
       console.warn("[relay] Editor-Watchdog: " + was + " blieb aus -> Retry (frischer Key)");
-      goRetry(was === "onAppReady"
-        ? "Der Editor konnte nicht vollständig geladen werden."
-        : "Der Editor blieb im Ladebildschirm hängen.");
+      goRetry(was === "onAppReady" ? TX.appHang : TX.docHang);
     }, ms);
   }
   armWatchdog(10000, "onAppReady");
 
   if (typeof DocsAPI === "undefined") {
     stopWatchdog();
-    fail("Der DocumentServer ist nicht erreichbar (api.js konnte nicht geladen werden).");
+    fail(TX.noDs);
     return;
   }
 
@@ -157,10 +160,10 @@
     // damit ein Doc-Ladehaenger schneller erkannt wird
     onAppReady: function () { if (watchdog) armWatchdog(8000, "onDocumentReady"); },
     // Datei wurde nach dem Rendern dieser Seite gespeichert -> Key veraltet
-    onOutdatedVersion: function () { goRetry("Das Dokument wurde zwischenzeitlich gespeichert."); },
+    onOutdatedVersion: function () { goRetry(TX.outdated); },
     onError: function (e) {
       var detail = e && e.data && e.data.errorDescription;
-      goRetry("Das Dokument konnte nicht geöffnet werden" + (detail ? ": " + detail : "."));
+      goRetry(detail ? TX.openFailedDetail.replace("{detail}", detail) : TX.openFailed);
     },
     // Editor fragt Name + Avatar zu Nutzer-IDs an (Co-Editing-Cursor,
     // Kommentare, Versionshistorie) — aus der eingebetteten Nutzerliste

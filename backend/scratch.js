@@ -27,14 +27,14 @@
 //   SCRATCH_DIR/<nutzer>/<kennung>/datei      der Inhalt
 //   SCRATCH_DIR/<nutzer>/<kennung>/meta.json  { name, erstellt }
 // Der ANZEIGENAME steht in meta.json statt im Dateinamen: secureFilename
-// wuerde Umlaute und Leerzeichen zerstoeren ("Brief für Oma.docx"), und im
+// wuerde Leerzeichen und Sonderzeichen ersetzen ("Brief für Oma.docx"), und im
 // Editor soll der Titel so stehen, wie die Datei beim Nutzer heisst.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
 const { SCRATCH_DIR } = require("./config");
-const { secureFilename } = require("./storage");
+const { secureName } = require("./storage");
 
 // Wie lange eine Arbeitskopie hoechstens liegen bleibt. Der Client raeumt
 // selbst auf, sobald er fertig ist — dieser Wert ist das Netz darunter: ein
@@ -63,7 +63,7 @@ function wurzel() {
 // enthalten, also gibt es hier nichts auszubrechen.
 function ordner(besitzer, kennung) {
   if (!KENNUNG_RE.test(String(kennung || ""))) return null;
-  const n = secureFilename(besitzer);
+  const n = secureName(besitzer);
   if (!n) return null;
   return path.join(wurzel(), n, kennung);
 }

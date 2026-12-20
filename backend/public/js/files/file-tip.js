@@ -8,6 +8,7 @@
 // diese Datei — die Aufteilung ist eine Frage der Berechtigung).
 import { zeigeKarte, versteckeKarte } from "../core/card-tip.js";
 import { personAvatar } from "../notes/summary.js";
+import { t } from "../core/i18n.js";
 
 var VERZOEGERUNG = 350; // wie bei den uebrigen Hover-Kaertchen
 var einzige = null;     // eine Karte fuer die ganze Seite
@@ -21,7 +22,7 @@ function baueKarte() {
   return el;
 }
 
-function rechtText(perm) { return perm === "edit" ? "Bearbeiten" : "Nur lesen"; }
+function rechtText(perm) { return perm === "edit" ? t("share.perm.edit") : t("share.perm.view"); }
 
 function fuelle(karte, info, baseUrl) {
   karte.innerHTML = "";
@@ -40,7 +41,7 @@ function fuelle(karte, info, baseUrl) {
 
   var zeile = document.createElement("div");
   zeile.className = "doc-tip-meta";
-  zeile.textContent = info.size + " · geändert " + info.modified;
+  zeile.textContent = info.size + " · " + t("datei.modified", { date: info.modified });
   karte.appendChild(zeile);
 
   // Freigabe-Lage — nur, wenn es eine gibt
@@ -56,21 +57,21 @@ function fuelle(karte, info, baseUrl) {
   box.className = "doc-tip-shares";
   var titel = document.createElement("div");
   titel.className = "doc-tip-shares-title";
-  titel.textContent = info.sharedBy ? "Freigegeben von" : "Geteilt mit";
+  titel.textContent = info.sharedBy ? t("share.sharedBy") : t("share.sharedWithTitle");
   box.appendChild(titel);
-  teil.forEach(function (t) {
+  teil.forEach(function (eintrag) {
     var row = document.createElement("span");
     row.className = "share-tip-row"; // dieselbe Zeilenoptik wie in der Dateiliste
     row.appendChild(personAvatar(
-      { username: t.person.username, name: t.person.name, hasAvatar: t.person.hasAvatar },
+      { username: eintrag.person.username, name: eintrag.person.name, hasAvatar: eintrag.person.hasAvatar },
       22, baseUrl));
     var n = document.createElement("span");
     n.className = "share-tip-name";
-    n.textContent = t.person.name;
+    n.textContent = eintrag.person.name;
     row.appendChild(n);
     var p = document.createElement("span");
     p.className = "share-tip-perm";
-    p.textContent = rechtText(t.perm);
+    p.textContent = rechtText(eintrag.perm);
     row.appendChild(p);
     box.appendChild(row);
   });

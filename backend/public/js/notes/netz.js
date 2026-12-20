@@ -14,6 +14,7 @@
 // geschenkt, in SVG waeren sie Handarbeit.
 import { paintNoteIcon } from "./color.js";
 import { personAvatar } from "./summary.js";
+import { t } from "../core/i18n.js";
 
 var KNOTEN_B = 132;  // Breite eines Knotens (muss zur CSS-Breite passen)
 // Nominalhoehe NUR fuer die Abstandsrechnung — die echte Hoehe waechst mit
@@ -75,10 +76,10 @@ export function initNetz(config) {
     paintNoteIcon(ico, n.color || "");
     if (n.dark) ico.classList.add("note-dark");
 
-    var t = document.createElement("span");
-    t.className = "netz-label";
-    t.textContent = n.label;
-    b.appendChild(t);
+    var lbl = document.createElement("span");
+    lbl.className = "netz-label";
+    lbl.textContent = n.label;
+    b.appendChild(lbl);
     // Wem gehoert sie? Nur bei fremden — bei eigenen waere es Rauschen.
     // Mit Bild, wie ueberall sonst auch (Personen-Chips, Freigabe-Kaertchen).
     if (n.fremd) {
@@ -92,22 +93,22 @@ export function initNetz(config) {
       v.appendChild(name);
       b.appendChild(v);
     }
-    b.title = n.label + (n.fremd ? " · von " + n.von : "");
+    b.title = n.label + (n.fremd ? " · " + t("files.from", { name: n.von }) : "");
     return b;
   }
 
   // Ein Ziel, das es nicht (mehr) gibt oder das nicht freigegeben ist. Beide
   // Faelle sehen gleich aus — welcher davon zutrifft, geht den Betrachter
   // nichts an (die Auskunft "diese Notiz existiert" waere schon zu viel).
-  function totEl(t) {
+  function totEl(ziel) {
     var b = document.createElement("span");
     b.className = "netz-knoten netz-raus netz-tot";
     b.innerHTML = '<span class="netz-tot-mark" aria-hidden="true">?</span>';
     var s = document.createElement("span");
     s.className = "netz-label";
-    s.textContent = t.label;
+    s.textContent = ziel.label;
     b.appendChild(s);
-    b.title = t.label + " · Ziel nicht erreichbar";
+    b.title = ziel.label + " · " + t("netz.unreachable");
     return b;
   }
 
@@ -127,8 +128,7 @@ export function initNetz(config) {
     var allein = !links.length && !rechts.length;
     leerText.hidden = !allein;
     if (allein) {
-      leerText.textContent = "Diese Notiz ist mit keiner anderen verbunden. "
-        + "Mit @ im Text lassen sich Verweise setzen.";
+      leerText.textContent = t("netz.alone");
     }
 
     // Reicht die Hoehe nicht fuer alle Knoten einer Spalte, waechst die Flaeche
@@ -161,7 +161,7 @@ export function initNetz(config) {
         gesetzt.push({ n: n, el: el, x: x, y: y, rolle: rolle });
       });
     }
-    daten.tot.forEach(function (t) { t.tot = true; });
+    daten.tot.forEach(function (z) { z.tot = true; });
     spalte(links, lx, "rein");
     spalte(rechts, rx, "raus");
 
@@ -170,7 +170,7 @@ export function initNetz(config) {
     m.classList.add("netz-mitte");
     m.style.left = Math.round(mx) + "px";
     m.style.top = Math.round(my) + "px";
-    m.title = daten.mitte.label + " · zurück zum Text";
+    m.title = daten.mitte.label + " · " + t("netz.backToText");
     m.addEventListener("click", function () { if (config.aufMitte) config.aufMitte(); });
     lage.appendChild(m);
 
@@ -223,7 +223,7 @@ export function initNetz(config) {
         daten = null;
         lage.innerHTML = ""; kanten.innerHTML = "";
         leerText.hidden = false;
-        leerText.textContent = "Das Netz konnte nicht geladen werden.";
+        leerText.textContent = t("netz.loadFailed");
       });
   }
 

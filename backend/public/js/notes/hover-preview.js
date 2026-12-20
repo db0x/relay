@@ -8,6 +8,7 @@ import { appendSummaryBadges } from "./summary.js";
 import { externalizeLinks, renderMarkdown, highlightCode } from "./markdown.js";
 import { bindDocLinks } from "./doclinks.js";
 import { zeigeKarte, versteckeKarte } from "../core/card-tip.js";
+import { t } from "../core/i18n.js";
 
 // config: { baseUrl, openNote, knownByUsername }
 // Rueckgabe: { bindNoteOpen, hideNoteTip, invalidateNote } — bindNoteOpen(root)
@@ -129,7 +130,7 @@ export function initHoverPreview(config) {
           isOwner ? baseUrl + "/delete/" + ownerPart : null);
       })
       .catch(function () {
-        showNotice("Fehler", "Die Notiz konnte nicht geladen werden.", { danger: true });
+        showNotice(t("common.error"), t("note.err.load"), { danger: true });
       });
   }
 

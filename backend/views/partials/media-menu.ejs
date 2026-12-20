@@ -1,7 +1,7 @@
 <%# Ordner fuer die Media-Ansicht markieren (js/media/zuordnen.js).
     Eingebunden im Zeilenmenue der Ordnerkachel UND der Ordnerzeile. %>
 <% var mSrc = f.isLib ? "lib" : "own"; %>
-<% [["filme", "Als Filme in Media"], ["serien", "Als Serien in Media"]].forEach(function(a){ %>
+<% [["filme", t("media.asFilms")], ["serien", t("media.asSeries")]].forEach(function(a){ %>
 <button type="button" class="menu-item menu-item-ico media-zuordnen<%= f.mediaKind === a[0] ? " menu-item-active" : "" %>"
         data-src="<%= mSrc %>" data-folder="<%= f.relpath %>" data-kind="<%= a[0] %>">
   <img src="<%= base %>/static/img/<%= f.mediaKind === a[0] ? "check" : "media" %>.svg" alt="" width="16" height="16"><%= a[1] %>
@@ -10,6 +10,6 @@
 <% if (f.mediaKind) { %>
 <button type="button" class="menu-item menu-item-ico media-zuordnen"
         data-src="<%= mSrc %>" data-folder="<%= f.relpath %>" data-kind="">
-  <img src="<%= base %>/static/img/delete.svg" alt="" width="16" height="16">Nicht mehr in Media
+  <img src="<%= base %>/static/img/delete.svg" alt="" width="16" height="16"><%= t("media.unmarkMenu") %>
 </button>
 <% } %>

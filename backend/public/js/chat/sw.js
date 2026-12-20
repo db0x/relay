@@ -11,6 +11,18 @@
 //
 // Adressen sind relativ zum Ort des Workers, also zu BASE/.
 import { loadKey, decrypt } from "./static/js/chat/crypto.js";
+import { uebersetzer, gueltig, VORGABE } from "./static/js/core/i18n-kern.js";
+
+// Sprache: die Seite meldet den Worker als sw.js?lang=xx an (hinweise.js).
+// Die Texte holt er erst bei der ersten Mitteilung und behaelt sie.
+const LANG = gueltig(new URL(self.location.href).searchParams.get("lang")) || VORGABE;
+let tPromise = null;
+function texte() {
+  const laden = (l) => fetch(`static/locales/${l}.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  tPromise ??= Promise.all([laden(LANG), LANG === VORGABE ? null : laden(VORGABE)])
+    .then(([dict, ersatz]) => uebersetzer(LANG, dict, ersatz));
+  return tPromise;
+}
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -41,9 +53,10 @@ self.addEventListener("push", (event) => event.waitUntil((async () => {
   const text = note.p ? await textHolen(note) : null;
   const group = typeof note.g === "string";
   const title = group ? (note.g || note.f) : note.f;
+  const t = await texte();
   const body = text
     ? (group ? `${note.f}: ${text}` : text)
-    : (group ? `Neue Nachricht von ${note.f}` : "Neue Nachricht");
+    : (group ? t("chat.newMessageFrom", { name: note.f }) : t("chat.newMessage"));
   await self.registration.showNotification(title, {
     body: body.length > 180 ? body.slice(0, 179) + "…" : body,
     tag: note.c,                 // eine Mitteilung je Chat, die neueste gilt

@@ -14,9 +14,9 @@
 
     Status (Online/Abwesend/Nicht stoeren) und Chat-Einstellungen sitzen im
     Profilmenue rechts oben (partials/topbar.ejs), nicht hier. %>
-<section class="ansicht ansicht-chat" id="chat" data-ansicht-name="Chat" hidden>
+<section class="ansicht ansicht-chat" id="chat" data-ansicht-name="<%= t("nav.chat") %>" hidden>
   <div class="ansicht-kopf">
-    <h1 class="h5 mb-0 ansicht-titel">Chat</h1>
+    <h1 class="h5 mb-0 ansicht-titel"><%= t("nav.chat") %></h1>
   </div>
 
   <%# Die beiden Flaechen rollen je fuer sich; die Ansicht selbst nicht. %>
@@ -25,10 +25,9 @@
     <%# --- links: die Chats --- %>
     <aside class="chat-side">
       <p class="chat-banner chat-banner-bad" id="chat-insecure" hidden>
-        Diese Seite läuft ohne HTTPS. Verschlüsseln kann der Browser nur über HTTPS
-        (oder auf localhost) – Nachrichten lassen sich so weder lesen noch schreiben.
+        <%= t("chat.insecure") %>
       </p>
-      <p class="chat-banner" id="chat-conn" hidden>Verbindung verloren – verbinde neu …</p>
+      <p class="chat-banner" id="chat-conn" hidden><%= t("chat.reconnecting") %></p>
 
       <%# Der Schlüssel ist nicht in diesem Browser (neues Gerät, Daten gelöscht):
           das Relay-Passwort öffnet ihn wieder bzw. legt beim ersten Mal einen an. %>
@@ -36,47 +35,46 @@
         <p class="chat-unlock-text" id="chat-unlock-text"></p>
         <div class="chat-unlock-row">
           <input class="form-control form-control-sm" type="password" id="chat-unlock-pw" autocomplete="current-password"
-                 maxlength="200" placeholder="Relay-Passwort" aria-label="Relay-Passwort">
-          <button type="submit" class="btn btn-primary btn-sm" id="chat-unlock-go">Öffnen</button>
+                 maxlength="200" placeholder="<%= t("chat.relayPw") %>" aria-label="<%= t("chat.relayPw") %>">
+          <button type="submit" class="btn btn-primary btn-sm" id="chat-unlock-go"><%= t("chat.unlock") %></button>
         </div>
         <p class="chat-unlock-err" id="chat-unlock-err" hidden></p>
       </form>
 
       <div class="chat-side-tools">
         <input class="form-control form-control-sm" type="search" id="chat-filter" autocomplete="off"
-               placeholder="Chats durchsuchen" aria-label="Chats durchsuchen">
-        <button type="button" class="btn btn-primary btn-sm" id="chat-new" data-tip="Neuer Chat">
+               placeholder="<%= t("chat.search") %>" aria-label="<%= t("chat.search") %>">
+        <button type="button" class="btn btn-primary btn-sm" id="chat-new" data-tip="<%= t("chat.new") %>">
           <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
-          Neu
+          <%= t("chat.newShort") %>
         </button>
       </div>
-      <div class="chat-chips" id="chat-chips" role="group" aria-label="Welche Chats" hidden>
-        <button type="button" class="chat-chip" data-show="all" aria-pressed="true">Alle</button>
-        <button type="button" class="chat-chip" data-show="unread" aria-pressed="false">Ungelesen<span class="chat-chip-count"></span></button>
-        <button type="button" class="chat-chip" data-show="groups" aria-pressed="false">Gruppen</button>
+      <div class="chat-chips" id="chat-chips" role="group" aria-label="<%= t("chat.which") %>" hidden>
+        <button type="button" class="chat-chip" data-show="all" aria-pressed="true"><%= t("chat.all") %></button>
+        <button type="button" class="chat-chip" data-show="unread" aria-pressed="false"><%= t("chat.unread") %><span class="chat-chip-count"></span></button>
+        <button type="button" class="chat-chip" data-show="groups" aria-pressed="false"><%= t("chat.groups") %></button>
       </div>
       <div class="chat-list-scroll" id="chat-list-scroll">
         <ul class="chat-list" id="chat-list"></ul>
       </div>
-      <p class="chat-empty" id="chat-list-empty" hidden>Noch keine Chats.</p>
-      <p class="chat-empty" id="chat-list-nomatch" hidden>Kein Chat passt dazu.</p>
+      <p class="chat-empty" id="chat-list-empty" hidden><%= t("chat.none") %></p>
+      <p class="chat-empty" id="chat-list-nomatch" hidden><%= t("chat.noMatch") %></p>
     </aside>
 
     <%# --- rechts: ein Gespräch --- %>
     <section class="chat-main">
       <div class="chat-none" id="chat-none">
         <img src="<%= base %>/static/img/chat.svg" alt="" width="48" height="48">
-        <p>Wähle links einen Chat – oder fang mit „Neu“ einen an.</p>
-        <p class="muted">Nachrichten sind Ende-zu-Ende-verschlüsselt: lesen kann sie nur,
-          wer im Chat ist – der Server nicht.</p>
+        <p><%= t("chat.pick") %></p>
+        <p class="muted"><%= t("chat.e2e") %></p>
       </div>
 
       <div class="chat-thread" id="chat-thread" hidden>
         <header class="chat-thread-head">
-          <button type="button" class="iconbtn chat-back" id="chat-back" aria-label="Zurück zur Liste" data-tip="Zurück">
+          <button type="button" class="iconbtn chat-back" id="chat-back" aria-label="<%= t("chat.backToList") %>" data-tip="<%= t("media.back") %>">
             <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
           </button>
-          <button type="button" class="chat-title" id="chat-title" data-tip="Über diesen Chat">
+          <button type="button" class="chat-title" id="chat-title" data-tip="<%= t("chat.about") %>">
             <span class="chat-title-avatar" id="chat-title-avatar"></span>
             <span class="chat-title-text">
               <strong id="chat-title-name"></strong>
@@ -92,19 +90,19 @@
         <form class="chat-compose" id="chat-compose">
           <div class="chat-compose-field">
             <button type="button" class="iconbtn chat-emoji-btn" id="chat-emoji-btn"
-                    aria-label="Emoji einfügen" aria-expanded="false" data-tip="Emoji">
+                    aria-label="<%= t("chat.emojiInsert") %>" aria-expanded="false" data-tip="Emoji">
               <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8.2 14.2c.9 1.5 2.2 2.3 3.8 2.3s2.9-.8 3.8-2.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </button>
             <textarea class="chat-input" id="chat-input" rows="1" autocomplete="off"
-                      enterkeyhint="enter" aria-label="Nachricht"></textarea>
+                      enterkeyhint="enter" aria-label="<%= t("chat.input") %>"></textarea>
           </div>
           <span class="chat-counter" id="chat-counter"></span>
-          <button type="submit" class="chat-send" id="chat-send" aria-label="Senden" data-tip="Senden">
+          <button type="submit" class="chat-send" id="chat-send" aria-label="<%= t("chat.send") %>" data-tip="<%= t("chat.send") %>">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/></svg>
           </button>
           <%# Emoji-Auswahl: dieselbe wie im Notiz-Editor (js/notes/emoji.js) %>
           <div class="emoji-panel chat-emoji-panel" id="chat-emoji-panel" role="dialog"
-               aria-label="Emoji auswählen" hidden>
+               aria-label="<%= t("chat.emojiPick") %>" hidden>
             <div class="emoji-panel-body"></div>
           </div>
         </form>
@@ -121,7 +119,7 @@
     <img src="<%= base %>/static/img/chat.svg" alt="" width="22" height="22">
     <h2 id="dlg-chat-title"></h2>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Schließen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.close") %>">×</button>
     </form>
   </header>
   <div class="dialog-chat-body" id="dlg-chat-body"></div>

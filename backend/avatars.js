@@ -8,13 +8,13 @@ const path = require("path");
 const crypto = require("crypto");
 
 const { FILE_SECRET, BASE } = require("./config");
-const { secureFilename } = require("./storage");
+const { secureName } = require("./storage");
 
 const DIR = path.join(process.env.STATE_DIR || "/data/state", "avatars");
 fs.mkdirSync(DIR, { recursive: true });
 
 function pathFor(user) {
-  const u = secureFilename(user);
+  const u = secureName(user);
   return u ? path.join(DIR, `${u}.png`) : null;
 }
 

@@ -251,10 +251,10 @@
 .btn-ico-hell{--ico:url(../img/ui/hell.svg)}
 .btn-ico-dunkel{--ico:url(../img/ui/dunkel.svg)}
 .btn-ico-system{--ico:url(../img/ui/system.svg)}
-/* Darstellung im Profilmenue: Segmentleiste ueber die volle Breite */
-.profil-darstellung{display:flex;margin:.15rem .75rem .5rem}
-.profil-darstellung .btn{flex:1 1 0;gap:.35em;padding-inline:.4rem}
-.profil-darstellung .btn[aria-checked="true"]{
+/* Darstellung und Sprache im Profilmenue: Segmentleisten ueber die volle Breite */
+.profil-darstellung,.profil-sprache{display:flex;margin:.15rem .75rem .5rem}
+.profil-darstellung .btn,.profil-sprache .btn{flex:1 1 0;gap:.35em;padding-inline:.4rem}
+.profil-darstellung .btn[aria-checked="true"],.profil-sprache .btn[aria-checked="true"]{
   background:rgba(var(--bs-emphasis-color-rgb),.08);color:var(--bs-emphasis-color);font-weight:600;
 }
 .breadcrumb{font-size:1rem;align-items:baseline}

@@ -11,19 +11,19 @@
 // (js/folder-nav.js nach einem Ordnerwechsel), relay:chat (js/chat/chat.js).
 import { aktiveAnsicht } from "./ansichten.js";
 import { closeMenus } from "./dialogs.js";
+import { t, LOC } from "./i18n.js";
 
 var el = {};
 
 function groesse(bytes) {
   var n = Number(bytes) || 0;
-  var fmt = function (v) { return v.toLocaleString("de-DE", { maximumFractionDigits: 1 }); };
+  var fmt = function (v) { return v.toLocaleString(LOC, { maximumFractionDigits: 1 }); };
   if (n < 1024) return n + " B";
   if (n < 1024 * 1024) return fmt(n / 1024) + " KB";
   if (n < 1024 * 1024 * 1024) return fmt(n / 1024 / 1024) + " MB";
   return fmt(n / 1024 / 1024 / 1024) + " GB";
 }
 
-function anzahl(n, eins, viele) { return n + " " + (n === 1 ? eins : viele); }
 
 function ansichtMalen() {
   if (!el.ansicht) return;
@@ -34,29 +34,29 @@ function ansichtMalen() {
     if (p) {
       var teile = [];
       var o = Number(p.dataset.ordner) || 0, d = Number(p.dataset.dateien) || 0;
-      if (o) teile.push(anzahl(o, "Ordner", "Ordner"));
-      teile.push(anzahl(d, "Datei", "Dateien"));
+      if (o) teile.push(t("status.folders", { n: o }));
+      teile.push(t("status.files", { n: d }));
       if (d) teile.push(groesse(p.dataset.groesse));
       text = teile.join(" · ");
     }
   } else if (id === "board") {
     var karten = document.querySelectorAll("#board .board-card:not([hidden])").length;
     var offen = document.querySelectorAll('#board .board-col:not([data-status="closed"]) .board-card:not([hidden])').length;
-    text = anzahl(karten, "Notiz", "Notizen") + (karten ? " · " + offen + " offen" : "");
+    text = t("status.notes", { n: karten }) + (karten ? " · " + t("status.open", { n: offen }) : "");
   } else if (id === "media") {
     var m = document.getElementById("media");
     var z = m && m.mediaZahlen && m.mediaZahlen();
-    text = z ? anzahl(z.filme, "Film", "Filme") + " · " + anzahl(z.serien, "Serie", "Serien") : "";
+    text = z ? t("status.movies", { n: z.filme }) + " · " + t("status.series", { n: z.serien }) : "";
   } else if (id === "chat") {
-    text = "Ende-zu-Ende-verschlüsselt";
+    text = t("status.e2e");
   } else if (id === "editor-win") {
-    var t = document.getElementById("editor-win-title");
-    text = t ? t.textContent : "";
+    var titel = document.getElementById("editor-win-title");
+    text = titel ? titel.textContent : "";
   }
   el.ansicht.textContent = text;
   var seite = document.getElementById("page");
   if (el.speicher) {
-    el.speicher.textContent = seite && seite.dataset.speicher ? seite.dataset.speicher + " belegt" : "";
+    el.speicher.textContent = seite && seite.dataset.speicher ? t("status.used", { size: seite.dataset.speicher }) : "";
   }
 }
 
@@ -73,13 +73,13 @@ export function aufgabe(text) {
   var kreisel = document.createElement("span");
   kreisel.className = "spinner-border spinner-border-sm";
   kreisel.setAttribute("aria-hidden", "true");
-  var t = document.createElement("span");
-  t.textContent = text;
-  zeile.append(kreisel, t);
+  var beschr = document.createElement("span");
+  beschr.textContent = text;
+  zeile.append(kreisel, beschr);
   el.aufgaben.append(zeile);
   return {
     fertig: function () { zeile.remove(); },
-    text: function (neu) { t.textContent = neu; },
+    text: function (neu) { beschr.textContent = neu; },
   };
 }
 
@@ -87,15 +87,15 @@ export function aufgabe(text) {
 function chatMalen(s) {
   if (!el.chat) return;
   var zustand, text;
-  if (!s.verbunden) { zustand = "aus"; text = "Chat getrennt"; }
-  else if (s.gesperrt) { zustand = "gesperrt"; text = "Chat gesperrt"; }
-  else if (s.dnd) { zustand = "dnd"; text = "Nicht stören"; }
-  else if (s.abwesend) { zustand = "idle"; text = "Abwesend"; }
-  else { zustand = "online"; text = "Online"; }
-  if (s.ungelesen) text += " · " + anzahl(s.ungelesen, "ungelesen", "ungelesen");
+  if (!s.verbunden) { zustand = "aus"; text = t("status.chatOff"); }
+  else if (s.gesperrt) { zustand = "gesperrt"; text = t("status.chatLocked"); }
+  else if (s.dnd) { zustand = "dnd"; text = t("status.dnd"); }
+  else if (s.abwesend) { zustand = "idle"; text = t("status.away"); }
+  else { zustand = "online"; text = t("status.online"); }
+  if (s.ungelesen) text += " · " + t("status.unread", { n: s.ungelesen });
   el.chat.dataset.zustand = zustand;
   el.chat.querySelector(".fuss-chat-text").textContent = text;
-  el.chat.setAttribute("aria-label", text + " – zum Chat");
+  el.chat.setAttribute("aria-label", t("status.toChat", { status: text }));
   profilMalen(s);
 }
 
@@ -129,16 +129,16 @@ var RING = ["chat-ring-offline", "chat-ring-active", "chat-ring-idle", "chat-rin
 
 function profilMalen(s) {
   var ring, text;
-  if (!s.verbunden) { ring = "offline"; text = "Offline"; }
-  else if (s.dnd) { ring = "dnd"; text = "Nicht stören"; }
-  else if (s.abwesend) { ring = "idle"; text = "Abwesend"; }
-  else { ring = "active"; text = "Online"; }
+  if (!s.verbunden) { ring = "offline"; text = t("status.offline"); }
+  else if (s.dnd) { ring = "dnd"; text = t("status.dnd"); }
+  else if (s.abwesend) { ring = "idle"; text = t("status.away"); }
+  else { ring = "active"; text = t("status.online"); }
   document.querySelectorAll("[data-profil-ring], #profil-status").forEach(function (r) {
     r.classList.remove.apply(r.classList, RING);
     r.classList.add("chat-ring-" + ring);
   });
-  var t = document.getElementById("profil-status-text");
-  if (t) t.textContent = text;
+  var st = document.getElementById("profil-status-text");
+  if (st) st.textContent = text;
   // Auswahl im Menue: was von Hand gesetzt ist. Von selbst abwesend (Tab
   // hinten) ist KEINE Wahl — dann steht der Haken weiter bei "Online".
   var gewaehlt = s.dnd ? "dnd" : s.abwesendGesetzt ? "abwesend" : "online";
@@ -169,10 +169,10 @@ export function initStatus() {
     kopiereText(kopier.dataset.handle).then(function (ok) {
       if (!ok) return;
       kopier.classList.add("kopiert");
-      kopier.dataset.tip = "Kopiert";
+      kopier.dataset.tip = t("common.copied");
       setTimeout(function () {
         kopier.classList.remove("kopiert");
-        kopier.dataset.tip = "Handle kopieren";
+        kopier.dataset.tip = t("profile.copyHandle");
       }, 1600);
     });
   });

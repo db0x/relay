@@ -8,16 +8,17 @@ import { openDlg, closeMenus } from "../core/dialogs.js";
 import { inNeuemTab } from "../core/doktab.js";
 import { imVoltage } from "../core/voltage.js";
 import { editorMobil } from "../core/mobil.js";
+import { t } from "../core/i18n.js";
 
 var createTitles = {
-  docx: "Neues Textdokument",
-  xlsx: "Neue Tabelle",
-  pptx: "Neue Präsentation",
+  docx: t("create.docx.title"),
+  xlsx: t("create.xlsx.title"),
+  pptx: t("create.pptx.title"),
 };
 var createNameLabels = {
-  docx: "Name des Textdokuments",
-  xlsx: "Name der Tabelle",
-  pptx: "Name der Präsentation",
+  docx: t("create.docx.name"),
+  xlsx: t("create.xlsx.name"),
+  pptx: t("create.pptx.name"),
 };
 
 // Dialog fuer eine Dateiart oeffnen. `ganzseitig` merkt sich im Formular, dass
@@ -26,9 +27,9 @@ var createNameLabels = {
 function oeffneCreateDialog(ext, ganzseitig) {
   var createDlg = document.getElementById("dlg-create");
   if (!createDlg || !createTitles[ext]) return false;
-  document.getElementById("dlg-create-title").textContent = createTitles[ext] || "Neue Datei";
+  document.getElementById("dlg-create-title").textContent = createTitles[ext] || t("create.title");
   document.getElementById("dlg-create-name-label").textContent =
-    createNameLabels[ext] || "Name der Datei";
+    createNameLabels[ext] || t("create.nameLabel");
   document.getElementById("dlg-create-ext").value = ext;
   var icon = document.getElementById("dlg-create-icon");
   icon.src = icon.src.replace(/[^/]+$/, ext + ".svg");

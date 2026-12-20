@@ -3,6 +3,7 @@
 // window.confirm. "Bestätigen" schickt das gemerkte Formular ab; Abbrechen,
 // × und Escape schließen nur den Dialog.
 import { openDlg } from "./dialogs.js";
+import { t } from "./i18n.js";
 
 var confirmDlg = document.getElementById("dlg-confirm");
 var confirmPending = null;
@@ -17,7 +18,7 @@ export function frage(text, okText) {
   if (frageAntwort) frageAntwort(false);
   confirmPending = null;
   document.getElementById("dlg-confirm-text").textContent = text;
-  document.getElementById("dlg-confirm-ok").textContent = okText || "Bestätigen";
+  document.getElementById("dlg-confirm-ok").textContent = okText || t("common.confirm");
   openDlg(confirmDlg);
   return new Promise(function (resolve) { frageAntwort = resolve; });
 }
@@ -26,7 +27,7 @@ function frageBeenden(ja) {
   if (!frageAntwort) return;
   var r = frageAntwort;
   frageAntwort = null;
-  document.getElementById("dlg-confirm-ok").textContent = "Bestätigen";
+  document.getElementById("dlg-confirm-ok").textContent = t("common.confirm");
   r(ja);
 }
 

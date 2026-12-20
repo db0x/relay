@@ -38,6 +38,11 @@ app.set("views", path.join(__dirname, "views"));
 // Ohne Proxy bleibt es aus — siehe Kommentar in config.js.
 if (TRUST_PROXY) app.set("trust proxy", TRUST_PROXY);
 
+// Sprache der Oberflaeche (i18n.js): vorab aus Keks/Browser — schon die
+// Wartungsseite unten spricht sie; nach der Sitzung zaehlt die Wahl am Konto.
+const i18n = require("./i18n");
+app.use(i18n.vorab);
+
 // Wartungssperre waehrend eines Backups (routes/admin.js /backup/run setzt sie):
 // blockiert WIRKLICH ALLES -- auch /static und die API -- damit rsync einen
 // konsistenten Stand kopiert. Ganz vorn, noch vor Session/Body-Parsing.
@@ -144,6 +149,12 @@ app.locals.encPath = encPath;
 // Pfad-Praefix hinter dem Reverse Proxy (BASE_PATH, z.B. "/relay"); "" = Wurzel.
 // Templates praefixen damit ALLE Links und Formular-Actions.
 app.locals.base = BASE;
+// Sprachwahl in den Vorlagen (Anmeldeseite, Profilmenue)
+app.locals.sprachen = i18n.SPRACHEN;
+app.locals.sprachNamen = i18n.NAMEN;
+// fuer Texte mit eingebettetem Markup (<%- t(…, { x: "<strong>" + escapeHtml(…) }) %>)
+app.locals.escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // Formulare parsen (Login, Create, ...), aber rohe API-Uploads NICHT anfassen:
 // dort liest express.raw den Body — egal welchen (evtl. falschen) Content-Type der Client setzt
@@ -212,6 +223,7 @@ app.use((req, res, next) => {
 
 // Darstellung (hell/dunkel/system) fuer alle Vorlagen — braucht die Sitzung
 app.use(require("./theme").themeLocals);
+app.use(i18n.konto);
 
 // Messenger: NACH der Session (er braucht den angemeldeten Nutzer), aber VOR
 // dem CSRF-Schutz — circle schuetzt sich selbst: er nimmt nur JSON an, und
@@ -256,7 +268,7 @@ app.use((err, req, res, next) => {
     return res.status(status).json({ error: "request failed" });
   }
   res.status(status).type("text/plain; charset=utf-8")
-    .send(status === 400 ? "Ungültige Anfrage." : "Es ist ein Fehler aufgetreten.");
+    .send(status === 400 ? req.t("err.badRequest") : req.t("err.generic"));
 });
 
 // circles Daten liegen unter STATE_DIR/circle (docker-compose haengt den

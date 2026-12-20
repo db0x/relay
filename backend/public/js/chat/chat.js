@@ -16,6 +16,7 @@ import { initListe } from "./liste.js";
 import { initGespraech, zeigeChat, schliesseChat, markRead } from "./gespraech.js";
 import { initDialoge, neuerChat, chatInfo, einstellungen, dialogAuffrischen, dialogSchliessen } from "./dialoge.js";
 import { angekommen, zaehlerMalen, initWorker, pushAbgleichen, beimAntippen } from "./hinweise.js";
+import { t } from "../core/i18n.js";
 
 let fenster = null;
 let leitung = null;
@@ -215,7 +216,7 @@ function serverVerdrahten(net) {
 
   net.on("profile", (msg) => {
     if (!!msg.dnd !== !!state.me.dnd) {
-      hinweis(msg.dnd ? "Nicht stören ist an – kein Ton, keine Benachrichtigungen." : "Nicht stören ist aus.");
+      hinweis(msg.dnd ? t("chat.dndOn") : t("chat.dndOff"));
     }
     state.me.name = msg.name;
     state.me.avatar = msg.avatar;
@@ -273,8 +274,8 @@ function setKey(key) {
 function zeigeEntsperren() {
   $("#chat-unlock").hidden = false;
   $("#chat-unlock-text").textContent = state.me.key
-    ? "Dein Schlüssel ist in diesem Browser noch nicht da. Gib dein Relay-Passwort ein, um deine Nachrichten zu öffnen – einmal je Gerät."
-    : "Du hast noch keinen Schlüssel. Gib dein Relay-Passwort ein, um einen zu erzeugen – erst dann kannst du schreiben und lesen.";
+    ? t("chat.unlockExisting")
+    : t("chat.unlockNew");
 }
 
 async function entsperren(e) {

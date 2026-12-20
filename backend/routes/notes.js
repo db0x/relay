@@ -19,7 +19,7 @@ const avatars = require("../avatars");
 const { accessFor } = require("../access");
 const { imageType } = require("./images"); // erkennt Bilddateien am Namen
 const { secureFilename, securePath, pathFor, dirFor, walkFiles } = require("../storage");
-const { labelFromName } = require("../format");
+const { labelFromName, formatDay } = require("../format");
 const { BASE, DS_INTERNAL, HOST_INTERNAL, PUBLIC_DS, JWT_SECRET, FILE_SECRET, EDITOR_THEME, dsFetchUrl, dsHerkunft } = require("../config");
 const { editorTheme } = require("../theme");
 const { willMobil, dokumentZoom, relayLogo, bedienZoom } = require("./editor");
@@ -28,6 +28,9 @@ const { loginRequired } = require("./auth");
 marked.setOptions({ gfm: true, breaks: true });
 
 const router = express.Router();
+// Ordnername auf der Platte — bewusst fest deutsch (Bestand, Freigaben und
+// Links haengen daran). Angezeigt wird er uebersetzt: routes/browse.js
+// (ordnerLabel) zeigt "Notizen" auf oberster Ebene als t("note.folder").
 const NOTES_DIR = "Notizen";
 
 // Titel der Notiz = erste Zeile ohne fuehrende "#".
@@ -36,9 +39,9 @@ const NOTES_DIR = "Notizen";
 //   displayTitle() liefert ihn so, wie der Nutzer ihn geschrieben hat —
 //     mit Emojis, Umlauten, ss, kyrillisch. Der landet in note_meta.title
 //     und wird ueberall angezeigt.
-//   titleOf() macht daraus den DATEINAMEN-Teil und bleibt bewusst ASCII:
-//     secureFilename ist die Stelle, die Pfad-Tricks abwehrt, und an den
-//     Dateinamen haengen Freigaben und Metadaten.
+//   titleOf() macht daraus den DATEINAMEN-Teil ueber secureFilename — die
+//     Stelle, die Pfad-Tricks abwehrt; an den Dateinamen haengen Freigaben
+//     und Metadaten. Buchstaben aller Schriften bleiben, Emojis fallen weg.
 // Fuer "🎉 Geburtstag" heisst die Datei also "…-Geburtstag.md", angezeigt
 // wird trotzdem "🎉 Geburtstag".
 function firstLine(md) {
@@ -100,7 +103,7 @@ router.post("/notes/create", loginRequired, (req, res) => {
     status: notemeta.STATUS_DEFAULT,
     title: displayTitle(md),
   });
-  req.flash("ok", "Notiz gespeichert.");
+  req.flash("ok", req.t("note.ok.saved"));
   res.redirect(`${BASE}/?p=${encodeURIComponent(NOTES_DIR)}`);
 });
 
@@ -285,7 +288,7 @@ router.post("/notes/save/:owner/*", loginRequired, (req, res) => {
     ...metaFromBody(req.body), status: keepStatus, title: displayTitle(md),
   });
   const dir = securePath(req.body.dir || "") || "";
-  req.flash("ok", "Notiz gespeichert.");
+  req.flash("ok", req.t("note.ok.saved"));
   res.redirect(dir ? `${BASE}/?p=${encodeURIComponent(dir)}` : `${BASE}/`);
 });
 
@@ -304,10 +307,11 @@ function escapeHtml(s) {
 // ACHTUNG: Zwilling im Frontend — NOTE_STATUS in public/js/notes/status.js
 // (gleiche Labels) und .badge-status-* in index.css (gleiche Farben).
 // Bewusst NICHT das Bernstein der ToDo-Pille: beide stehen nebeneinander.
+// Beschriftung ueber t("status.note.<status>") in der Sprache des Betrachters.
 const STATUS_PILL = {
-  open: { label: "Offen", bg: "#e8f0fe", fg: "#1a4fa0" },
-  wip: { label: "In Arbeit", bg: "#ede9fe", fg: "#5b21b6" },
-  closed: { label: "Erledigt", bg: "#e7f6ec", fg: "#166534" },
+  open: { bg: "#e8f0fe", fg: "#1a4fa0" },
+  wip: { bg: "#ede9fe", fg: "#5b21b6" },
+  closed: { bg: "#e7f6ec", fg: "#166534" },
 };
 
 // Metadaten-Badges fuers PDF als GRAFIK: dieselben Pillen wie in der UI
@@ -316,7 +320,7 @@ const STATUS_PILL = {
 // (Direkt als HTML-Pillen konvertiert Euro-Office border-radius/Hintergruende
 // nicht; darum der Umweg ueber ein Bild.) Rueckgabe {dataUri,width,height}
 // oder null, wenn nichts gesetzt ist.
-async function metaBadgeImage(meta) {
+async function metaBadgeImage(meta, t, lang) {
   const FS = 14, H = 30, R = 15, PADX = 12, CIRC = 22, CGAP = 6, PILLGAP = 8, ROWGAP = 8, MAXW = 540;
   const estW = (t, bold) => Math.ceil([...String(t)].length * FS * (bold ? 0.66 : 0.6));
   const txt = (x, y, t, fill, bold) =>
@@ -357,13 +361,13 @@ async function metaBadgeImage(meta) {
   const pills = [];
   // Bearbeitungsstand zuerst — gleiche Reihenfolge und Farben wie die Badges
   // in der Oberflaeche. ACHTUNG: Zwilling im Frontend (public/js/notes/status.js).
-  const stPill = STATUS_PILL[meta.status] || STATUS_PILL.open;
-  pills.push(textPill([{ t: stPill.label, bold: true }], stPill.bg, stPill.fg));
+  const stKey = STATUS_PILL[meta.status] ? meta.status : "open";
+  const stPill = STATUS_PILL[stKey];
+  pills.push(textPill([{ t: t(`status.note.${stKey}`), bold: true }], stPill.bg, stPill.fg));
   if (meta.isTodo) {
     const overdue = !!meta.dueDate && meta.dueDate < new Date().toISOString().slice(0, 10);
-    const [y, mo, d] = (meta.dueDate || "").split("-");
-    const segs = [{ t: "ToDo", bold: true }];
-    if (y) segs.push({ t: ` · fällig ${d}.${mo}.${y}`, bold: false });
+    const segs = [{ t: t("todo.badge"), bold: true }];
+    if (meta.dueDate) segs.push({ t: " · " + t("todo.due", { date: formatDay(meta.dueDate, lang) }), bold: false });
     pills.push(textPill(segs, overdue ? "#fdecec" : "#fef3c7", overdue ? "#991b1b" : "#92400e"));
   }
   for (const uname of (meta.people.known || [])) {
@@ -376,7 +380,7 @@ async function metaBadgeImage(meta) {
   }
   for (const n of (meta.people.extra || []))
     pills.push(personPill({ name: n, avatar: null, initial: (n.trim()[0] || "?").toUpperCase() }));
-  if (meta.ort) pills.push(textPill([{ t: "Ort: ", bold: true }, { t: meta.ort, bold: false }], "#f1f3f5", "#1a1a1a"));
+  if (meta.ort) pills.push(textPill([{ t: t("note.place") + ": ", bold: true }, { t: meta.ort, bold: false }], "#f1f3f5", "#1a1a1a"));
 
   // Seit dem Status-Badge steht immer mindestens eine Pille an — die Pruefung
   // bleibt als Sicherheitsnetz stehen (pdfHtmlDoc kommt mit null klar).
@@ -459,13 +463,13 @@ async function bilderEinbetten(html, betrachter) {
   return html.replace(PDF_BILD, (m) => ersatz.get(m) || `<img>`);
 }
 
-async function pdfHtmlDoc(md, badge, betrachter) {
+async function pdfHtmlDoc(md, badge, betrachter, t, lang) {
   const body = await bilderEinbetten(verweiseAlsText(marked.parse(md)), betrachter);
   const meta = badge
     ? `<div style="margin-top:1.4em;padding-top:.8em;border-top:1px solid #e5e7eb">`
       + `<img src="${badge.dataUri}" width="${badge.width}" height="${badge.height}"/></div>`
     : "";
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Notiz</title>
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>${escapeHtml(t("new.note"))}</title>
 <style>
 body{font-family:'Segoe UI',Arial,sans-serif;font-size:11pt;color:#1a1a1a;line-height:1.5;margin:0}
 h1,h2,h3,h4{line-height:1.25;margin:.8em 0 .3em}
@@ -530,8 +534,8 @@ router.get("/edit/notepdf/:owner/*", loginRequired, async (req, res) => {
   const srcId = crypto.randomUUID().replace(/-/g, "");
   const srcExp = Math.floor(Date.now() / 1000) + 60;
   let badge = null;
-  try { badge = await metaBadgeImage(notemeta.get(owner, fid)); } catch (e) { console.error("Badge-Bild fehlgeschlagen:", e.message); }
-  const html = await pdfHtmlDoc(md, badge, req.session.user);
+  try { badge = await metaBadgeImage(notemeta.get(owner, fid), req.t, req.lang); } catch (e) { console.error("Badge-Bild fehlgeschlagen:", e.message); }
+  const html = await pdfHtmlDoc(md, badge, req.session.user, req.t, req.lang);
   pdfSources.set(srcId, { html, expires: Date.now() + 60000 });
   prune(pdfSources);
   const srcUrl = `${HOST_INTERNAL}${BASE}/notes/pdf-src/${srcId}`
@@ -604,8 +608,8 @@ function openPdfViewer(req, res, buf, name) {
     type: willMobil(req) ? "mobile" : "desktop",
     editorConfig: {
       mode: "view",
-      lang: "de-DE",
-      region: "de-DE",
+      lang: req.lang,
+      region: res.locals.locale,
       user: { id: req.session.user, name: req.session.name, image },
       customization: {
         uiTheme: editorTheme(req), features: { tabStyle: "fill" },

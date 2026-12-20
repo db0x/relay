@@ -12,7 +12,7 @@ const avatars = require("../avatars");
 const library = require("../library");
 const scratch = require("../scratch");
 const { accessFor } = require("../access");
-const { secureFilename, encPath, securePath, dirFor, pathFor, walkFiles } = require("../storage");
+const { secureName, secureFilename, encPath, securePath, dirFor, pathFor, walkFiles } = require("../storage");
 const { editorTheme } = require("../theme");
 const { PUBLIC_DS, HOST_INTERNAL, DS_INTERNAL, JWT_SECRET, FILE_SECRET, DOCTYPE, BASE, EDITOR_THEME, dsFetchUrl, dsHerkunft } = require("../config");
 const { loginRequired } = require("./auth");
@@ -223,8 +223,8 @@ function dateiAnsicht(req, res, uid, fid) {
   res.render("datei", {
     name,
     ext: ext.toUpperCase(),
-    groesse: formatSize(st.size),
-    geaendert: formatDate(st.mtimeMs),
+    groesse: formatSize(st.size, req.lang),
+    geaendert: formatDate(st.mtimeMs, req.lang),
     icon: `${BASE}/fileicon/${encodeURIComponent(ext || "bin")}`,
     download: `${BASE}/download/${encodeURIComponent(uid)}/${encPath(fid)}`,
     vonName: uid === req.session.user ? "" : ((users.get(uid) || {}).display_name || uid),
@@ -285,7 +285,7 @@ router.get("/edit/:owner/*", loginRequired, async (req, res) => {
   // waere unsichtbar.
   // Beim Retry (?relay-retry) bleibt es ausdruecklich beim frischen Key: dort
   // ist die alte Sitzung ja gerade das Problem (siehe oben).
-  const mtimeKey = `${secureFilename(uid)}-${fidHash}-${mtime}${retrySuffix}`;
+  const mtimeKey = `${secureName(uid)}-${fidHash}-${mtime}${retrySuffix}`;
   let key = mtimeKey;
   if (!retrySuffix) {
     const offen = activeEditorKey.get(`${uid}/${fid}`);
@@ -308,8 +308,8 @@ router.get("/edit/:owner/*", loginRequired, async (req, res) => {
     type: mobil ? "mobile" : "desktop",
     editorConfig: {
       mode: canEdit ? "edit" : "view",
-      lang: "de-DE",
-      region: "de-DE",
+      lang: req.lang,
+      region: res.locals.locale,
       callbackUrl: `${HOST_INTERNAL}${BASE}/callback/${encodeURIComponent(uid)}/${encPath(fid)}`,
       // id = EINGELOGGTER Nutzer (nicht der Datei-Besitzer!) — sonst waeren
       // beim Co-Editing einer Freigabe beide Teilnehmer dieselbe Person
@@ -425,8 +425,8 @@ router.get("/lib/edit/*", loginRequired, (req, res) => {
     type: willMobil(req) ? "mobile" : "desktop",
     editorConfig: {
       mode: "view",
-      lang: "de-DE",
-      region: "de-DE",
+      lang: req.lang,
+      region: res.locals.locale,
       user: { id: req.session.user, name: req.session.name },
       customization: {
         uiTheme: editorTheme(req),
@@ -502,8 +502,8 @@ router.get("/scratch/edit/:kennung", loginRequired, async (req, res) => {
     documentType: DOCTYPE[a.ext] || "word",
     editorConfig: {
       mode: "edit",
-      lang: "de-DE",
-      region: "de-DE",
+      lang: req.lang,
+      region: res.locals.locale,
       callbackUrl: `${HOST_INTERNAL}${BASE}/scratch/callback/${a.kennung}?u=${encodeURIComponent(me)}`,
       user: { id: me, name: req.session.name, image: avatarUrl(me) },
       customization: {

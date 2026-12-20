@@ -11,6 +11,7 @@
 // nirgends abgelegt.
 import { BASE_URL } from "../core/base.js";
 import { decrypt, encrypt } from "./crypto.js";
+import { t } from "../core/i18n.js";
 
 // --- Verbindung -----------------------------------------------------------
 // Mit Wiederanlauf; was bei getrennter Leitung gesendet wird, wartet in einer
@@ -134,7 +135,7 @@ export function member(handle) {
 /** Jemandes Name — "Du" fuer mich, ein Platzhalter fuer ein geloeschtes Konto. */
 export function nameOf(handle, { you = false } = {}) {
   if (you && handle === state.me?.handle) return "Du";
-  return member(handle)?.name || (handle === state.me?.handle ? state.me.name : "Ehemaliges Mitglied");
+  return member(handle)?.name || (handle === state.me?.handle ? state.me.name : t("chat.formerMember"));
 }
 
 /** Der andere in einem Chat zu zweit. */
@@ -147,7 +148,7 @@ export function chatTitle(chat) {
   if (chat.kind === "direct") return nameOf(partnerOf(chat));
   if (chat.name) return chat.name;
   const others = chat.members.filter((h) => h !== state.me?.handle).map((h) => nameOf(h));
-  return others.length ? others.join(", ") : "Gruppe ohne Namen";
+  return others.length ? others.join(", ") : t("chat.unnamedGroup");
 }
 
 export function totalUnread() {
@@ -202,25 +203,25 @@ export async function sendText(chatId, text) {
   return ref;
 }
 
-// Fehlerschluessel des Servers -> Satz (circles Texte). Unbekannte zeigen
+// Fehlerschluessel des Servers -> Uebersetzungsschluessel (circles Texte). Unbekannte zeigen
 // einen allgemeinen.
 const FEHLER = {
-  "err.server": "Da ist auf dem Server etwas schiefgegangen.",
-  "err.slowDown": "Langsam – das war zu viel auf einmal. Tippe die Nachricht an, um sie noch einmal zu senden.",
-  "err.offline": "Gerade keine Verbindung – versuch es gleich noch einmal.",
-  "auth.err.badLogin": "Das Passwort stimmt nicht.",
-  "auth.err.network": "Der Server ist gerade nicht erreichbar.",
-  "auth.err.server": "Da ist auf dem Server etwas schiefgegangen.",
-  "auth.err.badRequest": "Die Anfrage kam nicht richtig an.",
-  "auth.err.noSession": "Bitte melde dich neu an.",
-  "chat.err.unknown": "Diesen Chat gibt es nicht (mehr).",
-  "chat.err.unknownMember": "Jemanden davon gibt es nicht mehr.",
-  "chat.err.nobody": "Wähle mindestens eine Person.",
-  "chat.err.tooMany": "So viele passen nicht in eine Gruppe.",
-  "chat.err.notGroup": "Das geht nur in Gruppen.",
-  "chat.err.notYours": "Löschen kannst du nur deine eigenen Nachrichten.",
-  "chat.err.badMessage": "Die Nachricht kam nicht richtig verschlüsselt an. Lade die Seite neu und versuch es noch einmal.",
+  "err.server": "chat.srv.server",
+  "err.slowDown": "chat.srv.slowDown",
+  "err.offline": "chat.srv.offline",
+  "auth.err.badLogin": "chat.srv.badLogin",
+  "auth.err.network": "chat.srv.network",
+  "auth.err.server": "chat.srv.server",
+  "auth.err.badRequest": "chat.srv.badRequest",
+  "auth.err.noSession": "chat.srv.noSession",
+  "chat.err.unknown": "chat.srv.unknown",
+  "chat.err.unknownMember": "chat.srv.unknownMember",
+  "chat.err.nobody": "chat.srv.nobody",
+  "chat.err.tooMany": "chat.srv.tooMany",
+  "chat.err.notGroup": "chat.srv.notGroup",
+  "chat.err.notYours": "chat.srv.notYours",
+  "chat.err.badMessage": "chat.srv.badMessage",
 };
 export function fehlerText(key) {
-  return FEHLER[key] || FEHLER["err.server"];
+  return t(FEHLER[key] || FEHLER["err.server"]);
 }

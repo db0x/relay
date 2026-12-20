@@ -117,6 +117,11 @@ function setTheme(username, theme) {
 }
 
 // Dokumente in einem neuen Tab oeffnen (Konto-Dialog, js/core/doktab.js)
+function setLang(username, lang) {
+  const r = db().prepare("UPDATE users SET lang=? WHERE username=?").run(lang, username);
+  if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
+}
+
 function setDocTab(username, an) {
   const r = db().prepare("UPDATE users SET doc_tab=? WHERE username=?").run(an ? 1 : 0, username);
   if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
@@ -192,5 +197,5 @@ module.exports = {
   schluesselVerwerfen,
   ready,
   addUser, setAdmin, setLocked, verify, get, getByHandle, setPassword, setMustChange,
-  setDisplayName, setEmail, setTheme, setDocTab, setMedia, del, listUsers,
+  setDisplayName, setEmail, setTheme, setLang, setDocTab, setMedia, del, listUsers,
 };

@@ -156,6 +156,10 @@ function db() {
     _db.exec("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'");
   // Dokumente (alles, was Euro-Office oeffnet) gleich in einem neuen Tab statt
   // in der eingebetteten Ansicht — Wahl im Profilmenue, Vorgabe aus (0)
+  // Sprache der Oberflaeche je Konto: 'de' | 'en' | 'uk', NULL = noch nicht
+  // gewaehlt (dann Keks bzw. Browsersprache, siehe i18n.js)
+  if (!cols.includes("lang"))
+    _db.exec("ALTER TABLE users ADD COLUMN lang TEXT");
   if (!cols.includes("doc_tab"))
     _db.exec("ALTER TABLE users ADD COLUMN doc_tab INTEGER NOT NULL DEFAULT 0");
   // Ansicht "Media" je Nutzer, schaltet der Admin in der Nutzerverwaltung —

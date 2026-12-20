@@ -1,9 +1,9 @@
 <dialog id="dlg-create" class="dialog">
   <header class="dialog-head">
     <img id="dlg-create-icon" src="<%= base %>/static/img/docx.svg" alt="" width="22" height="22">
-    <h2 id="dlg-create-title">Neue Datei</h2>
+    <h2 id="dlg-create-title"><%= t("create.title") %></h2>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Schließen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.close") %>">×</button>
     </form>
   </header>
   <form class="stack-form" action="<%= base %>/create" method="post">
@@ -13,17 +13,17 @@
         Dateityp, ohne Datei gestartet): die neue Datei geht dann ganzseitig im
         Editor auf statt in der Liste. Siehe routes/browse.js, /create. %>
     <input type="hidden" name="ganzseitig" id="dlg-create-ganzseitig" value="">
-    <label class="dialog-label" for="dlg-create-name" id="dlg-create-name-label">Name der Datei</label>
+    <label class="dialog-label" for="dlg-create-name" id="dlg-create-name-label"><%= t("create.nameLabel") %></label>
     <input class="field" name="name" id="dlg-create-name"
-           placeholder="Name der neuen Datei" required autocomplete="off">
+           placeholder="<%= t("create.namePlaceholder") %>" required autocomplete="off">
     <%# Zielordner. Gibt es gar keine Unterordner, waere die Auswahl sinnlos —
         dann bleibt es beim versteckten Feld mit dem aktuellen Ordner.
         Vorbelegt ist immer der Ordner, den man gerade ansieht; die AJAX-
         Ordnernavigation zieht das ueber syncDirFields nach (folder-nav.js). %>
     <% if (allDirs.length) { %>
-    <label class="dialog-label" for="dlg-create-dir">Ordner</label>
+    <label class="dialog-label" for="dlg-create-dir"><%= t("files.folder") %></label>
     <select class="field" name="dir" id="dlg-create-dir">
-      <option value=""<%= curDir === "" ? " selected" : "" %>>Meine Dateien (oberste Ebene)</option>
+      <option value=""<%= curDir === "" ? " selected" : "" %>><%= t("files.topLevel") %></option>
       <% allDirs.forEach(function(d){ %>
       <option value="<%= d %>"<%= d === curDir ? " selected" : "" %>><%= d %></option>
       <% }); %>
@@ -31,29 +31,29 @@
     <% } else { %>
     <input type="hidden" name="dir" value="<%= curDir %>">
     <% } %>
-    <label class="dialog-label" for="dlg-create-lang">Sprache des Dokuments</label>
+    <label class="dialog-label" for="dlg-create-lang"><%= t("create.docLang") %></label>
     <select class="field" name="lang" id="dlg-create-lang"
             data-default="<%= docLangDefault %>">
       <% docLangs.forEach(function(l){ %>
       <option value="<%= l.code %>"<%= l.code === docLangDefault ? " selected" : "" %>><%= l.label %></option>
       <% }); %>
     </select>
-    <button class="btn btn-primary btn-sm dialog-submit">Erstellen</button>
+    <button class="btn btn-primary btn-sm dialog-submit"><%= t("create.submit") %></button>
   </form>
 </dialog>
 
 <dialog id="dlg-mkdir" class="dialog">
   <header class="dialog-head">
     <img src="<%= base %>/static/img/folder.svg" alt="" width="22" height="22">
-    <h2>Neuer Ordner</h2>
+    <h2><%= t("files.newFolder") %></h2>
     <form method="dialog">
-      <button class="dialog-x" aria-label="Schließen">×</button>
+      <button class="dialog-x" aria-label="<%= t("common.close") %>">×</button>
     </form>
   </header>
   <form class="stack-form" action="<%= base %>/mkdir" method="post">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input type="hidden" name="dir" value="<%= curDir %>">
-    <input class="field" name="name" placeholder="Name des Ordners" required autocomplete="off">
-    <button class="btn btn-primary btn-sm dialog-submit">Anlegen</button>
+    <input class="field" name="name" placeholder="<%= t("files.folderNamePlaceholder") %>" required autocomplete="off">
+    <button class="btn btn-primary btn-sm dialog-submit"><%= t("files.mkdirSubmit") %></button>
   </form>
 </dialog>
