@@ -236,6 +236,23 @@ test.describe("Media-Ansicht", () => {
     expect(ohne.status()).toBe(403);
   });
 
+  test("TMDB: ohne Token aus, Bildroute nimmt nur eigene Dateinamen", async ({ page }) => {
+    // Die Testumgebung hat kein TMDB_TOKEN — der Katalog sagt das, Titelkarten bleiben
+    const k = await (await page.request.get("/mediathek/katalog")).json();
+    expect(k.tmdb).toEqual({ aktiv: false, offen: 0, korrigieren: false });
+    // nur Namen nach dem Muster <film|serie>-<id>-<p|b>.jpg, keine Pfade
+    for (const name of ["..%2Fusers.db", "film-1-x.jpg", "film-abc-p.jpg", "irgendwas.jpg"]) {
+      expect((await page.request.get(`/mediathek/tmdb/${name}`)).status()).toBe(404);
+    }
+    // gueltiger Name, aber (noch) nicht geladen
+    expect((await page.request.get("/mediathek/tmdb/film-1-p.jpg")).status()).toBe(404);
+    // Korrektur von Hand gibt es ohne Token gar nicht — auch nicht fuer Admins
+    expect(k.tmdb.korrigieren).toBe(false);
+    expect((await page.request.get("/mediathek/tmdb-suche?art=film&q=Alien")).status()).toBe(404);
+    expect((await page.request.get("/mediathek/tmdb-vorschau/abc.jpg")).status()).toBe(404);
+    expect((await post(page, "/mediathek/tmdb-wahl", { art: "film", titel: "Alien", tmdb: "aus" })).status()).toBe(404);
+  });
+
   test("Fernbedienung: Pfeile, OK und Zurueck reichen fuer alles", async ({ page }) => {
     const ordner = uniqueName("Fern");
     await neuerOrdner(page, ordner);

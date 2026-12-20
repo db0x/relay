@@ -2519,6 +2519,9 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
   display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;
   border-radius:8px;scroll-snap-align:start;cursor:pointer;
   transition:transform .2s ease;
+  /* oben ausrichten: ein button zentriert seinen Inhalt senkrecht, Titelkarten
+     ohne Titelzeile saessen sonst tiefer als Poster daneben */
+  align-self:start;
 }
 .mt-karte .mt-bild{box-shadow:0 4px 14px rgba(0,0,0,.35);transition:box-shadow .2s ease}
 .mt-karte:hover,.mt-karte:focus-visible{transform:translateY(-4px)}
@@ -2603,6 +2606,13 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
   margin:.35rem 0 .7rem;color:#fff;text-shadow:0 2px 24px rgba(0,0,0,.5);text-wrap:balance;
 }
 .mt-hero-meta{color:#c5d0d6;font-weight:500;margin-bottom:1.3rem}
+.mt-detail-beschreibung{color:#dfe6ea;max-width:62ch;line-height:1.5;margin:-.5rem 0 1.4rem;
+  display:-webkit-box;-webkit-line-clamp:5;line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.mt-hero-beschreibung{color:#dfe6ea;max-width:52ch;line-height:1.5;margin:-.6rem 0 1.4rem;
+  text-shadow:0 1px 8px rgba(0,0,0,.6);
+  display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:767.98px){.mt-hero-beschreibung{display:none}}
+.mt-tmdb-hinweis{font-size:.72rem;line-height:1.4;color:var(--bs-secondary-color);margin:.5rem 0 0;padding:.6rem .65rem .2rem;border-top:1px solid var(--bs-border-color-translucent)}
 .mt-hero-knoepfe{display:flex;flex-wrap:wrap;gap:.7rem}
 .mt-knopf{
   display:inline-flex;align-items:center;gap:.6rem;border:0;border-radius:8px;
@@ -2645,6 +2655,25 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
   gap:1.4rem .9rem;padding:0 var(--mt-rand);
 }
 .mt-hinweis{padding:0 var(--mt-rand);color:var(--mt-leise)}
+/* TMDB-Treffer waehlen (nur Admins) */
+.mt-wahl{padding:1rem 0 3rem;display:flex;flex-direction:column;gap:.9rem}
+.mt-wahl > .mt-zurueck{margin-left:var(--mt-rand)}
+.mt-wahl-titel{font-size:1.6rem;font-weight:800;color:#fff;margin:.4rem var(--mt-rand) 0}
+.mt-wahl-hinweis{color:var(--mt-leise);margin:0 var(--mt-rand)}
+.mt-wahl-suche{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;padding:0 var(--mt-rand) .6rem}
+.mt-wahl-feld{
+  flex:1 1 16rem;max-width:28rem;height:2.6rem;padding:0 1rem;border-radius:999px;font:inherit;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;
+}
+.mt-wahl-feld:focus{outline:none;border-color:var(--mt-akzent);background:rgba(255,255,255,.12)}
+.mt-wahl-trenner{width:1px;height:1.6rem;background:rgba(255,255,255,.16);margin:0 .2rem}
+.mt-wahl-an.mt-knopf-zweit{background:#fff;color:#0f171e}
+.mt-wahl-karte.mt-wahl-an .mt-bild{box-shadow:0 0 0 3px var(--mt-akzent),0 4px 14px rgba(0,0,0,.35)}
+.mt-wahl-aktuell{
+  align-self:flex-start;margin-top:.3rem;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+  color:#fff;background:var(--mt-akzent);border-radius:999px;padding:.1rem .55rem;
+}
+@media (max-width:767.98px){.mt-wahl-trenner{display:none}}
 
 /* Detail */
 .mt-detail-kopf{position:relative;min-height:clamp(380px,62vh,620px);display:flex}

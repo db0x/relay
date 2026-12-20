@@ -17,13 +17,15 @@
 //          "Season 04"/"Staffel 4". Der Folgentitel ist, was nach dem
 //          "S04E10 - " steht.
 // Bilder: liegt im Ordner ein poster.jpg/folder.jpg/cover.jpg (Kodi-Brauch)
-// oder neben der Datei ein "<name>-poster.jpg", wird es verwendet; sonst baut
-// die Oberflaeche eine Titelkarte.
+// oder neben der Datei ein "<name>-poster.jpg", wird es verwendet; sonst,
+// wenn TMDB_TOKEN gesetzt ist, das Bild von TMDB (tmdb.js); sonst baut die
+// Oberflaeche eine Titelkarte.
 const fs = require("fs");
 const path = require("path");
 
 const { db } = require("./db");
 const library = require("./library");
+const tmdb = require("./tmdb");
 const { dirFor, securePath, encPath } = require("./storage");
 const { BASE, VIDEO_TYPES, IMAGE_TYPES } = require("./config");
 
@@ -307,6 +309,22 @@ function katalog(username) {
       (o.kind === "filme" ? filme : serien).push(e);
     }
   }
+  // Fehlende Bilder von TMDB ergaenzen — eigene Dateien im Ordner haben
+  // Vorrang. Kopien, damit der zwischengespeicherte Teilkatalog unberuehrt
+  // bleibt (der TMDB-Stand aendert sich, waehrend der Cache noch gilt).
+  if (tmdb.aktiv()) {
+    const bildUrl = (name) => name && `${BASE}/mediathek/tmdb/${name}`;
+    const anreichern = (liste, art) => liste.forEach((e, i) => {
+      const m = tmdb.meta(art, e.titel, e.jahr);
+      if (!m) return;
+      // namensJahr: das Jahr aus dem Dateinamen — Teil des TMDB-Schluessels,
+      // die Korrektur von Hand braucht es unveraendert
+      liste[i] = { ...e, namensJahr: e.jahr, jahr: e.jahr || m.jahr || null, poster: e.poster || bildUrl(m.poster),
+        fanart: e.fanart || bildUrl(m.fanart), inhalt: m.inhalt || null };
+    });
+    anreichern(filme, "film");
+    anreichern(serien, "serie");
+  }
   const sortTitel = (a, b) => a.titel.localeCompare(b.titel, "de", { numeric: true, sensitivity: "base" });
   filme.sort(sortTitel);
   serien.sort(sortTitel);
@@ -334,6 +352,7 @@ function katalog(username) {
   }
   return {
     filme, serien, weiter, fortschritt,
+    tmdb: { aktiv: tmdb.aktiv(), offen: tmdb.offen() },
     ordner: zuordnungen.map((o) => ({
       src: o.src, folder: o.folder, kind: o.kind,
       label: o.src === "lib" ? bibName(username, o.folder) : o.folder,

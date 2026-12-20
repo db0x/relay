@@ -143,6 +143,24 @@ function db() {
       updated  INTEGER NOT NULL,
       PRIMARY KEY (username, item)
     );
+
+    -- Treffer von TMDB (tmdb.js) je Titel — fuer alle Nutzer gemeinsam, denn
+    -- sie beschreiben den Film, nicht den Nutzer. key = 'film|serie:titel:jahr'.
+    -- status: 'ok' (gefunden), 'none' (nichts gefunden), 'fehler' (Abruf
+    -- gescheitert, wird spaeter erneut versucht), 'wahl' (von einem Admin
+    -- gewaehlt) und 'aus' (vom Admin abgeschaltet) — die beiden letzten
+    -- werden nie automatisch ueberschrieben.
+    CREATE TABLE IF NOT EXISTS media_meta (
+      key      TEXT PRIMARY KEY,
+      status   TEXT NOT NULL,
+      tmdb_id  INTEGER,
+      titel    TEXT,
+      jahr     INTEGER,                      -- fuer Titel ohne Jahr im Namen
+      inhalt   TEXT,
+      poster   INTEGER NOT NULL DEFAULT 0,   -- Datei <art>-<id>-p.jpg liegt vor
+      backdrop INTEGER NOT NULL DEFAULT 0,   -- Datei <art>-<id>-b.jpg liegt vor
+      updated  INTEGER NOT NULL
+    );
   `);
   // Migration fuer Bestands-Datenbanken: is_admin und locked kamen spaeter dazu
   const cols = _db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
