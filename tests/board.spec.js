@@ -4,9 +4,10 @@
 const { test, expect } = require("@playwright/test");
 const {
   loginAsAdmin, login, logout, createUser, uniqueName, createNote,
-  shareFile, waitAppReady, expectFlash, zeigeAnsicht,
+  shareFile, waitAppReady, expectFlash, zeigeAnsicht, openNote, confirmDialog,
 } = require("./helpers/relay");
 const { BASE_URL } = require("./test-env");
+const { makePng } = require("./helpers/png");
 
 const BOARD = "#board";
 const TOGGLE = "#board-toggle";
@@ -157,10 +158,122 @@ test.describe("Notiz-Board", () => {
     await expect(page.locator("#dlg-note-title")).toHaveText(title);
   });
 
-  test("nach dem Neuladen startet Relay wieder in den Dateien", async ({ page }) => {
-    // Welche Ansicht zuletzt offen war, wird bewusst NICHT gemerkt
+  test("Speichern und Loeschen im Board fuehren zurueck ins Board", async ({ page }) => {
+    // Formular-POST mit Weiterleitung laedt die Seite neu — die gemerkte
+    // Ansicht (js/core/ansichten.js) fuehrt zurueck ins Board
+    const title = uniqueName("Boardnotiz");
+    await openBoard(page);
+    await page.locator("#board .note-new").click();
+    await page.click(".CodeMirror");
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type(`# ${title}\n\nInhalt.`);
+    await Promise.all([page.waitForNavigation(), page.click("#note-save")]);
+    await expect(page.locator(BOARD)).toBeVisible();
+    await expect(page.locator(card(title))).toBeVisible();
+
+    await openNote(page, title);
+    await page.click("#note-edit");
+    await page.click(".CodeMirror");
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Nachtrag.");
+    await Promise.all([page.waitForNavigation(), page.click("#note-save")]);
+    await expect(page.locator(BOARD)).toBeVisible();
+
+    await openNote(page, title);
+    await page.click("#note-delete");
+    await confirmDialog(page);
+    await expect(page.locator(BOARD)).toBeVisible();
+    await expect(page.locator(card(title))).toHaveCount(0);
+  });
+
+  test("Netz zeigt die Verweise der Notizen, Unverknuepftes in der Leiste", async ({ page }) => {
+    const ziel = uniqueName("Ziel"), quelle = uniqueName("Quelle"), allein = uniqueName("Allein");
+    await createNote(page, ziel);
+    await createNote(page, allein);
+    await openBoard(page);
+    const rel = await page.locator(card(ziel)).getAttribute("data-rel");
+    // Verweis wie ihn die @-Erwaehnung schreibt: [Titel](relay/<besitzer>/<pfad>)
+    await page.locator("#board .note-new").click();
+    await page.click(".CodeMirror");
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText(`# ${quelle}\n\nsiehe [${ziel}](relay/${user.username}/${rel})`);
+    await Promise.all([page.waitForNavigation(), page.click("#note-save")]);
+
+    await page.click('[data-board-modus="netz"]');
+    await expect(page.locator(".board-cols")).toBeHidden();
+    const netz = page.locator("#board-netz");
+    await expect(netz.locator(".board-netz-lage .bn-knoten", { hasText: ziel })).toBeVisible();
+    await expect(netz.locator(".board-netz-lage .bn-knoten", { hasText: quelle })).toBeVisible();
+    await expect(netz.locator(".bn-kante")).toHaveCount(1);
+    await expect(netz.locator(".board-netz-allein .bn-knoten", { hasText: allein })).toBeVisible();
+
+    // Zoom: "+" vergroessert, "Einpassen" stellt den Ausgangsmassstab wieder her
+    const massstab = () => page.locator(".board-netz-buehne")
+      .evaluate((e) => Number((e.style.transform.match(/scale\(([\d.]+)\)/) || [])[1]));
+    const start = await massstab();
+    await page.click('[data-zoom="ein"]');
+    expect(await massstab()).toBeGreaterThan(start);
+    await page.click('[data-zoom="fit"]');
+    expect(await massstab()).toBeCloseTo(start, 5);
+
+    // Wahl der Darstellung ueberlebt das Neuladen
+    await page.reload();
+    await waitAppReady(page);
+    await expect(netz).toBeVisible();
+
+    // Klick auf einen Knoten oeffnet die Notiz
+    await netz.locator(".bn-knoten", { hasText: quelle }).click();
+    await expect(page.locator("#dlg-note")).toBeVisible();
+    await page.locator("#dlg-note .dialog-x").click();
+
+    await page.click('[data-board-modus="spalten"]');
+    await expect(page.locator(".board-cols")).toBeVisible();
+    await expect(netz).toBeHidden();
+  });
+
+  test("Netz zeigt verlinkte Dokumente und Bilder als Blaetter", async ({ page }) => {
+    const titel = uniqueName("Bauantrag");
+    const doc = uniqueName("angebot") + ".docx", bild = uniqueName("plan") + ".png";
+    await Promise.all([page.waitForNavigation(), page.locator(".upload-form input[type=file]")
+      .setInputFiles({ name: doc, mimeType: "application/octet-stream", buffer: Buffer.from("x") })]);
+    await Promise.all([page.waitForNavigation(), page.locator(".upload-form input[type=file]")
+      .setInputFiles({ name: bild, mimeType: "image/png", buffer: makePng() })]);
+    await openBoard(page);
+    await page.locator("#board .note-new").click();
+    await page.click(".CodeMirror");
+    await page.keyboard.press("Control+A");
+    const v = (r) => `relay/${user.username}/${r}`;
+    // ein Verweis auf eine Datei, die es nicht gibt, darf nicht auftauchen
+    await page.keyboard.insertText(`# ${titel}\n\n[A](${v(doc)}) ![P](${v(bild)}) [weg](${v("gibtsnicht.pdf")})`);
+    await Promise.all([page.waitForNavigation(), page.click("#note-save")]);
+
+    await page.click('[data-board-modus="netz"]');
+    const netz = page.locator("#board-netz");
+    await expect(netz.locator(".bn-datei")).toHaveCount(2);
+    await expect(netz.locator(".bn-kante-datei")).toHaveCount(2);
+    // Dokumente sind echte Links in die Dokument-Ansicht …
+    await expect(netz.locator("a.bn-datei", { hasText: doc })).toHaveAttribute("href", /\/edit\//);
+    // … Bilder oeffnen den Bild-Dialog
+    await netz.locator(".bn-datei", { hasText: bild }).click();
+    await expect(page.locator("#dlg-image")).toBeVisible();
+  });
+
+  test("F5 bleibt in der Ansicht; neuer Tab und neue Anmeldung starten in den Dateien", async ({ page, context }) => {
+    // gemerkt wird je Tab (sessionStorage, js/core/ansichten.js)
     await openBoard(page);
     await page.reload();
+    await waitAppReady(page);
+    await expect(page.locator(BOARD)).toBeVisible();
+    await expect(page.locator("#page")).toBeHidden();
+
+    const tab = await context.newPage();
+    await tab.goto(BASE_URL + "/");
+    await waitAppReady(tab);
+    await expect(tab.locator("#page")).toBeVisible();
+    await tab.close();
+
+    await logout(page);
+    await login(page, user.username, user.password);
     await waitAppReady(page);
     await expect(page.locator("#page")).toBeVisible();
     await expect(page.locator(BOARD)).toBeHidden();

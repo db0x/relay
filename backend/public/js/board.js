@@ -11,6 +11,7 @@
 import { setNoteStatus } from "./notes/status.js";
 import { showNotice } from "./core/dialogs.js";
 import { t } from "./core/i18n.js";
+import { initBoardNetz } from "./notes/board-netz.js";
 
 // config: { baseUrl, notes } — notes ist die Rueckgabe von initNotes()
 // (fuer invalidateNote/hideNoteTip); fehlt sie, laeuft das Board trotzdem.
@@ -163,4 +164,35 @@ export function initBoard(config) {
   }
 
   board.querySelectorAll(".board-card").forEach(setupCard);
+
+  // Darstellung Spalten | Netz (Knoepfe im Kopf, board.ejs). Gemerkt im
+  // Browser wie der Filter oben — die Wahl gilt fuer dieses Geraet.
+  var MODUS_KEY = "relay-board-modus";
+  var spalten = board.querySelector(".board-cols");
+  var netz = initBoardNetz({ baseUrl: baseUrl, notes: notes });
+  var modusKnoepfe = board.querySelectorAll("[data-board-modus]");
+  function setzeModus(modus) {
+    if (modus !== "netz") modus = "spalten";
+    modusKnoepfe.forEach(function (b) {
+      var an = b.dataset.boardModus === modus;
+      b.classList.toggle("active", an);
+      b.setAttribute("aria-pressed", an ? "true" : "false");
+    });
+    spalten.hidden = modus === "netz";
+    board.dataset.modus = modus;
+    try { localStorage.setItem(MODUS_KEY, modus); } catch (e) { /* gesperrt */ }
+    if (modus === "netz" && !board.hidden) netz.zeige();
+    else netz.verstecke();
+  }
+  modusKnoepfe.forEach(function (b) {
+    b.addEventListener("click", function () { setzeModus(b.dataset.boardModus); });
+  });
+  // Das Netz wird erst gezeichnet, wenn das Board zu sehen ist (es braucht
+  // die Breite) — und bei jedem Hinsehen frisch geladen.
+  document.addEventListener("relay:ansicht", function (e) {
+    if (e.detail && e.detail.id === "board" && board.dataset.modus === "netz") netz.zeige();
+  });
+  var gemerkt = null;
+  try { gemerkt = localStorage.getItem(MODUS_KEY); } catch (e) { /* gesperrt */ }
+  setzeModus(gemerkt);
 }

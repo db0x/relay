@@ -7,6 +7,9 @@
 //     frueherer eigener Seite unter /circle/) — sonst kaemen weiter
 //     Benachrichtigungen auf ein Geraet, auf dem niemand mehr angemeldet ist.
 //     Relay registriert keinen anderen Worker; alle duerfen gehen.
+// Die zuletzt offene Ansicht (js/core/ansichten.js) — wer sich in diesem
+// Tab neu anmeldet, beginnt wieder in den Dateien.
+try { sessionStorage.removeItem("relay.ansicht"); } catch (e) { /* gesperrt */ }
 try { indexedDB.deleteDatabase("circle-e2e"); } catch (e) { /* keine IndexedDB */ }
 // Rest des frueheren Relay-Chats (bis Ende 2026): sein Schluessel-Zwischenlager
 try { indexedDB.deleteDatabase("relay-chat"); } catch (e) { /* keine IndexedDB */ }

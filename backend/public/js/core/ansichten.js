@@ -2,16 +2,17 @@
 // zwischen Kopfleiste und Fusszeile; umgeschaltet wird ueber die Knoepfe der
 // Kopfleiste (data-ansicht="<id der Section>").
 //
-// Relay startet IMMER in den Dateien — welche Ansicht zuletzt offen war, wird
-// bewusst nicht gemerkt.
-//
-// Module, die frueher ein Fenster bekamen (Editor, Chat, Nachrichten),
-// bekommen ueber ansicht(id) dieselbe kleine Schnittstelle wie damals:
-// restore() = zeigen, minimize() = zurueck in die Dateien, isMinimized() =
-// gerade nicht zu sehen. So blieb ihr Code fast unveraendert.
+// Welche Ansicht offen ist, merkt sich der Tab (sessionStorage): F5 und die
+// Weiterleitung nach einem Formular-POST (Notiz im Board speichern ...)
+// fuehren dorthin zurueck. Ein neuer Tab oder eine neue Anmeldung startet in
+// den Dateien. Wiederhergestellt wird nur, was die Kopfleiste beim Laden
+// auch anbietet — die Ansicht "Dokument" z. B. nicht, ihr fehlt nach dem
+// Neuladen das Dokument.
 
 var START = "page";
+var MERK = "relay.ansicht";
 var aktiv = null;     // null bis initAnsichten(): der erste zeige() malt alles
+var vorher = null;    // Ansicht davor — dorthin fuehrt minimize() zurueck
 var rollStand = {};   // Rollposition je Ansicht: der Rollbereich <main> ist geteilt
 
 function flaeche() { return document.getElementById("ansichten"); }
@@ -23,6 +24,7 @@ export function zeige(id) {
   var main = flaeche();
   if (id === aktiv && !el.hidden) return;
   if (main && aktiv) rollStand[aktiv] = main.scrollTop;
+  if (aktiv && aktiv !== id) vorher = aktiv;
   document.querySelectorAll("#ansichten > .ansicht").forEach(function (a) {
     a.hidden = a.id !== id;
   });
@@ -34,6 +36,7 @@ export function zeige(id) {
   });
   aktiv = id;
   document.body.dataset.ansicht = id;
+  try { sessionStorage.setItem(MERK, id); } catch (e) { /* privat/gesperrt */ }
   if (main) main.scrollTop = rollStand[id] || 0;
   document.dispatchEvent(new CustomEvent("relay:ansicht", { detail: { id: id } }));
 }
@@ -44,7 +47,12 @@ export function aktiveAnsicht() { return aktiv || START; }
 export function ansicht(id) {
   return {
     restore: function () { zeige(id); },
-    minimize: function () { if (aktiv === id) zeige(START); },
+    // zurueck, woher man kam (Dokument aus dem Board geoeffnet -> Board),
+    // sofern die Kopfleiste diese Ansicht noch anbietet; sonst Dateien
+    minimize: function () {
+      if (aktiv !== id) return;
+      zeige(vorher && vorher !== id && angeboten(vorher) ? vorher : START);
+    },
     isMinimized: function () { return aktiveAnsicht() !== id; },
     toggle: function () { if (aktiv === id) zeige(START); else zeige(id); },
   };
@@ -65,5 +73,21 @@ export function initAnsichten() {
     e.preventDefault();
     zeige(knoepfe[n - 1].dataset.ansicht);
   });
-  zeige(START);
+  zeige(gemerkteAnsicht() || START);
+  // Vorab-Marke aus head.ejs: jetzt steht die richtige Ansicht, die Flaeche
+  // darf sichtbar werden
+  delete document.documentElement.dataset.ansichtVorab;
+}
+
+function gemerkteAnsicht() {
+  var id;
+  try { id = sessionStorage.getItem(MERK); } catch (e) { return null; }
+  return id && angeboten(id) ? id : null;
+}
+
+// Hat die Kopfleiste fuer diese Ansicht gerade einen sichtbaren Knopf?
+function angeboten(id) {
+  var knopf = document.querySelector('.relay-nav [data-ansicht="' + CSS.escape(id) + '"]');
+  var el = document.getElementById(id);
+  return !!(knopf && !knopf.hidden && el && el.classList.contains("ansicht"));
 }

@@ -43,5 +43,8 @@ export function initNotes() {
     bindNoteOpen: hover.bindNoteOpen,
     invalidateNote: hover.invalidateNote,
     hideNoteTip: hover.hideNoteTip,
+    // fuer das Board-Netz: Knoten ohne .note-open-Element dahinter
+    showNoteTip: hover.showNoteTip,
+    openNoteByPath: hover.openNoteByPath,
   };
 }

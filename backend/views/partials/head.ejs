@@ -24,6 +24,17 @@
   malen();
   mq.addEventListener("change", malen);
 })();</script>
+<%# Gemerkte Ansicht (js/core/ansichten.js, je Tab): steht dort etwas anderes
+    als die Dateien, haelt index.css die Ansichtsflaeche bis zum Umschalten
+    unsichtbar — sonst blitzten bei F5 kurz die Dateien auf, die der Server
+    sichtbar ausliefert. initAnsichten() nimmt die Marke wieder weg. %>
+<script nonce="<%= nonce %>">(function () {
+  try {
+    var a = sessionStorage.getItem("relay.ansicht");
+    if (a && a !== "page" && a !== "editor-win" && /^[a-z-]+$/.test(a))
+      document.documentElement.dataset.ansichtVorab = a;
+  } catch (e) { /* sessionStorage gesperrt */ }
+})();</script>
 <%# OHNE DIESE ZEILE gibt es keine Telefon-Ansicht: ein Telefon legt sonst eine
     980px breite Phantom-Leinwand an und zoomt sie herunter — Bootstraps
     Breakpoints saehen dann 980px und griffen nie.

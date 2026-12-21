@@ -15,7 +15,7 @@
 const { test, expect } = require("@playwright/test");
 const {
   ADMIN, login, logout, loginAsAdmin, createUser, uniqueName, waitAppReady, uploadFile, fileRow,
-  openMenuDialog,
+  openMenuDialog, createNote, openNote,
 } = require("./helpers/relay");
 const { BASE_URL } = require("./test-env");
 
@@ -132,6 +132,55 @@ test.describe("PDFs in der Voltage-Runtime", () => {
     expect(await page.evaluate(() => typeof window.voltage)).toBe("undefined");
     await fileRow(page, name).locator("a.fname").click();
     await expect(page.locator("#editor-win")).toBeVisible();
+  });
+});
+
+// Notiz als PDF (Knopf im Notizdialog): die Adresse endet auf .md.pdf, damit
+// Relays Weiche und Voltages Zuordnung (beide nach der Endung) sie als PDF
+// erkennen. Frueher endete sie auf .md — in Voltage ging sie dann mit "in
+// neuem Tab" per window.open in ein neues Electron-Fenster statt an die PDF-App.
+test.describe("Notiz als PDF", () => {
+  async function notizOeffnen(page) {
+    await loginAsAdmin(page);
+    const u = await createUser(page);
+    await logout(page);
+    await login(page, u.username, u.password);
+    await waitAppReady(page);
+    const titel = uniqueName("Export");
+    await createNote(page, titel);
+    await openNote(page, titel);
+    await expect(page.locator("#note-pdf")).toBeVisible();
+    return u;
+  }
+
+  test("in Voltage geht der Export an die Runtime — auch mit „in neuem Tab“", async ({ page, context }) => {
+    await stelleVoltageNach(page, true);
+    const u = await notizOeffnen(page);
+    await page.locator("#dlg-note .dialog-x").click();
+    await page.evaluate(() => { document.documentElement.dataset.docTab = "1"; });
+    const tabs = [];
+    context.on("page", (p) => tabs.push(p));
+    const titel = await page.locator(".note-open:visible").first().getAttribute("data-label");
+    await openNote(page, titel);
+    await page.click("#note-pdf");
+
+    await expect.poll(() => page.evaluate(() => window.__voltageAufrufe.length)).toBe(1);
+    const url = (await page.evaluate(() => window.__voltageAufrufe))[0];
+    expect(url.startsWith(`${BASE_URL}/edit/notepdf/${u.username}/`)).toBe(true);
+    expect(url).toMatch(/\.md\.pdf$/);
+    // kein neues Fenster, keine eingebettete Ansicht
+    expect(tabs).toHaveLength(0);
+    await expect(page.locator("#editor-win")).toBeHidden();
+  });
+
+  test("der Server nimmt die Adresse mit und ohne .pdf an", async ({ page }) => {
+    const u = await notizOeffnen(page);
+    const rel = await page.locator(".note-open:visible").first().getAttribute("data-rel");
+    const pfad = `/edit/notepdf/${u.username}/${rel.split("/").map(encodeURIComponent).join("/")}`;
+    // Ohne DocumentServer scheitert die Umwandlung — aber nicht am Pfad (404)
+    expect((await page.request.get(pfad + ".pdf", { maxRedirects: 0 })).status()).not.toBe(404);
+    expect((await page.request.get(pfad, { maxRedirects: 0 })).status()).not.toBe(404);
+    expect((await page.request.get(pfad + "x.pdf", { maxRedirects: 0 })).status()).toBe(404);
   });
 });
 
