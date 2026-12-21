@@ -5,7 +5,7 @@
 // circle and may start a chat with anyone else; there are no requests.
 //
 // chats.json (next to users.json) holds the chats: members, name, how far
-// each member has read. The messages of a chat live in messages/<id>.jsonl,
+// each member has received (got) and read. The messages of a chat live in messages/<id>.jsonl,
 // one line per message, only ever appended to - a crash costs at most the
 // line being written, never the history. Deleting a message appends a line
 // that says so; the file is rewritten without it on the next sweep.
@@ -204,7 +204,7 @@ function newChat(kind, members, name, by) {
   let id;
   do id = crypto.randomBytes(8).toString('hex'); while (d.chats[id]);
   const now = Date.now();
-  const chat = { id, kind, name, members, by, created: now, last: now, seq: 0, read: {} };
+  const chat = { id, kind, name, members, by, created: now, last: now, seq: 0, read: {}, got: {} };
   d.chats[id] = chat;
   save();
   return chat;
@@ -229,7 +229,7 @@ export function addMembers(me, id, others, exists) {
   chat.members.push(...fresh);
   // Newcomers have read nothing - but what was said before they came was not
   // encrypted for them, so it does not count as unread either.
-  for (const k of fresh) chat.read[k] = chat.seq;
+  for (const k of fresh) { chat.read[k] = chat.seq; (chat.got ||= {})[k] = chat.seq; }
   return system(chat, me, { t: 'added', who: fresh });
 }
 
@@ -242,6 +242,7 @@ export function leave(me, id) {
   if (chat.kind !== 'group') fail('chat.err.notGroup');
   chat.members = chat.members.filter(k => k !== me);
   delete chat.read[me];
+  if (chat.got) delete chat.got[me];
   if (!chat.members.length) { drop(id); return null; }
   return system(chat, me, { t: 'left' });
 }
@@ -328,6 +329,25 @@ export function markRead(me, id, seq) {
   return true;
 }
 
+/**
+ * Everything up to `seq` has reached a device of `me` - the second tick.
+ * True if that moved anything. Reading counts as receiving: see gotOf().
+ */
+export function markGot(me, id, seq) {
+  const chat = memberChat(me, id);
+  log(id);
+  const upTo = Math.min(Number(seq) || 0, chat.seq || 0);
+  if (upTo <= gotOf(chat, me)) return false;
+  (chat.got ||= {})[me] = upTo;
+  save();
+  return true;
+}
+
+/** How far `key` has received a chat; what was read was received too. */
+export function gotOf(chat, key) {
+  return Math.max(chat.got?.[key] || 0, chat.read[key] || 0);
+}
+
 /** Messages from others that `me` has not seen yet. */
 export function unread(me, chat) {
   const since = chat.read[me] || 0;
@@ -371,6 +391,7 @@ export function forgetAccount(name) {
     if (chat.kind === 'direct') { drop(chat.id); continue; }
     chat.members = chat.members.filter(k => k !== me);
     delete chat.read[me];
+    if (chat.got) delete chat.got[me];
     if (!chat.members.length) drop(chat.id);
     else system(chat, me, { t: 'gone' });
   }

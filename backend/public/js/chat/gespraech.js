@@ -218,9 +218,6 @@ function verlaufMalen(chat) {
   const pending = [...state.pending.entries()].filter(([, p]) => p.chat === chat.id)
     .map(([ref, p]) => ({ ref, pending: true, failed: p.failed, at: p.at, from: state.me.handle, text: p.text }));
   const items = [...l.entries, ...pending];
-  const me = state.me.handle;
-  // Die neueste eigene Nachricht, die raus ist: sie traegt das "Gesehen".
-  const lastMine = [...l.entries].reverse().find((e) => e.from === me && !e.sys && !e.deleted);
 
   let prev = null;
   let lastAt = null;
@@ -237,7 +234,7 @@ function verlaufMalen(chat) {
     const joins = (a, b) => a && b && !a.sys && !b.sys && a.from === b.from && b.at - a.at < RUN_MS && gleicherTag(a.at, b.at);
     const first = !joins(prev, e);
     const last = !joins(e, next);
-    frag.append(nachricht(chat, e, { first, last, seen: e === lastMine ? gesehen(chat, e) : null }));
+    frag.append(nachricht(chat, e, { first, last }));
     prev = e;
   }
   log.replaceChildren(frag);
@@ -246,16 +243,24 @@ function verlaufMalen(chat) {
   if (l.loaded) markRead();
 }
 
-/** "Gesehen" unter meiner neuesten Nachricht: zu zweit ja/nein, in Gruppen wie viele. */
-function gesehen(chat, e) {
+/**
+ * Wie weit eine eigene Nachricht ist: gesendet (ein Haken), bei allen anderen
+ * angekommen (zwei) oder von allen gelesen (zwei gruene). In Gruppen sagt der
+ * Tooltip, wie viele schon gelesen haben.
+ */
+export function haken(chat, e) {
   const others = chat.members.filter((x) => x !== state.me.handle);
-  const n = others.filter((x) => (chat.read?.[x] || 0) >= e.seq).length;
-  if (!n) return null;
-  if (chat.kind === "direct") return t("chat.seen");
-  return n === others.length ? t("chat.seenAll") : t("chat.seenBy", { n: n });
+  const read = others.filter((x) => (chat.read?.[x] || 0) >= e.seq).length;
+  const got = others.filter((x) => Math.max(chat.got?.[x] || 0, chat.read?.[x] || 0) >= e.seq).length;
+  let stufe = "sent";
+  if (read === others.length) stufe = "read";
+  else if (got === others.length) stufe = "got";
+  let tip = t("chat.tick." + stufe);
+  if (chat.kind === "group" && stufe !== "read" && read) tip += " · " + t("chat.seenBy", { n: read });
+  return h("span.chat-haken.chat-haken-" + stufe, { role: "img", "aria-label": tip, dataset: { tip } });
 }
 
-function nachricht(chat, e, { first, last, seen }) {
+function nachricht(chat, e, { first, last }) {
   const mine = e.from === state.me.handle;
   const cls = ["chat-msg", mine ? "chat-msg-mine" : "chat-msg-theirs", first && "chat-msg-first", last && "chat-msg-last",
     e.pending && "chat-msg-pending", e.failed && "chat-msg-failed",
@@ -273,8 +278,8 @@ function nachricht(chat, e, { first, last, seen }) {
   const el = h("div." + cls, { dataset: e.pending ? { ref: e.ref } : { seq: e.seq } },
     chat.kind === "group" && !mine && first ? absender(e.from) : null,
     h("div.chat-bubble" + (big ? ".chat-bubble-big" : ""), body,
-      h("span.chat-meta", uhrzeit(e.at), status ? h("span.chat-status", " · " + status) : null)),
-    seen && last ? h("div.chat-seen", seen) : null);
+      h("span.chat-meta", uhrzeit(e.at), status ? h("span.chat-status", " · " + status) : null,
+        mine && !e.pending && !e.deleted ? haken(chat, e) : null)));
   if (selected === e.seq && !e.pending) el.append(aktionen(chat, e, mine));
   return el;
 }

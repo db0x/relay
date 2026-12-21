@@ -108,11 +108,15 @@ function entryView(e) {
 
 function chatView(chat, me) {
   const read = {};
-  for (const k of chat.members) { const h = handleOf(k); if (h) read[h] = chat.read[k] || 0; }
+  const got = {};
+  for (const k of chat.members) {
+    const h = handleOf(k);
+    if (h) { read[h] = chat.read[k] || 0; got[h] = chats.gotOf(chat, k); }
+  }
   return {
     id: chat.id, kind: chat.kind, name: chat.name,
     members: chat.members.map(handleOf).filter(Boolean),
-    seq: chat.seq || 0, read,
+    seq: chat.seq || 0, read, got,
     unread: chats.unread(me, chat),
     last: entryView(chats.lastEntry(chat.id)),
     at: chat.last || chat.created
@@ -128,7 +132,12 @@ function pushChat(chat) {
 
 function pushEntry(chat, entry, extra = {}) {
   const msg = { t: 'msg', chat: chat.id, msg: entryView(entry) };
-  for (const c of conns.values()) if (chat.members.includes(c.key)) send(c.ws, { ...msg, ...extra(c) });
+  for (const c of conns.values()) {
+    if (!chat.members.includes(c.key)) continue;
+    send(c.ws, { ...msg, ...extra(c) });
+    // Reached an open connection of theirs: delivered (the second tick).
+    if (c.ws.readyState === 1) chats.markGot(c.key, chat.id, entry.seq);
+  }
   pushChat(chat);
 }
 
@@ -259,6 +268,9 @@ export function attach(wss) {
     const c = { ws, key: session.user, idle: false };
     conns.set(connId, c);
     const user = getUser(c.key);
+    // Coming online receives everything written meanwhile: the senders see
+    // their second tick (after the greeting, which carries the new marks too).
+    const received = chats.chatsOf(c.key).filter(ch => chats.markGot(c.key, ch.id, ch.seq));
     send(ws, {
       t: 'hello', version: VERSION, keepDays: chats.KEEP_DAYS, textMax: chats.TEXT_MAX, groupMax: chats.GROUP_MAX,
       me: {
@@ -269,6 +281,7 @@ export function attach(wss) {
       members: membersView(),
       chats: chats.chatsOf(c.key).map(ch => chatView(ch, c.key))
     });
+    for (const ch of received) pushChat(ch);
     checkMembers();
 
     ws.on('message', (raw) => {

@@ -66,11 +66,28 @@ try {
   assert.equal(unread.chat.last.seq, got.msg.seq);
   step('message: encrypted in the sender, opened by the recipient only, counted as unread');
 
+  await anna.ws.next('chat', m => m.chat.id === dm && m.chat.got[ben.handle] === got.msg.seq && m.chat.read[ben.handle] < got.msg.seq);
+  step('delivered: the message reached a device of the recipient - the writer sees two ticks');
+
   ben.ws.send({ t: 'read', chat: dm, seq: got.msg.seq });
   const seen = await anna.ws.next('chat', m => m.chat.id === dm && m.chat.read[ben.handle] === got.msg.seq);
   assert.equal(seen.chat.unread, 0);
   await ben.ws.next('chat', m => m.chat.id === dm && m.chat.unread === 0);
   step('read marker: the reader\'s count drops, the writer sees "seen"');
+
+  // Offline: one tick only, the second comes when the recipient is back.
+  ben.ws.close();
+  await anna.ws.next('members', m => m.members.some(x => x.handle === ben.handle && !x.online));
+  await send(anna, dm, 'Bist du da?', [anna, ben]);
+  const away = await anna.ws.next('msg', m => m.chat === dm && m.ref === 'r-Bist du da');
+  const onlyOne = await anna.ws.next('chat', m => m.chat.id === dm && m.chat.seq === away.msg.seq);
+  assert.ok(onlyOne.chat.got[ben.handle] < away.msg.seq, 'not delivered while offline');
+  ben.ws = await connect(base, ben.who);
+  assert.equal(ben.ws.hello.chats.find(c => c.id === dm).got[ben.handle], away.msg.seq);
+  await anna.ws.next('chat', m => m.chat.id === dm && m.chat.got[ben.handle] === away.msg.seq);
+  ben.ws.send({ t: 'read', chat: dm, seq: away.msg.seq });
+  await anna.ws.next('chat', m => m.chat.id === dm && m.chat.read[ben.handle] === away.msg.seq);
+  step('delivered later: coming back online delivers what waited - the writer\'s second tick');
 
   ben.ws.send({ t: 'typing', chat: dm });
   assert.equal((await anna.ws.next('typing')).from, ben.handle);

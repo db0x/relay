@@ -125,7 +125,7 @@ test.describe("circle: Zugang", () => {
 });
 
 test.describe("circle: Chat-Ansicht", () => {
-  test("zwei Nutzer schreiben sich — Zaehler am Knopf, gelesen erst beim Hinsehen",
+  test("zwei Nutzer schreiben sich — Zaehler am Knopf, Haken, gelesen erst beim Hinsehen",
     async ({ browser, page }) => {
       const { anna, ben } = await zweiNutzer(page);
 
@@ -137,7 +137,7 @@ test.describe("circle: Chat-Ansicht", () => {
       await schreiben(A.page, "Hallo Ben");
       await B.page.locator(".chat-row").first().click();
       await expect(B.page.locator(".chat-msg-theirs .chat-text")).toHaveText("Hallo Ben");
-      await expect(A.page.locator(".chat-seen")).toHaveText("Gesehen");
+      await expect(A.page.locator(".chat-msg-mine .chat-haken-read")).toHaveCount(1);
 
       // Anna wechselt in die Dateien; Bens Antwort darf NICHT als gelesen gelten
       await A.page.click("#page-toggle");
@@ -146,13 +146,15 @@ test.describe("circle: Chat-Ansicht", () => {
       await expect(zaehler(A.page)).toHaveText("1");
       await A.page.waitForTimeout(1500);
       await expect(zaehler(A.page), "ungesehen bleibt es ungelesen").toHaveText("1");
-      await expect(B.page.locator(".chat-seen")).toHaveCount(0);
+      // angekommen (zwei Haken), aber nicht gelesen (nicht gruen)
+      await expect(B.page.locator(".chat-msg-mine .chat-haken-got")).toHaveCount(1);
+      await expect(B.page.locator(".chat-msg-mine .chat-haken-read")).toHaveCount(0);
 
       // zurueck in den Chat = hinsehen
       await A.page.click("#chat-toggle");
       await expect(A.page.locator(".chat-msg-theirs .chat-text").last()).toHaveText("Hallo Anna");
       await expect(zaehler(A.page)).toBeHidden();
-      await expect(B.page.locator(".chat-seen")).toHaveText("Gesehen");
+      await expect(B.page.locator(".chat-msg-mine .chat-haken-read")).toHaveCount(1);
 
       // Beide sehen denselben Sicherheitscode
       const code = async (p) => {

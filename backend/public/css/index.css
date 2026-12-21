@@ -1824,7 +1824,18 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
   opacity:1;background:#fef2f2;color:#991b1b;outline:1px solid #f3caca;cursor:pointer;
 }
 .chat-msg-selected .chat-bubble{box-shadow:0 0 0 2px var(--fl-0),0 0 0 4px rgba(37,99,235,.45)}
-.chat-seen{margin:2px 4px 0;font-size:.7rem;color:var(--muted)}
+/* Haken an eigenen Nachrichten: einer = gesendet, zwei = angekommen, zwei gruene = gelesen */
+.chat-haken{
+  display:inline-block;width:1.45em;height:1.45em;margin:-.2em -.2em -.2em .25em;vertical-align:-.4em;
+  background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat;
+  --ico:url(../img/ui/haken.svg);
+}
+.chat-haken-got,.chat-haken-read{--ico:url(../img/ui/haken-doppelt.svg)}
+.chat-haken-read{background:#22c55e}
+/* Auf der blauen Blase traegt ein helleres Gruen, die Zeit daneben ist abgeblendet */
+.chat-msg-mine .chat-bubble:not(.chat-bubble-big) .chat-haken-read{background:#86efac}
+.chat-meta:has(.chat-haken-read){opacity:1}
+.chat-meta:has(.chat-haken-read) > :not(.chat-haken){opacity:.72}
 .chat-msg-actions{display:flex;gap:6px;margin-top:5px}
 
 .chat-typing{min-height:1.3em;padding:0 18px;font-size:.75rem;color:var(--muted);font-style:italic}
