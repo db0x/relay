@@ -47,8 +47,9 @@ async function loginAsAdmin(page) {
   await desktopAufraeumen(page);
 }
 
-// Relay startet immer in der Ansicht "Dateien" (js/core/ansichten.js) — es
-// wird nichts mehr je Nutzer gemerkt. Trotzdem nach jedem Admin-Login auf
+// Nach einer Anmeldung startet Relay in der Ansicht "Dateien" — gemerkt wird
+// die Ansicht nur je Tab und nur bis zum Abmelden (js/core/ansichten.js,
+// js/account/circle-bye.js). Trotzdem nach jedem Admin-Login auf
 // einen definierten Stand warten: Modul gebunden, Dateien zu sehen.
 async function desktopAufraeumen(page) {
   await waitAppReady(page);

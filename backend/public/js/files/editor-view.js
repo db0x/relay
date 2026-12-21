@@ -75,7 +75,8 @@ function istDokument(href) {
 }
 
 // Alles, was Euro-Office oeffnet: die Dokument-Endungen und das Notiz-PDF
-// (/edit/notepdf/... endet auf .md, wird aber als PDF im Viewer gezeigt).
+// (/edit/notepdf/...md.pdf — endet inzwischen selbst auf .pdf und ist damit
+// auch ein "Dokument"; die Pruefung hier faengt die alte Form ohne .pdf).
 // Danach richtet sich die Wahl "Dokumente in neuem Tab" (core/doktab.js).
 function istEuroOffice(href) {
   if (istDokument(href)) return true;
@@ -278,7 +279,7 @@ async function schliesse(danach) {
   offen = null;
   schliesstGerade = false;
 
-  if (win) win.minimize();   // zurueck in die Dateien
+  if (win) win.minimize();   // zurueck, woher man kam (sonst Dateien)
   zeigeUmschalter(false);
   // Zuruecksetzen, damit beim naechsten Oeffnen nicht kurz das Symbol des
   // VORIGEN Dokuments steht, bevor das neue gesetzt ist.

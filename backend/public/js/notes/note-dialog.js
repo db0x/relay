@@ -393,7 +393,10 @@ export function initNoteDialog(baseUrl) {
     // PDF-Export nur fuer gespeicherte Notizen: die Save-Action traegt owner/rel.
     // Ziel liegt unter /edit/, damit Voltage den Euro-Office-Kontext erkennt.
     noteExportUrl = action.indexOf("/notes/save/") !== -1
-      ? action.replace("/notes/save/", "/edit/notepdf/") : null;
+      // ".pdf" hinten dran: die Adresse soll schon an ihrer Endung als PDF
+      // erkennbar sein — fuer "in neuem Tab" und Voltages Weiterleitung an
+      // die PDF-App (routes/notes.js, /edit/notepdf)
+      ? action.replace("/notes/save/", "/edit/notepdf/") + ".pdf" : null;
     if (noteCM) {
       noteCM.setValue(content);
       noteCM.setOption("readOnly", canEdit ? false : "nocursor");

@@ -165,14 +165,16 @@ router.post("/notes/status", loginRequired, express.json(), (req, res) => {
 // sie koennen nicht zurueckverweisen.
 const NETZ_VERWEIS = /!?\[((?:[^\]\\]|\\.)*)\]\(relay\/([^)\s]+)\)/g;
 
-function verweiseIn(text) {
+// mitDateien: auch Verweise auf Dokumente und Bilder (Board-Netz) — sonst
+// nur Notizen (Dialog-Netz).
+function verweiseIn(text, mitDateien) {
   const out = [];
   for (const m of String(text).matchAll(NETZ_VERWEIS)) {
     let teile;
     try { teile = m[2].split("/").map(decodeURIComponent); } catch (e) { continue; }
     const owner = teile.shift();
     const rel = teile.join("/");
-    if (owner && rel && /\.md$/i.test(rel)) out.push({ owner, rel, label: m[1] });
+    if (owner && rel && (mitDateien || /\.md$/i.test(rel))) out.push({ owner, rel, label: m[1] });
   }
   return out;
 }
@@ -190,6 +192,77 @@ function erreichbareNotizen(me) {
   return map;
 }
 
+// Ein Knoten des Netzes, wie ihn Dialog-Netz und Board-Netz zeichnen.
+function netzKnoten(me, o, r) {
+  const m = notemeta.get(o, r);
+  const u = o === me ? null : users.get(o);
+  return {
+    owner: o, rel: r,
+    label: m.title || labelFromName(r),
+    color: m.color || "", dark: notemeta.isDark(m.color),
+    status: notemeta.normalizeStatus(m.status),
+    // Bei fremden Notizen steht der Besitzer am Knoten — mit Bild, wenn er
+    // eines hat (sonst zeichnet die Anzeige seinen Anfangsbuchstaben).
+    fremd: o !== me, von: u ? u.display_name : o,
+    hatBild: o !== me && avatars.has(o),
+  };
+}
+
+// Das GANZE Netz fuer die Netz-Ansicht des Boards: alle erreichbaren Notizen
+// als Knoten, jeder Verweis zwischen zwei davon als Kante [von, nach]
+// (Indizes in knoten). Verweise auf Unerreichbares fallen weg — anders als
+// im Dialog-Netz gibt es hier keine "toten" Knoten: ohne Mitte haetten sie
+// keinen Bezug, und sie verrieten nur, dass es dort etwas gibt.
+//
+// Verlinkte Dokumente und Bilder kommen als Knoten mit datei:true dazu —
+// nur solche, auf die mindestens eine Notiz verweist und die der Betrachter
+// selbst oeffnen darf. Sie sind Blaetter: von ihnen geht nichts aus.
+router.get("/notes/netz-alle", loginRequired, (req, res) => {
+  const me = req.session.user;
+  const erreichbar = erreichbareNotizen(me);
+  const index = new Map();
+  const knoten = [];
+  const texte = [];
+  for (const [k, n] of erreichbar) {
+    let text;
+    try { text = fs.readFileSync(pathFor(n.owner, n.rel), "utf8"); } catch (e) { continue; }
+    index.set(k, knoten.length);
+    knoten.push(netzKnoten(me, n.owner, n.rel));
+    texte.push(text);
+  }
+  const kanten = [];
+  const gesehen = new Set();
+  // Datei-Ziel einmal pruefen und als Knoten anlegen; null = nicht zeigen
+  const dateiKnoten = (o, r) => {
+    const k = `${o}/${r}`;
+    if (index.has(k)) return index.get(k);
+    let ok = false;
+    try { ok = !!accessFor(me, o, r) && fs.statSync(pathFor(o, r)).isFile(); } catch (e) { ok = false; }
+    index.set(k, ok ? knoten.length : null);
+    if (!ok) return null;
+    const u = o === me ? null : users.get(o);
+    knoten.push({
+      datei: true, owner: o, rel: r, label: path.basename(r),
+      fremd: o !== me, von: u ? u.display_name : o,
+    });
+    return knoten.length - 1;
+  };
+  texte.forEach((text, von) => {
+    if (text.indexOf("(relay/") === -1) return;   // billiger Vorfilter
+    for (const v of verweiseIn(text, true)) {
+      let nach = index.get(`${v.owner}/${v.rel}`);
+      if (nach === undefined && !/\.md$/i.test(v.rel)) nach = dateiKnoten(v.owner, v.rel);
+      if (nach === undefined || nach === null || nach === von) continue;
+      const k = von + ">" + nach;
+      if (gesehen.has(k)) continue;
+      gesehen.add(k);
+      kanten.push([von, nach]);
+    }
+  });
+  res.set("Cache-Control", "no-store");
+  res.json({ knoten, kanten });
+});
+
 router.get("/notes/netz/:owner/*", loginRequired, (req, res) => {
   const me = req.session.user;
   const owner = req.params.owner, fid = req.params[0];
@@ -201,20 +274,7 @@ router.get("/notes/netz/:owner/*", loginRequired, (req, res) => {
   const mitte = schluessel(owner, fid);
   const erreichbar = erreichbareNotizen(me);
 
-  const knoten = (o, r) => {
-    const m = notemeta.get(o, r);
-    const u = o === me ? null : users.get(o);
-    return {
-      owner: o, rel: r,
-      label: m.title || labelFromName(r),
-      color: m.color || "", dark: notemeta.isDark(m.color),
-      status: notemeta.normalizeStatus(m.status),
-      // Bei fremden Notizen steht der Besitzer am Knoten — mit Bild, wenn er
-      // eines hat (sonst zeichnet die Anzeige seinen Anfangsbuchstaben).
-      fremd: o !== me, von: u ? u.display_name : o,
-      hatBild: o !== me && avatars.has(o),
-    };
-  };
+  const knoten = (o, r) => netzKnoten(me, o, r);
 
   // ausgehend
   const raus = [], tot = [];
@@ -523,8 +583,14 @@ router.get("/notes/pdf-file/:id", (req, res) => {
 // Besitzer und Freigaben (auch nur-lesen) duerfen das. Der Pfad liegt bewusst
 // unter /edit/, damit die Wrapper-App (Voltage) den Euro-Office-Kontext erkennt
 // und ihren "Zurueck zur Liste"-Knopf zeigt (wie beim normalen Datei-Oeffnen).
+// Die Adresse traegt hinter dem Notizpfad ein ".pdf" (…/notiz.md.pdf): wer
+// sie nur von aussen ansieht, erkennt daran ein PDF — Relays eigene Weiche
+// (js/files/editor-view.js, istDokument) ebenso wie Voltage, das die App fuer
+// ein Dokument allein nach der Endung des letzten Pfadstuecks waehlt. Ohne
+// das Anhaengsel endete sie auf .md, und "in neuem Tab" bzw. die Voltage-
+// Weiterleitung griffen nicht. Die alte Form ohne .pdf bleibt gueltig.
 router.get("/edit/notepdf/:owner/*", loginRequired, async (req, res) => {
-  const owner = req.params.owner, fid = req.params[0];
+  const owner = req.params.owner, fid = req.params[0].replace(/(\.md)\.pdf$/i, "$1");
   if (!accessFor(req.session.user, owner, fid)) return res.sendStatus(404);
   let md;
   try { md = fs.readFileSync(pathFor(owner, fid), "utf8"); } catch (e) { return res.sendStatus(404); }

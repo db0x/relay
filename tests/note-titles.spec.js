@@ -83,6 +83,8 @@ test.describe("Notiz-Titel mit Sonderzeichen", () => {
     await expect(boardKarte(page, before)).toHaveCount(0);
     await page.goto("/?p=Notizen");
     await waitAppReady(page);
+    // die Ansicht ist je Tab gemerkt — wir kommen aus dem Board
+    await zeigeAnsicht(page, "page");
     await expect(fileRow(page, after)).toBeVisible();
   });
 

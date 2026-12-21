@@ -63,6 +63,23 @@
 .relay-nav .nav-link:hover{background:var(--bs-secondary-bg);color:var(--bs-body-color)}
 .relay-nav .nav-link.active{background:var(--bs-primary-bg-subtle);color:var(--bs-primary-text-emphasis)}
 .relay-nav .nav-link[hidden]{display:none}
+/* F5 in einer anderen Ansicht als den Dateien (Marke data-ansicht-vorab aus
+   head.ejs, bis js/core/ansichten.js umgeschaltet hat): die Flaeche bleibt
+   leer statt kurz die Dateien zu zeigen, und die Kopfleiste markiert gleich
+   die richtige Ansicht. Sicherheitsnetz: laeuft das Skript nicht, wird die
+   Flaeche nach 1,5s trotzdem sichtbar. */
+@keyframes ansicht-vorab-frei{to{visibility:visible}}
+[data-ansicht-vorab] .relay-ansichten{
+  visibility:hidden;animation:ansicht-vorab-frei 0s 1.5s forwards;
+}
+[data-ansicht-vorab=media] .relay-ansichten{background:#0f171e}
+[data-ansicht-vorab] .relay-nav .nav-link{transition:none}
+[data-ansicht-vorab] .relay-nav .nav-link.active{background:none;color:var(--bs-secondary-color)}
+[data-ansicht-vorab=board] #board-toggle,
+[data-ansicht-vorab=media] #media-toggle,
+[data-ansicht-vorab=chat] #chat-toggle{
+  background:var(--bs-primary-bg-subtle);color:var(--bs-primary-text-emphasis);
+}
 /* Der Dokument-Knopf traegt den Dateinamen — lang wird gekuerzt */
 #editor-toggle .relay-nav-text{max-width:14rem;overflow:hidden;text-overflow:ellipsis}
 /* Ungelesen-Zaehler am Chat-Knopf (js/chat/hinweise.js) */
@@ -545,22 +562,39 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
   margin-top:var(--page-gap);
 }
 .board-col{
+  /* Statusfarbe der Spalte — dieselben Toene wie .badge-status-* */
+  --col-accent:#4f7fd9;--col-chip-bg:#e8f0fe;--col-chip-fg:#1a4fa0;
   display:flex;flex-direction:column;min-width:0;
-  border:1px solid var(--line-soft);border-radius:var(--radius-sm);
-  background:var(--bs-tertiary-bg);transition:background .12s ease,border-color .12s ease;
+  /* Seite ist --bs-tertiary-bg: die Spalte hebt sich als Karte davon ab,
+     die farbige Oberkante sagt, welcher Stand es ist */
+  border:1px solid var(--line);border-top:3px solid var(--col-accent);
+  border-radius:var(--radius-sm);background:var(--card);
+  box-shadow:0 1px 2px rgba(16,24,40,.04);
+  transition:background .12s ease,border-color .12s ease,box-shadow .12s ease;
 }
-/* Spalte unter dem Zeiger waehrend des Ziehens */
-.board-col-over{background:var(--bs-primary-bg-subtle);border-color:var(--brand)}
+.board-col[data-status="wip"]{--col-accent:#8b5cf6;--col-chip-bg:#ede9fe;--col-chip-fg:#5b21b6}
+.board-col[data-status="closed"]{--col-accent:#22a05a;--col-chip-bg:#e7f6ec;--col-chip-fg:#166534}
+/* Spalte unter dem Zeiger waehrend des Ziehens: im eigenen Statuston */
+.board-col-over{
+  background:color-mix(in srgb,var(--col-accent) 7%,var(--card));
+  border-color:var(--col-accent);
+  box-shadow:0 0 0 1px var(--col-accent);
+}
 .board-col-head{
-  display:flex;align-items:center;gap:.4em;margin:0;
-  padding:.5rem .6rem;border-bottom:1px solid var(--line-soft);
+  display:flex;align-items:center;gap:.5em;margin:0;
+  padding:.5rem .65rem;border-bottom:1px solid var(--line);
   font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;
-  color:var(--muted);font-weight:600;
+  color:var(--ink);font-weight:600;
 }
-.board-col-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* kleiner Punkt vor dem Titel, wiederholt die Kantenfarbe */
+.board-col-head::before{
+  content:"";flex:0 0 auto;width:.55em;height:.55em;border-radius:50%;
+  background:var(--col-accent);
+}
+.board-col-title,.board-netz-allein-titel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board-col-count{
-  flex:0 0 auto;min-width:1.5em;padding:.05em .4em;border-radius:999px;
-  background:var(--line-soft);color:var(--muted);text-align:center;
+  flex:0 0 auto;min-width:1.6em;padding:.05em .45em;border-radius:999px;
+  background:var(--col-chip-bg);color:var(--col-chip-fg);text-align:center;
 }
 /* Ablageflaeche: waechst mit, hat aber immer Platz fuer eine Karte */
 .board-drop{
@@ -599,6 +633,92 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
   margin:auto;padding:.4rem;color:var(--muted);font-size:.78rem;
   text-align:center;pointer-events:none;
 }
+.board-cols[hidden]{display:none}
+
+/* --- Board als Netz (js/notes/board-netz.js) ----------------------------
+   Alle Notizen mit ihren Verweisen. Die Lage setzt JS in Pixeln (Mittelpunkt,
+   zentriert per translate); Kanten als SVG darunter. Der Stand jeder Notiz
+   steht als Punkt in der Farbe ihrer Spalte am Knoten. */
+.board-netz{margin-top:var(--page-gap);display:flex;flex-direction:column;gap:var(--page-gap)}
+.board-netz[hidden]{display:none}
+.board-netz-flaeche{
+  position:relative;min-height:320px;overflow:hidden;
+  cursor:grab;touch-action:none;user-select:none;
+  border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--card);
+  box-shadow:0 1px 2px rgba(16,24,40,.04);
+  /* feines Punktraster: Flaeche zum Anordnen, nicht Liste */
+  background-image:radial-gradient(circle,color-mix(in srgb,var(--line) 70%,transparent) 1px,transparent 1.2px);
+  background-size:18px 18px;
+}
+.board-netz-flaeche.bn-zieht{cursor:grabbing}
+/* Buehne: wird als Ganzes verschoben und skaliert (Ursprung oben links) */
+.board-netz-buehne{position:absolute;top:0;left:0;transform-origin:0 0}
+.board-netz-kanten{position:absolute;top:0;left:0;pointer-events:none;overflow:visible}
+/* Zoom-Knoepfe schweben oben rechts ueber dem Netz */
+.bn-zoom{position:absolute;top:.5rem;right:.5rem;z-index:3;cursor:default;box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.bn-zoom[hidden]{display:none}
+.bn-zoom .btn{min-width:2rem;background:var(--card)}
+.bn-zoom .btn:hover{background:var(--bs-secondary-bg);color:var(--ink)}
+/* stark verkleinert: Linien kraeftiger, damit das Netz noch lesbar bleibt */
+.bn-klein .bn-kante{stroke-width:2.4}
+.board-netz-kanten marker path{fill:var(--bs-secondary-color);fill:context-stroke}
+.board-netz-lage{position:relative}
+.board-netz-buehne .bn-knoten{cursor:pointer}
+.board-netz-leer{
+  position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:1rem 12%;
+  text-align:center;color:var(--muted);font-size:.9rem;line-height:1.5;
+}
+.board-netz-leer[hidden]{display:none}
+.bn-kante{
+  stroke:color-mix(in srgb,var(--bs-secondary-color) 55%,transparent);stroke-width:1.4;
+  transition:opacity .12s ease,stroke .12s ease;
+}
+.bn-kante-beide{stroke:color-mix(in srgb,var(--brand) 60%,transparent);stroke-width:1.8}
+/* Verweis auf ein Dokument/Bild: gestrichelt — die Datei verweist nicht zurueck */
+.bn-kante-datei{stroke-dasharray:4 4}
+
+.bn-knoten{
+  /* Statusfarben wie die Spalten (.board-col) */
+  --bn-status:#4f7fd9;
+  position:absolute;width:156px;height:34px;transform:translate(-50%,-50%);
+  display:flex;align-items:center;gap:.4rem;padding:0 .55rem 0 .4rem;
+  border:1px solid var(--line);border-radius:999px;background:var(--card);
+  font:inherit;font-size:.8rem;color:var(--ink);text-align:left;cursor:pointer;
+  box-shadow:0 1px 3px rgba(16,24,40,.08);
+  transition:border-color .12s ease,box-shadow .12s ease,opacity .12s ease;
+}
+.bn-knoten[data-status="wip"]{--bn-status:#8b5cf6}
+.bn-knoten[data-status="closed"]{--bn-status:#22a05a}
+/* verlinkte Datei: eckig statt Pille, ohne Status, Fliesstext-Link entschaerft */
+.bn-knoten.bn-datei{
+  border-radius:8px;border-style:dashed;background:var(--fl-1);color:var(--ink);
+  text-decoration:none;box-shadow:none;
+}
+.bn-knoten.bn-datei .bn-ico{width:20px;height:20px;object-fit:contain}
+.bn-knoten:hover{border-color:var(--brand);box-shadow:0 4px 14px rgba(16,24,40,.12)}
+.bn-knoten:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.bn-ico{display:block;flex:0 0 auto;width:22px;height:22px;pointer-events:none}
+.bn-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bn-knoten .person-av{flex:0 0 auto}
+.bn-status{flex:0 0 auto;width:.5rem;height:.5rem;border-radius:50%;background:var(--bn-status)}
+/* Erledigtes tritt etwas zurueck, wie auf dem Board */
+.bn-knoten[data-status="closed"] .bn-label{color:var(--muted)}
+
+/* Fokus: Knoten + Nachbarn + ihre Kanten kraeftig, der Rest blass */
+.bn-fokus .bn-knoten:not(.bn-nah){opacity:.35}
+.bn-fokus .bn-kante:not(.bn-nah){opacity:.15}
+.bn-fokus .bn-kante.bn-nah{stroke:var(--brand);stroke-width:2}
+.bn-knoten.bn-selbst{border-color:var(--brand)}
+
+/* Leiste der Notizen ohne Verweis: Knoten im Fluss statt frei */
+.board-netz-allein{
+  --col-accent:var(--bs-secondary-color);--col-chip-bg:var(--fl-2);--col-chip-fg:var(--muted);
+  border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--card);
+}
+.board-netz-allein[hidden]{display:none}
+.board-netz-allein-liste{display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem}
+.bn-knoten.bn-frei{position:static;transform:none}
+@media (prefers-reduced-motion:reduce){.bn-knoten,.bn-kante{transition:none}}
 
 /* Konto-Dialog: Profilbild, Anzeigename, Passwort und API-Token als Abschnitte */
 .dialog-wide{width:min(92vw,460px)}
@@ -2831,6 +2951,13 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
 [data-bs-theme=dark] .badge.badge-todo-over,
 [data-bs-theme=dark] .badge.badge-err,[data-bs-theme=dark] .badge.badge-lock,
 [data-bs-theme=dark] .badge-lock{background:rgba(239,68,68,.18);color:#fca5a5}
+[data-bs-theme=dark] .bn-knoten{--bn-status:#6ea8fe;box-shadow:none}
+[data-bs-theme=dark] .bn-knoten[data-status="wip"]{--bn-status:#a78bfa}
+[data-bs-theme=dark] .bn-knoten[data-status="closed"]{--bn-status:#4ade80}
+[data-bs-theme=dark] .board-netz-flaeche{box-shadow:none}
+[data-bs-theme=dark] .board-col{--col-accent:#6ea8fe;--col-chip-bg:rgba(59,130,246,.2);--col-chip-fg:#93c5fd;box-shadow:none}
+[data-bs-theme=dark] .board-col[data-status="wip"]{--col-accent:#a78bfa;--col-chip-bg:rgba(139,92,246,.22);--col-chip-fg:#c4b5fd}
+[data-bs-theme=dark] .board-col[data-status="closed"]{--col-accent:#4ade80;--col-chip-bg:rgba(34,197,94,.18);--col-chip-fg:#86efac}
 [data-bs-theme=dark] .badge-status-open{background:rgba(59,130,246,.2);color:#93c5fd}
 [data-bs-theme=dark] .badge-status-wip,
 [data-bs-theme=dark] .badge.badge-lib,[data-bs-theme=dark] .badge-lib{background:rgba(139,92,246,.22);color:#c4b5fd}

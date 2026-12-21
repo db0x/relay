@@ -16,6 +16,12 @@
   <div class="ansicht-kopf">
     <h1 class="h5 mb-0 ansicht-titel"><%= t("board.title") %></h1>
     <div class="ansicht-aktionen">
+      <%# Darstellung: Spalten (Bearbeitungsstand) oder Netz (Verweise der
+          Notizen untereinander, js/notes/board-netz.js). Gemerkt im Browser. %>
+      <div class="btn-group btn-group-sm board-modus me-1" role="group" aria-label="<%= t("board.viewAria") %>">
+        <button type="button" class="btn btn-outline-secondary active" data-board-modus="spalten" aria-pressed="true"><%= t("board.viewCols") %></button>
+        <button type="button" class="btn btn-outline-secondary" data-board-modus="netz" aria-pressed="false"><%= t("board.viewNetz") %></button>
+      </div>
       <% if (boardForeign) { %>
       <div class="form-check form-switch mb-0 me-2">
         <input class="form-check-input" type="checkbox" role="switch" id="board-own-only">
@@ -66,6 +72,38 @@
       </div>
     </section>
     <% }); %>
+  </div>
+
+  <%# Netz-Darstellung: Kanten als SVG unter den Knoten (Knoepfe), Lage per
+      Kraefte-Layout in js/notes/board-netz.js. Notizen ohne jeden Verweis
+      stehen nicht im Netz, sondern in der Leiste darunter. %>
+  <div class="board-netz" id="board-netz" hidden>
+    <%# Sichtfenster: die Buehne darin wird verschoben und skaliert (Zoom,
+        Einpassen, Ziehen auf freier Flaeche — js/notes/board-netz.js). %>
+    <div class="board-netz-flaeche">
+      <div class="btn-group btn-group-sm bn-zoom" role="group" hidden>
+        <button type="button" class="btn btn-outline-secondary" data-zoom="aus" aria-label="<%= t("board.zoomOut") %>" data-tip="<%= t("board.zoomOut") %>">−</button>
+        <button type="button" class="btn btn-outline-secondary" data-zoom="fit" data-tip="<%= t("board.zoomHint") %>"><%= t("board.zoomFit") %></button>
+        <button type="button" class="btn btn-outline-secondary" data-zoom="ein" aria-label="<%= t("board.zoomIn") %>" data-tip="<%= t("board.zoomIn") %>">+</button>
+      </div>
+      <div class="board-netz-buehne">
+      <svg class="board-netz-kanten" aria-hidden="true">
+        <defs>
+          <marker id="board-netz-pfeil" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 1 L9 5 L0 9 z"/>
+          </marker>
+        </defs>
+      </svg>
+      <div class="board-netz-lage"></div>
+      </div>
+      <p class="board-netz-leer" hidden></p>
+    </div>
+    <section class="board-netz-allein" hidden>
+      <%# eigene Titelklasse: .board-col-title steht fuer die drei Status-Spalten %>
+      <h3 class="board-col-head"><span class="board-netz-allein-titel"><%= t("board.netzUnlinked") %></span><span class="board-col-count"></span></h3>
+      <div class="board-netz-allein-liste"></div>
+    </section>
   </div>
 </section>
 
