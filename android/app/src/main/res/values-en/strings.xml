@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Relay Chat</string>
+    <string name="notify_channel">Messages</string>
+    <string name="notify_channel_hint">New messages in Relay chat</string>
+    <string name="login_server">Relay address</string>
+    <string name="login_server_hint">e.g. https://relay.example.org</string>
+    <string name="login_code">Code</string>
+    <string name="login_code_hint">Six-digit code from your authenticator app, or a recovery code.</string>
+    <string name="login_badServer">There is no Relay answering at this address.</string>
+    <string name="login_inBrowser_password">Your password has to be replaced first. Sign in to Relay once in the browser and set a new one.</string>
+    <string name="login_inBrowser_2fa">Two-factor sign-in has to be set up for your account first. Sign in to Relay once in the browser to do so.</string>
+    <string name="login_opening">Opening your key …</string>
+    <string name="login_e2e">Your password also opens the key to your messages. It stays encrypted on this device.</string>
+    <string name="unlock_title">Open key</string>
+    <string name="session_lost">Your sign-in has expired. Please sign in again.</string>
+    <string name="logout_ask">Sign out? The key is removed from this device; it comes back with your next sign-in.</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_system">Open system settings</string>
+    <string name="settings_noPush">This Relay server does not send push messages to the app. You only get notifications while the app is open.</string>
+    <string name="settings_noPermission">Notifications are turned off for the app.</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_server">Signed in at %1$s as %2$s</string>
+    <string name="settings_version">App version %1$s</string>
+    <string name="msg_delete">Delete for everyone</string>
+    <string name="retry">Tap to retry</string>
+    <string name="app_securityHint">Your messages are encrypted on this device. Your key is stored on the server only wrapped with your Relay password – nobody can open it without the password.</string>
+    <string name="app_unlockExisting">Your key is not on this device yet. Enter your Relay password to open your messages – once per device.</string>
+</resources>

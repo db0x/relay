@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+# Signaturschluessel und Firebase-Konfiguration bleiben ausserhalb des Repos
+*.jks
+*.keystore
+keystore.properties
+firebase.properties
+app/google-services.json
