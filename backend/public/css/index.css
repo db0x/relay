@@ -1831,9 +1831,9 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
   --ico:url(../img/ui/haken.svg);
 }
 .chat-haken-got,.chat-haken-read{--ico:url(../img/ui/haken-doppelt.svg)}
-.chat-haken-read{background:#22c55e}
-/* Auf der blauen Blase traegt ein helleres Gruen, die Zeit daneben ist abgeblendet */
-.chat-msg-mine .chat-bubble:not(.chat-bubble-big) .chat-haken-read{background:#86efac}
+.chat-haken-read{background:#16a34a}
+/* Auf der blauen Blase ein kraeftiges Gruen (helleres wirkt dort wie Weiss/Grau), die Zeit daneben ist abgeblendet */
+.chat-msg-mine .chat-bubble:not(.chat-bubble-big) .chat-haken-read{background:#22c55e}
 .chat-meta:has(.chat-haken-read){opacity:1}
 .chat-meta:has(.chat-haken-read) > :not(.chat-haken){opacity:.72}
 .chat-msg-actions{display:flex;gap:6px;margin-top:5px}
