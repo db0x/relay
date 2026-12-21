@@ -11,6 +11,7 @@ import { getUser, keyByHandle, listUsers, displayName, publicKey, kemKey, setDnd
 import { avatarUrl } from './avatars.js';
 import { directoryReady, onDirectory } from './directory.js';
 import * as push from './push.js';
+import * as fcm from './fcm.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -192,8 +193,11 @@ const HANDLERS = new Map(Object.entries({
     notifyAway(chat, entry, c.key);
   },
   // This device wants notes while circle is closed (Web Push) - or no longer.
+  // The Android app does the same with its FCM token: {fcm} or {fcmOff}.
   push({ c }, msg) {
-    if (msg.off) push.unsubscribe(c.key, String(msg.off));
+    if (msg.fcmOff) push.unsubscribeFcm(c.key, String(msg.fcmOff));
+    else if (msg.fcm) push.subscribeFcm(c.key, msg.fcm);
+    else if (msg.off) push.unsubscribe(c.key, String(msg.off));
     else push.subscribe(c.key, msg.sub, { lang: String(msg.lang || ''), preview: msg.preview !== false });
   },
   read({ c }, msg) {
@@ -278,6 +282,7 @@ export function attach(wss) {
         key: publicKey(c.key), kem: kemKey(c.key), email: user?.email || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd, away: !!user?.away
       },
       push: push.vapidPublicKey(),
+      fcm: fcm.available(),
       members: membersView(),
       chats: chats.chatsOf(c.key).map(ch => chatView(ch, c.key))
     });
@@ -325,6 +330,10 @@ export function attach(wss) {
 // not with the next tick.
 onDirectory(() => checkMembers());
 onNewKey(() => checkMembers());
+// A device fetched a message from a notification: delivered there.
+push.onFetched((key, id, seq) => {
+  if (chats.markGot(key, id, seq)) pushChat(chats.getChat(id));
+});
 
 export function startTimers() {
   let tick = 0;
