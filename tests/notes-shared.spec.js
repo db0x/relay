@@ -116,6 +116,8 @@ test.describe("Freigegebene Notizen kennzeichnen", () => {
       const { ctx, page: p } = await setup(page, browser, "edit");
       await p.goto("/?p=Notizen");
       await waitAppReady(p);
+      // setup() hat das Board geoeffnet, und die Ansicht ist je Tab gemerkt
+      await zeigeAnsicht(p, "page");
 
       // die eigene Notiz: Knopf da
       await p.locator("table.files .note-open").filter({ hasText: mine }).click();

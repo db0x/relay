@@ -100,7 +100,8 @@
       <p class="board-netz-leer" hidden></p>
     </div>
     <section class="board-netz-allein" hidden>
-      <h3 class="board-col-head"><span class="board-col-title"><%= t("board.netzUnlinked") %></span><span class="board-col-count"></span></h3>
+      <%# eigene Titelklasse: .board-col-title steht fuer die drei Status-Spalten %>
+      <h3 class="board-col-head"><span class="board-netz-allein-titel"><%= t("board.netzUnlinked") %></span><span class="board-col-count"></span></h3>
       <div class="board-netz-allein-liste"></div>
     </section>
   </div>
