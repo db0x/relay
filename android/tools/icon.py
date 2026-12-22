@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Baut das App-Icon aus android/circle.svg in Android-Vektorgrafiken um.
 
-Farben: Variante "nacht" (dunkelblauer Grund, hellblauer Ring, gruenes Maennchen).
+Farben: Variante "weiss" (weisser Grund, Relay-blauer Ring, kraeftig gruenes Maennchen).
 Die Form (rund, Squircle, abgerundetes Quadrat) bestimmt der Launcher; die App
 liefert nur Hintergrund (Farbe launcher_bg) und Motiv in der sicheren Zone.
 
 Erzeugt in app/src/main/res/drawable/:
   ic_launcher_foreground.xml  Motiv (108dp, Ring mit Radius TARGET_RADIUS = sicher in jeder Maske)
   ic_launcher_monochrome.xml  einfarbig fuer "Designsymbole" (Augen ausgespart)
-  ic_logo.xml                 Motiv auf dunklem Kreis, fuer die Anmeldeseite
+  ic_logo.xml                 Motiv auf weissem Kreis, fuer die Anmeldeseite
   ic_notification.xml         einfarbig, formatfuellend, fuer die Statusleiste
 
 Braucht inkscape (rechnet Gruppen-Transformationen in die Pfade ein).
@@ -20,11 +20,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "circle.svg"
 OUT = ROOT / "app" / "src" / "main" / "res" / "drawable"
 
-BG = "#14213d"                      # auch in res/values/colors.xml (launcher_bg)
-COLORS = {"#cccccc": "#0b1426",     # Schatten des Rings
-          "#0084c8": "#4cb5ff",     # Ring
-          "#30dd81": "#3ddc84",     # Kopf
-          "#2e9551": "#3ddc84"}     # Antennen
+BG = "#ffffff"                      # auch in res/values/colors.xml (launcher_bg)
+COLORS = {"#cccccc": "#d6e4f0",     # Schatten des Rings
+          "#0084c8": "#0d6efd",     # Ring
+          "#30dd81": "#1fa35c",     # Kopf
+          "#2e9551": "#1fa35c"}     # Antennen
 RING_CENTER = (32.178, 31.861)      # Mitte des Rings in circle.svg (nach g352)
 RING_RADIUS = 22.214
 TARGET_RADIUS = 25                  # im 108er-Raster; sichtbar sind mind. 33
@@ -96,7 +96,7 @@ def main():
     small = vector([f'  <group android:translateX="{r - 54}" android:translateY="{r - 54}">', *mono, "  </group>"], 24, 2 * r)
     (OUT / "ic_notification.xml").write_text(small)
 
-    r = round(TARGET_RADIUS * 1.35)             # dunkler Kreis wie in der Vorschau
+    r = round(TARGET_RADIUS * 1.35)             # weisser Kreis wie in der Vorschau
     circle = f'    <path android:pathData="M54,{54 - r}a{r},{r} 0,1 1,0 {2 * r}a{r},{r} 0,1 1,0 -{2 * r}z" android:fillColor="{argb(BG)}"/>'
     logo = vector([f'  <group android:translateX="{r - 54}" android:translateY="{r - 54}">', circle, *full, "  </group>"], 96, 2 * r)
     (OUT / "ic_logo.xml").write_text(logo)
