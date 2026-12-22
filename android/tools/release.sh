@@ -3,13 +3,18 @@
 # (backend/routes/androidapp.js): <STATE_DIR>/app/ — ueber den laufenden
 # Backend-Container, denn der State-Ordner gehoert auf dem Host root.
 #   tools/release.sh                      in das lokale Relay
-#   tools/release.sh ssh://nutzer@host    in das Relay eines Servers
+#   tools/release.sh nutzer@host          in das Relay eines Servers (per SSH)
 # Heisst der Container anders als relay-backend-1: RELAY_CONTAINER=... davor.
 # Vorher versionCode und versionName in app/build.gradle.kts hochzaehlen.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -n "${1:-}" ] && export DOCKER_HOST="$1"
+host="${1:-}"
 c="${RELAY_CONTAINER:-relay-backend-1}"
+# Ein Shell-Befehl im Backend-Container, hier oder auf dem Server; stdin geht mit
+im_container() {
+  if [ -n "$host" ]; then ssh "$host" "docker exec -i $c sh -c '$1'"
+  else docker exec -i "$c" sh -c "$1"; fi
+}
 [ -f keystore.properties ] || { echo "keystore.properties fehlt - ohne Signatur keine Auslieferung (README)" >&2; exit 1; }
 
 ./gradlew :app:assembleRelease
@@ -18,8 +23,6 @@ dir=/data/state/app
 
 # Erst daneben, dann umbenennen: so liefert Relay nie eine halbe Datei aus.
 # Die Versionsangabe zuletzt, sonst boete es eine APK an, die noch nicht da ist.
-docker exec "$c" mkdir -p "$dir"
-docker cp "$out/app-release.apk" "$c:$dir/circle.apk.neu"
-docker cp "$out/output-metadata.json" "$c:$dir/output-metadata.json.neu"
-docker exec "$c" sh -c "cd $dir && chmod 644 *.neu && mv circle.apk.neu circle.apk && mv output-metadata.json.neu output-metadata.json"
+im_container "mkdir -p $dir && cat > $dir/neu.apk && mv $dir/neu.apk $dir/circle.apk" < "$out/app-release.apk"
+im_container "cat > $dir/neu.json && mv $dir/neu.json $dir/output-metadata.json" < "$out/output-metadata.json"
 echo "Bereitgestellt: $(grep -o '"versionName": *"[^"]*"' "$out/output-metadata.json")"

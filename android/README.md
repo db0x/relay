@@ -72,7 +72,7 @@ Relay and the app compare `versionCode` to tell whether an update is available.
 
 ```sh
 tools/release.sh                     # build, then hand it to the local Relay
-tools/release.sh ssh://user@host     # ... or to the Relay on a server (Docker over SSH)
+tools/release.sh user@host           # ... or to the Relay on a server (over SSH)
 ```
 
 Relay serves what lies in `<STATE_DIR>/app/` (`circle.apk` and Gradle's
