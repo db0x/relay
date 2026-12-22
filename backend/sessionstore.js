@@ -106,4 +106,12 @@ function beendeSitzungenVon(username) {
   return db().prepare("DELETE FROM sessions WHERE data LIKE ?").run(muster).changes;
 }
 
-module.exports = { SqliteStore, beendeSitzungenVon };
+// Die laufenden Sitzungen EINES Nutzers (nur lesen). LIKE grenzt ein, der
+// Vergleich danach entscheidet: "_" im Namen ist fuer LIKE ein Platzhalter.
+function sitzungenVon(username) {
+  return db().prepare("SELECT data FROM sessions WHERE expires > ? AND data LIKE ?")
+    .all(Date.now(), `%"user":${JSON.stringify(username)}%`)
+    .map((r) => JSON.parse(r.data)).filter((s) => s.user === username);
+}
+
+module.exports = { SqliteStore, beendeSitzungenVon, sitzungenVon };

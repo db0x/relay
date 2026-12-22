@@ -19,6 +19,7 @@ import path from 'node:path';
 import { dataDir, getUser } from './userstore.js';
 import { identify } from './auth.js';
 import * as chats from './chats.js';
+import * as fcm from './fcm.js';
 
 /** At most this many devices per account; the oldest goes first. */
 export const MAX_DEVICES = 10;
@@ -56,6 +57,7 @@ function load() {
   try { db = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet */ }
   if (!db || typeof db !== 'object') db = {};
   db.subs ||= {};
+  db.fcm ||= {};
   cache = { file, db };
   return db;
 }
@@ -123,7 +125,33 @@ export function unsubscribe(key, endpoint) {
 }
 
 /** How many devices of an account get notes - for the tests. */
-export function devicesOf(key) { return (load().subs[key] || []).length; }
+export function devicesOf(key) { return (load().subs[key] || []).length + (load().fcm[key] || []).length; }
+
+/** Keeps (or refreshes) the FCM token of an Android device of account `key`. */
+export function subscribeFcm(key, token) {
+  if (!fcm.validToken(token)) throw new Error('push.err.keys');
+  const user = getUser(key);
+  if (!user) throw new Error('push.err.keys');
+  const db = load();
+  // A token belongs to one device - and to whoever signed in there last.
+  for (const k of Object.keys(db.fcm)) {
+    db.fcm[k] = db.fcm[k].filter(d => d.token !== token);
+    if (!db.fcm[k].length) delete db.fcm[k];
+  }
+  db.fcm[key] = [...(db.fcm[key] || []), { token, stamp: stampOf(user), at: Date.now() }].slice(-MAX_DEVICES);
+  save(db);
+}
+
+/** Forgets an Android device (it signed out). */
+export function unsubscribeFcm(key, token) {
+  const db = load();
+  const list = db.fcm[key];
+  if (!list) return;
+  const left = list.filter(d => d.token !== token);
+  if (left.length === list.length) return;
+  if (left.length) db.fcm[key] = left; else delete db.fcm[key];
+  save(db);
+}
 
 // ----------------------------------------------------------- Encryption
 
@@ -174,8 +202,30 @@ function authorization(endpoint) {
  */
 export async function notify(key, note) {
   const user = getUser(key);
+  if (!user) return;
+  await Promise.all([notifyWeb(key, user, note), notifyApp(key, user, note)]);
+}
+
+/**
+ * The Android devices: chat, message and recipient only - FCM data is not
+ * encrypted to the device, so no names (see fcm.js).
+ */
+async function notifyApp(key, user, note) {
+  const list = load().fcm[key];
+  if (!list?.length || !fcm.available()) return;
+  const stamp = stampOf(user);
+  const gone = [];
+  await Promise.all(list.map(async (d) => {
+    if (d.stamp !== stamp) { gone.push(d.token); return; }
+    const collapse = note.c ? crypto.createHash('sha256').update(String(note.c)).digest('base64url').slice(0, 32) : undefined;
+    if (await fcm.send(d.token, { c: note.c, s: note.s, h: note.h }, { collapse }) === 'gone') gone.push(d.token);
+  }));
+  for (const t of gone) unsubscribeFcm(key, t);
+}
+
+async function notifyWeb(key, user, note) {
   const list = load().subs[key];
-  if (!user || !list?.length) return;
+  if (!list?.length) return;
   const stamp = stampOf(user);
   const gone = [];
   await Promise.all(list.map(async (s) => {
@@ -208,15 +258,21 @@ export function prune() {
   const db = load();
   let changed = false;
   for (const key of Object.keys(db.subs)) if (!getUser(key)) { delete db.subs[key]; changed = true; }
+  for (const key of Object.keys(db.fcm)) if (!getUser(key)) { delete db.fcm[key]; changed = true; }
   if (changed) save(db);
 }
 
 // ----------------------------------------------------------------- HTTP
 
+/** Called when a device fetched a message from a note: it has arrived there (hub.js). */
+let fetched = () => {};
+export function onFetched(fn) { fetched = fn; }
+
 /**
  * GET api/push/msg?c=<chat>&s=<seq> - the one message a note points to, for
- * the service worker (it has no WebSocket): still the encrypted envelope,
- * only for members, with the session's cookie like every other request.
+ * the service worker and the app (no WebSocket then): still the encrypted
+ * envelope, only for members, with the session's cookie like every other
+ * request. Fetching it counts as delivered.
  */
 export function handlePushApi(req, res, urlPath) {
   if (urlPath !== '/api/push/msg') return false;
@@ -231,6 +287,7 @@ export function handlePushApi(req, res, urlPath) {
     const e = entries.find(x => x.seq === seq);
     if (!e || e.deleted || !e.env) { json(404, { error: 'gone' }); return true; }
     json(200, { seq: e.seq, at: e.at, from: getUser(e.from)?.handle || null, env: e.env });
+    try { fetched(s.user, String(url.searchParams.get('c')), e.seq); } catch (x) { console.error(x.message); }
   } catch {
     json(404, { error: 'gone' });
   }

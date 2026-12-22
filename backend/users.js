@@ -35,6 +35,7 @@ function setAdmin(username, isAdmin) {
     throw new Error(`'${username}' ist gesperrt — erst entsperren, dann Admin machen.`);
   db().prepare("UPDATE users SET is_admin=? WHERE username=?")
     .run(isAdmin ? 1 : 0, username);
+  gemeldet(); // Admins sind im Chat unsichtbar (internal.js)
 }
 
 // Nutzer sperren/entsperren: gesperrt = kein Login, keine Session, keine Datei-API.

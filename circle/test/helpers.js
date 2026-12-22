@@ -25,7 +25,7 @@ async function fakeRelay() {
       return answer(200, {
         instance: 'Testkreis',
         users: [...users.entries()].map(([name, u]) => ({
-          name, handle: u.handle, display: u.display, email: u.email, locked: u.locked, keyEpoch: u.keyEpoch, avatar: u.avatar
+          name, handle: u.handle, display: u.display, email: u.email, locked: u.locked, hidden: u.hidden, keyEpoch: u.keyEpoch, avatar: u.avatar
         }))
       });
     }

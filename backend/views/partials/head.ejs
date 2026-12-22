@@ -15,11 +15,15 @@
 <html lang="<%= lang %>" data-relay-theme="<%= relayTh %>" data-bs-theme="<%= relayTh === "dunkel" ? "dark" : "light" %>" data-doc-tab="<%= locals.docTab ? "1" : "0" %>">
 <meta charset="utf-8"><title><%= appName %> — <%= t("app.title") %></title>
 <meta name="color-scheme" content="<%= relayTh === "dunkel" ? "dark" : relayTh === "hell" ? "light" : "light dark" %>">
+<%# Farbe der Statusleiste (Telefon, installierte Web-App): die der Kopfleiste.
+    Das Skript und js/core/theme.js ziehen sie mit der Darstellung nach. %>
+<meta name="theme-color" content="<%= relayTh === "dunkel" ? "#212529" : "#ffffff" %>">
 <script nonce="<%= nonce %>">(function () {
   var h = document.documentElement, mq = matchMedia("(prefers-color-scheme: dark)");
   function malen() {
     var t = h.dataset.relayTheme;
     h.dataset.bsTheme = (t === "dunkel" || (t === "system" && mq.matches)) ? "dark" : "light";
+    document.querySelector('meta[name="theme-color"]').content = h.dataset.bsTheme === "dark" ? "#212529" : "#ffffff";
   }
   malen();
   mq.addEventListener("change", malen);

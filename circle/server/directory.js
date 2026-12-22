@@ -39,6 +39,7 @@ function clean(raw) {
       display: String(u.display || u.name).slice(0, 60),
       email: String(u.email || ''),
       locked: !!u.locked,
+      hidden: !!u.hidden,       // exists, but takes no part (Relay's admins)
       keyEpoch: Number.isInteger(u.keyEpoch) ? u.keyEpoch : 0,
       avatar: Number.isFinite(u.avatar) ? u.avatar : null
     });

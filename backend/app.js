@@ -8,6 +8,7 @@
 //   routes/browse.js — Startseite, Datei-/Ordner-Aktionen, Freigaben
 //   routes/media.js  — Videos (eigene/freigegebene) und die geteilte Bibliothek
 //   routes/mediathek.js — Media-Ansicht: Filme/Serien-Katalog, Wiedergabestand
+//   routes/androidapp.js — circle fuer Android: APK und Versionsabgleich
 //   circle.js        — Messenger hinter /circle/ (Proxy fuer HTTP + WebSocket)
 //   internal.js      — interne Schnittstelle fuer circle (eigener Port)
 //   routes/editor.js — Euro-Office: /edit, signierte /files-Links, /callback
@@ -138,6 +139,9 @@ app.get(`${BASE}/sw.js`, (req, res) => {
   res.sendFile(path.join(__dirname, "public", "js", "chat", "sw.js"));
 });
 
+// Manifest der installierbaren Web-App — ebenfalls ohne Anmeldung (webapp.js)
+app.get(`${BASE}/manifest.webmanifest`, require("./webapp").manifest);
+
 // Asset-Version (aendert sich bei jedem Container-Start) -> Cache-Busting per ?v=
 app.locals.v = Date.now().toString(36);
 // Anzeigename der Instanz (INSTANCE_NAME aus .env), Default "Relay"
@@ -244,6 +248,7 @@ app.use(mount, require("./routes/twofactor").router);
 app.use(mount, require("./routes/avatar").router);
 app.use(mount, require("./routes/admin").router);
 app.use(mount, require("./routes/api").router);
+app.use(mount, require("./routes/androidapp").router);
 app.use(mount, require("./routes/browse").router);
 app.use(mount, require("./routes/images").router);
 app.use(mount, require("./routes/media").router);

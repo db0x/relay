@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texte nur der App. Alles Uebrige kommt aus Relay (strings_relay.xml, tools/strings.py). -->
+<resources>
+    <string name="app_name">circle</string>
+    <string name="notify_channel">Nachrichten</string>
+    <string name="notify_channel_hint">Neue Nachrichten in circle</string>
+    <string name="login_server">Relay-Adresse</string>
+    <string name="login_server_hint">z. B. relay.example.org</string>
+    <string name="login_code">Code</string>
+    <string name="login_code_hint">Sechsstelliger Code aus der Authenticator-App oder ein Wiederherstellungscode.</string>
+    <string name="login_badServer">Unter dieser Adresse antwortet kein Relay.</string>
+    <string name="login_inBrowser_password">Dein Passwort muss erst ersetzt werden. Melde dich einmal im Browser bei Relay an und setze ein neues.</string>
+    <string name="login_inBrowser_2fa">Für deinen Zugang muss erst die Zwei-Faktor-Anmeldung eingerichtet werden. Melde dich dazu einmal im Browser bei Relay an.</string>
+    <string name="login_opening">Schlüssel wird geöffnet …</string>
+    <string name="login_e2e">Dein Passwort öffnet auch den Schlüssel deiner Nachrichten. Er bleibt verschlüsselt auf diesem Gerät.</string>
+    <string name="unlock_title">Schlüssel öffnen</string>
+    <string name="session_lost">Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.</string>
+    <string name="logout_ask">Abmelden? Der Schlüssel wird von diesem Gerät entfernt; beim nächsten Anmelden kommt er wieder.</string>
+    <string name="settings_notifications">Benachrichtigungen</string>
+    <string name="settings_notifications_system">Systemeinstellungen öffnen</string>
+    <string name="settings_noPush">Dieser Relay-Server schickt keine Push-Nachrichten an die App. Benachrichtigungen gibt es nur, solange die App offen ist.</string>
+    <string name="settings_noPermission">Benachrichtigungen sind für die App ausgeschaltet.</string>
+    <string name="settings_account">Konto</string>
+    <string name="settings_server">Angemeldet bei %1$s als %2$s</string>
+    <string name="settings_version">App-Version %1$s</string>
+    <string name="msg_delete">Für alle löschen</string>
+    <string name="retry">Antippen für neuen Versuch</string>
+    <string name="app_securityHint">Deine Nachrichten werden auf diesem Gerät verschlüsselt. Dein Schlüssel liegt auf dem Server nur mit deinem Relay-Passwort verpackt – ohne das Passwort kann niemand ihn öffnen.</string>
+    <string name="app_unlockExisting">Dein Schlüssel ist auf diesem Gerät noch nicht da. Gib dein Relay-Passwort ein, um deine Nachrichten zu öffnen – einmal je Gerät.</string>
+    <string name="update_available">Version %1$s ist da</string>
+    <string name="update_get">Aktualisieren</string>
+    <string name="update_loading">Lädt … %1$d %%</string>
+    <string name="update_failed">Das Update konnte nicht geladen werden. Versuch es später noch einmal.</string>
+</resources>

@@ -42,7 +42,7 @@ function avatarVersion(username) {
 
 function verzeichnis() {
   const rows = db().prepare(
-    "SELECT username, display_name, email, locked, handle, key_epoch FROM users ORDER BY display_name"
+    "SELECT username, display_name, email, locked, is_admin, handle, key_epoch FROM users ORDER BY display_name"
   ).all();
   return {
     instance: APP_NAME,
@@ -52,6 +52,10 @@ function verzeichnis() {
       display: r.display_name,
       email: r.email || "",
       locked: !!r.locked,
+      // Admins arbeiten nur administrativ und tauchen im Chat nicht auf. Sie
+      // bleiben aber in der Liste: wer fehlt, gilt circle als geloescht, und
+      // seine Chats gingen mit — auch wenn jemand nur zeitweise Admin ist.
+      hidden: !!r.is_admin,
       keyEpoch: r.key_epoch,
       avatar: avatarVersion(r.username),
     })),

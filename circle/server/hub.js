@@ -11,6 +11,7 @@ import { getUser, keyByHandle, listUsers, displayName, publicKey, kemKey, setDnd
 import { avatarUrl } from './avatars.js';
 import { directoryReady, onDirectory } from './directory.js';
 import * as push from './push.js';
+import * as fcm from './fcm.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -82,10 +83,10 @@ function notifyAway(chat, entry, from) {
   }
 }
 
-/** Everyone in the circle, as every member sees them. */
+/** Everyone in the circle, as every member sees them - without the hidden ones (Relay's admins). */
 function membersView() {
   const users = load().users;
-  return Object.keys(users).map(key => ({
+  return Object.keys(users).filter(key => !users[key].hidden).map(key => ({
     handle: users[key].handle,
     name: displayName(key, users[key]),
     key: publicKey(key),
@@ -173,7 +174,8 @@ function checkMembers(force = false) {
 
 // ---------------------------------------------------------------- Handlers
 
-const exists = (key) => !!getUser(key);
+// Who can be put into a chat - and who may do that. Hidden accounts neither.
+const exists = (key) => { const u = getUser(key); return !!u && !u.hidden; };
 const keysOf = (handles) => (Array.isArray(handles) ? handles : []).slice(0, chats.GROUP_MAX).map(keyByHandle);
 
 const HANDLERS = new Map(Object.entries({
@@ -192,8 +194,11 @@ const HANDLERS = new Map(Object.entries({
     notifyAway(chat, entry, c.key);
   },
   // This device wants notes while circle is closed (Web Push) - or no longer.
+  // The Android app does the same with its FCM token: {fcm} or {fcmOff}.
   push({ c }, msg) {
-    if (msg.off) push.unsubscribe(c.key, String(msg.off));
+    if (msg.fcmOff) push.unsubscribeFcm(c.key, String(msg.fcmOff));
+    else if (msg.fcm) push.subscribeFcm(c.key, msg.fcm);
+    else if (msg.off) push.unsubscribe(c.key, String(msg.off));
     else push.subscribe(c.key, msg.sub, { lang: String(msg.lang || ''), preview: msg.preview !== false });
   },
   read({ c }, msg) {
@@ -213,7 +218,7 @@ const HANDLERS = new Map(Object.entries({
   },
   newChat({ c, ws }, msg) {
     const others = keysOf(msg.members);
-    if (others.some(k => !k)) throw new Error('chat.err.unknownMember');
+    if (!exists(c.key) || others.some(k => !k)) throw new Error('chat.err.unknownMember');
     const { chat, created } = chats.createChat(c.key, others, msg.name, exists);
     if (created) pushChat(chat);
     send(ws, { t: 'opened', chat: chat.id });
@@ -224,7 +229,7 @@ const HANDLERS = new Map(Object.entries({
   },
   addMembers({ c }, msg) {
     const others = keysOf(msg.members);
-    if (others.some(k => !k)) throw new Error('chat.err.unknownMember');
+    if (!exists(c.key) || others.some(k => !k)) throw new Error('chat.err.unknownMember');
     const entry = chats.addMembers(c.key, msg.chat, others, exists);
     if (entry) pushEntry(chats.getChat(msg.chat), entry, () => ({}));
   },
@@ -278,6 +283,7 @@ export function attach(wss) {
         key: publicKey(c.key), kem: kemKey(c.key), email: user?.email || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd, away: !!user?.away
       },
       push: push.vapidPublicKey(),
+      fcm: fcm.available(),
       members: membersView(),
       chats: chats.chatsOf(c.key).map(ch => chatView(ch, c.key))
     });
@@ -325,6 +331,10 @@ export function attach(wss) {
 // not with the next tick.
 onDirectory(() => checkMembers());
 onNewKey(() => checkMembers());
+// A device fetched a message from a notification: delivered there.
+push.onFetched((key, id, seq) => {
+  if (chats.markGot(key, id, seq)) pushChat(chats.getChat(id));
+});
 
 export function startTimers() {
   let tick = 0;

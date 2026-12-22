@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node test/i18n.js && node test/e2e.js && node test/auth.js && node test/chat.js && node test/push.js",
+    "test": "node test/i18n.js && node test/e2e.js && node test/auth.js && node test/chat.js && node test/push.js && node test/fcm.js",
     "test:i18n": "node test/i18n.js",
     "test:e2e": "node test/e2e.js",
     "test:auth": "node test/auth.js",

@@ -125,6 +125,18 @@ test.describe("circle: Zugang", () => {
 });
 
 test.describe("circle: Chat-Ansicht", () => {
+  test("Admins sind im Chat nicht zu sehen und haben selbst keinen", async ({ browser, page }) => {
+    const { anna, ben } = await zweiNutzer(page);
+    await loginAsAdmin(page);
+    await expect(page.locator("#chat-toggle")).toHaveCount(0);
+    await expect(page.locator("#chat")).toHaveCount(0);
+    const { ctx, page: A } = await neuerKontext(browser, anna);
+    await A.click("#chat-new");
+    await expect(A.locator("#dlg-chat .chat-pick-row", { hasText: ben.display })).toBeVisible();
+    await expect(A.locator("#dlg-chat .chat-pick-row", { hasText: /admin/i })).toHaveCount(0);
+    await ctx.close();
+  });
+
   test("zwei Nutzer schreiben sich — Zaehler am Knopf, Haken, gelesen erst beim Hinsehen",
     async ({ browser, page }) => {
       const { anna, ben } = await zweiNutzer(page);

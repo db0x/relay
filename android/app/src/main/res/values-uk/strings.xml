@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">circle</string>
+    <string name="notify_channel">Повідомлення</string>
+    <string name="notify_channel_hint">Нові повідомлення в circle</string>
+    <string name="login_server">Адреса Relay</string>
+    <string name="login_server_hint">напр. relay.example.org</string>
+    <string name="login_code">Код</string>
+    <string name="login_code_hint">Шестизначний код із застосунку-автентифікатора або код відновлення.</string>
+    <string name="login_badServer">За цією адресою Relay не відповідає.</string>
+    <string name="login_inBrowser_password">Спершу потрібно замінити пароль. Увійди один раз у Relay в браузері й задай новий.</string>
+    <string name="login_inBrowser_2fa">Для твого облікового запису спершу треба налаштувати двофакторний вхід. Для цього увійди один раз у Relay в браузері.</string>
+    <string name="login_opening">Відкриваю ключ …</string>
+    <string name="login_e2e">Твій пароль також відкриває ключ до повідомлень. Він залишається зашифрованим на цьому пристрої.</string>
+    <string name="unlock_title">Відкрити ключ</string>
+    <string name="session_lost">Термін входу минув. Будь ласка, увійди знову.</string>
+    <string name="logout_ask">Вийти? Ключ буде видалено з цього пристрою; під час наступного входу він повернеться.</string>
+    <string name="settings_notifications">Сповіщення</string>
+    <string name="settings_notifications_system">Відкрити налаштування системи</string>
+    <string name="settings_noPush">Цей сервер Relay не надсилає push-повідомлень застосунку. Сповіщення приходять, лише поки застосунок відкритий.</string>
+    <string name="settings_noPermission">Сповіщення для застосунку вимкнено.</string>
+    <string name="settings_account">Обліковий запис</string>
+    <string name="settings_server">Вхід на %1$s як %2$s</string>
+    <string name="settings_version">Версія застосунку %1$s</string>
+    <string name="msg_delete">Видалити для всіх</string>
+    <string name="retry">Торкнися, щоб повторити</string>
+    <string name="app_securityHint">Твої повідомлення шифруються на цьому пристрої. Твій ключ зберігається на сервері лише запакованим твоїм паролем Relay – без пароля ніхто не зможе його відкрити.</string>
+    <string name="app_unlockExisting">Твого ключа ще немає на цьому пристрої. Введи свій пароль Relay, щоб відкрити повідомлення – один раз для кожного пристрою.</string>
+    <string name="update_available">Доступна версія %1$s</string>
+    <string name="update_get">Оновити</string>
+    <string name="update_loading">Завантаження … %1$d %%</string>
+    <string name="update_failed">Не вдалося завантажити оновлення. Спробуй пізніше ще раз.</string>
+</resources>

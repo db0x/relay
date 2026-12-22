@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur im Debug-Build: unverschluesseltes HTTP, damit die App gegen einen lokalen
+     Test-Relay (http://10.0.2.2:...) laufen kann. Die Release-APK spricht nur HTTPS. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true" />
+</manifest>
