@@ -8,6 +8,7 @@
 //   routes/browse.js — Startseite, Datei-/Ordner-Aktionen, Freigaben
 //   routes/media.js  — Videos (eigene/freigegebene) und die geteilte Bibliothek
 //   routes/mediathek.js — Media-Ansicht: Filme/Serien-Katalog, Wiedergabestand
+//   routes/androidapp.js — circle fuer Android: APK und Versionsabgleich
 //   circle.js        — Messenger hinter /circle/ (Proxy fuer HTTP + WebSocket)
 //   internal.js      — interne Schnittstelle fuer circle (eigener Port)
 //   routes/editor.js — Euro-Office: /edit, signierte /files-Links, /callback
@@ -244,6 +245,7 @@ app.use(mount, require("./routes/twofactor").router);
 app.use(mount, require("./routes/avatar").router);
 app.use(mount, require("./routes/admin").router);
 app.use(mount, require("./routes/api").router);
+app.use(mount, require("./routes/androidapp").router);
 app.use(mount, require("./routes/browse").router);
 app.use(mount, require("./routes/images").router);
 app.use(mount, require("./routes/media").router);

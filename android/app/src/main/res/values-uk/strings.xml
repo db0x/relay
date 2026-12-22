@@ -26,4 +26,6 @@
     <string name="retry">Торкнися, щоб повторити</string>
     <string name="app_securityHint">Твої повідомлення шифруються на цьому пристрої. Твій ключ зберігається на сервері лише запакованим твоїм паролем Relay – без пароля ніхто не зможе його відкрити.</string>
     <string name="app_unlockExisting">Твого ключа ще немає на цьому пристрої. Введи свій пароль Relay, щоб відкрити повідомлення – один раз для кожного пристрою.</string>
+    <string name="update_available">Доступна версія %1$s</string>
+    <string name="update_get">Завантажити</string>
 </resources>

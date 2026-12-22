@@ -26,4 +26,6 @@
     <string name="retry">Tap to retry</string>
     <string name="app_securityHint">Your messages are encrypted on this device. Your key is stored on the server only wrapped with your Relay password – nobody can open it without the password.</string>
     <string name="app_unlockExisting">Your key is not on this device yet. Enter your Relay password to open your messages – once per device.</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_get">Download</string>
 </resources>

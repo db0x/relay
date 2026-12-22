@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.db0x.relay.chat.R
+import de.db0x.relay.chat.RelayApp
 import de.db0x.relay.chat.data.Chat
 import de.db0x.relay.chat.data.ChatState
 import de.db0x.relay.chat.data.chatTitle
@@ -94,6 +95,7 @@ fun ChatListScreen(state: ChatState, go: (Screen) -> Unit) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (!state.connected) ConnectionBanner()
+            state.update?.let { UpdateBanner(it) }
             if (searching) {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     placeholder = { Text(stringResource(R.string.chat_search)) }, singleLine = true, shape = RoundedCornerShape(24.dp))
@@ -119,6 +121,27 @@ fun ChatListScreen(state: ChatState, go: (Screen) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Eine neuere App liegt in Relay bereit: antippen laedt sie im Browser herunter. */
+@Composable
+fun UpdateBanner(version: String) {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = .14f)).clickable { openDownload(context) }
+        .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.update_available, version), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.update_get), Modifier.padding(start = 12.dp), fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+private fun openDownload(context: android.content.Context) {
+    val url = android.net.Uri.parse(RelayApp.repo(context).api.downloadUrl)
+    try {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, url))
+    } catch (e: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, url.toString(), android.widget.Toast.LENGTH_LONG).show()
     }
 }
 

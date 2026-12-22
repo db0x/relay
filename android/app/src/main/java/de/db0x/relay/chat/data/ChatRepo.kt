@@ -65,6 +65,8 @@ data class ChatState(
     val textMax: Int = 4000,
     val groupMax: Int = 32,
     val keepDays: Int = 0,
+    /** Name der neueren App-Version, die in Relay bereitliegt; null = diese ist aktuell. */
+    val update: String? = null,
 ) {
     fun member(h: String?) = h?.let { members[it] }
     fun textOf(chat: String, seq: Long) = texts["$chat:$seq"]
@@ -258,6 +260,10 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         }
         setMembers(members)
         store.chats = chats
+        scope.launch {
+            // Klappt die Frage nicht, bleibt der letzte Stand stehen
+            runCatching { api.newerVersion() }.onSuccess { v -> _state.update { it.copy(update = v?.name) } }
+        }
         if (!foreground) send(obj("presence") { put("idle", true) })
         openChat?.let { if (it in _state.value.chats) send(obj("open") { put("chat", it) }) }
         store.fcmToken?.let { if (fcmAvailable) send(obj("push") { put("fcm", it) }) }

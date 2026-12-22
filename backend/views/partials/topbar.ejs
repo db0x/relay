@@ -218,6 +218,16 @@
 
           <div class="menu-sep" role="separator"></div>
           <button type="button" class="menu-item" data-dialog="dlg-account"><%= t("profile.account") %></button>
+          <%# circle fuer Android (routes/androidapp.js): nur auf Android zu sehen %>
+          <% if (androidApp) { %>
+          <a class="menu-item" id="profil-android-app" href="<%= base %>/app/circle.apk">
+            <%= t("androidApp.menu") %>
+            <small class="profil-app-stand<%= androidApp.installiert && !androidApp.aktuell ? " profil-app-neu" : "" %>"><%=
+              !androidApp.installiert ? t("androidApp.download", { v: androidApp.name })
+              : androidApp.aktuell ? t("androidApp.current", { v: androidApp.installiert })
+              : t("androidApp.update", { alt: androidApp.installiert, neu: androidApp.name }) %></small>
+          </a>
+          <% } %>
           <% if (isAdmin) { %>
           <div class="menu-sep" role="separator"></div>
           <div class="profil-abschnitt"><%= t("admin.heading") %></div>

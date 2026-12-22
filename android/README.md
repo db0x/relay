@@ -65,7 +65,22 @@ keyPassword=...
 ```
 
 Without `keystore.properties` the build produces `app-release-unsigned.apk`.
-Raise `versionCode` (and `versionName`) in `app/build.gradle.kts` for each release.
+Raise `versionCode` (and `versionName`) in `app/build.gradle.kts` for each release –
+Relay and the app compare `versionCode` to tell whether an update is available.
+
+### Offering the APK in Relay
+
+```sh
+tools/release.sh                     # build, then hand it to the local Relay
+tools/release.sh ssh://user@host     # ... or to the Relay on a server (Docker over SSH)
+```
+
+Relay serves what lies in `<STATE_DIR>/app/` (`circle.apk` and Gradle's
+`output-metadata.json`) at `/app/circle.apk`, for signed-in users, without a restart.
+On an Android browser the profile menu offers the download and shows whether the
+installed app is up to date. A browser cannot see installed apps, so the app reports
+its version itself when it connects; with several devices the one that connected last
+counts. The app shows a banner when a newer version is available.
 
 ## Push notifications (Firebase)
 

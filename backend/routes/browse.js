@@ -25,6 +25,7 @@ const { secureFilename, securePath, encPath, dirFor, pathFor, walkDirs, walkFile
 const { BLANKS, BASE, DOCTYPE, IMAGE_TYPES, VIDEO_TYPES, AUDIO_TYPES, MAX_UPLOAD_MB } = require("../config");
 const { formatDate, formatDay, formatRelative, formatDuration, formatSize, NOTE_RE, labelFromName } = require("../format");
 const { loginRequired } = require("./auth");
+const androidapp = require("./androidapp");
 
 const router = express.Router();
 
@@ -464,6 +465,8 @@ router.get("/", loginRequired, (req, res) => {
     // Chat (circle). Ohne CIRCLE_SECRET gibt es ihn nicht — dann weder
     // Ansicht noch Knopf.
     circleAn: circle.AN,
+    // Android-App im Profilmenue — nur auf Android und wenn eine APK bereitliegt
+    androidApp: androidapp.fuerMenue(req),
     // offene Benachrichtigungen (Glocke am Avatar + Uebersicht)
     notifications: notificationsFor(me, req.lang),
     // Fusszeile: was die eigenen Dateien insgesamt belegen (Familienmassstab,

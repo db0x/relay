@@ -346,6 +346,9 @@
 .menu-item:disabled{opacity:.45;cursor:default;background:none}
 .menu-item-active{background:var(--bs-primary-bg-subtle);font-weight:600}
 .menu-sep{border-top:1px solid var(--bs-border-color-translucent);margin:.3rem -.35rem}
+/* circle fuer Android im Profilmenue: Version als zweite Zeile */
+.profil-app-stand{display:block;color:var(--muted);font-size:.75rem}
+.profil-app-neu{color:var(--bs-primary-text-emphasis);font-weight:600}
 .menu-item.menu-item-ico{display:flex;align-items:center;gap:.55em;white-space:nowrap}
 .menu-item-ico img{display:block;flex:0 0 auto}
 .menu-item.menu-item-danger{color:var(--danger)}

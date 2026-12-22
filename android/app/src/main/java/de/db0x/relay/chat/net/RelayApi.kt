@@ -8,6 +8,7 @@ package de.db0x.relay.chat.net
 // ist ein Browser mit festen Seiten. Die Sitzung haelt 90 Tage; "diesem
 // Geraet vertrauen" bei der zweiten Stufe setzt die App immer.
 
+import de.db0x.relay.chat.BuildConfig
 import de.db0x.relay.chat.data.Store
 import de.db0x.relay.chat.data.json
 import de.db0x.relay.chat.e2e.Envelope
@@ -79,6 +80,10 @@ data class KeyInfo(val handle: String? = null, val e2e: SavedKey? = null)
 
 @Serializable
 data class PushMsg(val seq: Long, val at: Long, val from: String? = null, val env: Envelope? = null)
+
+/** Die App-Version, die auf dem Server bereitliegt (backend/routes/androidapp.js); leer = keine. */
+@Serializable
+data class AppVersion(val code: Int = 0, val name: String = "")
 
 class SessionLost : IOException("session")
 
@@ -206,6 +211,20 @@ class RelayApi(private val store: Store) {
         if (e is SessionLost) throw e
         null
     }
+
+    /** Nennt Relay die installierte Version und liefert die neuere, falls eine bereitliegt. */
+    suspend fun newerVersion(): AppVersion? {
+        val req = Request.Builder().url("$base/app/version").header("Accept", "application/json")
+            .header("X-Circle-App", "${BuildConfig.VERSION_CODE} ${BuildConfig.VERSION_NAME}").build()
+        return call(http, req).use { r ->
+            // Ein aelteres Relay kennt die Adresse nicht
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            json.decodeFromString(AppVersion.serializer(), r.body.string())
+        }.takeIf { it.code > BuildConfig.VERSION_CODE }
+    }
+
+    /** Dort laedt der Browser die App herunter (nach Anmeldung). */
+    val downloadUrl: String get() = "$base/app/circle.apk"
 
     /** Ein Profilbild von circle (Pfad wie in Member.avatar). */
     fun avatarUrl(path: String?): String? = path?.let { "$base/circle/".toHttpUrlOrNull()?.resolve(it)?.toString() }
