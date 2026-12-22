@@ -2,6 +2,17 @@
 # erschienen, steht aber noch nicht unter Langzeitpflege. Bewusst auch keine
 # Patch-Version: -slim folgt der Linie, Sicherheitsstaende kommen so mit einem
 # Neubau statt mit einer Aenderung hier.
+FROM node:24-slim AS browserlibs
+# Eigene Stufe fuer die Bibliotheken, die im BROWSER laufen (Bootstrap,
+# CodeMirror, marked, DOMPurify, ...). Eigene package.json, weil der Server
+# teils andere Versionen derselben Pakete braucht (marked). Ins fertige Image
+# wandern nur die Dateien, nicht node_modules oder esbuild.
+WORKDIR /libs
+COPY browserlibs/package.json browserlibs/package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY browserlibs/sammeln.js ./
+RUN node sammeln.js /vendor
+
 FROM node:24-slim
 WORKDIR /app
 # KEIN Compiler mehr. better-sqlite3 brachte frueher python3/make/g++ hier
@@ -55,5 +66,7 @@ COPY app.js config.js storage.js access.js avatars.js db.js circle.js internal.j
 COPY routes ./routes
 COPY views ./views
 COPY public ./public
+# NACH public: ueberschreibt, was dort lokal noch an alten Staenden liegt
+COPY --from=browserlibs /vendor ./public/vendor
 COPY blank ./blank
 CMD ["node", "app.js"]

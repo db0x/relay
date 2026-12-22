@@ -45,6 +45,29 @@ updates:
     commit-message:
       prefix: "deps"
 
+  # --- Browser-Bibliotheken ---------------------------------------------
+  # Lagen bis 2026-12 als fertige Dateien im Repo, und niemand meldete, dass
+  # DOMPurify veraltet war. Kommen jetzt beim Image-Bau aus dieser Lockfile
+  # (backend/browserlibs/sammeln.js). Hauptversionen wie beim Backend bewusst
+  # von Hand (CodeMirror 6 waere eine Neuentwicklung des Editors).
+  - package-ecosystem: npm
+    directory: /backend/browserlibs
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      kleinkram:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps(browser)"
+
   # --- Testsuite -------------------------------------------------------
   # Eigenes package.json, eigener Rhythmus: Playwright zieht bei jedem
   # Update einen Browser nach, das soll nicht im selben PR stecken wie eine

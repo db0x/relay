@@ -1,0 +1,22 @@
+{
+  "name": "relay-browserlibs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bibliotheken fuer den Browser - landen beim Image-Bau in public/vendor (sammeln.js)",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "sammeln": "node sammeln.js"
+  },
+  "dependencies": {
+    "@highlightjs/cdn-assets": "^11.13.0",
+    "@melloware/coloris": "^0.26.0",
+    "bootstrap": "^5.3.9",
+    "codemirror": "^5.65.21",
+    "dompurify": "^3.5.2",
+    "marked": "^18.4.4",
+    "overlayscrollbars": "^2.17.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

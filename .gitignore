@@ -19,6 +19,11 @@ library/*
 deploy/bild-nachruesten.sh
 deploy/ton-nachruesten.sh
 
+# Browser-Bibliotheken: kommen beim Image-Bau aus backend/browserlibs
+# (sammeln.js). Nur die von Hand gebuendelte Chat-Kryptografie liegt im Repo.
+backend/public/vendor/*
+!backend/public/vendor/ml-kem.js
+
 # Node
 node_modules/
 npm-debug.log*

@@ -255,8 +255,10 @@ viewport): **CodeMirror 5** with markdown syntax highlighting on the left,
 a **live HTML preview** (50/50 split) on the right, rendered by **marked**,
 sanitized with **DOMPurify** (shared notes must not inject script) and with
 **highlight.js** for fenced code blocks; parser errors show up in a status
-line. All four libraries are vendored locally under `public/vendor/` — the
-LAN server must not depend on a CDN. The editor is prefilled with `# Titel`. Saving stores
+line. All four libraries are served locally from `public/vendor/` — the
+LAN server must not depend on a CDN. The files are not in the repository:
+the image build takes them from `backend/browserlibs` (versions in its
+lockfile, watched by Dependabot). The editor is prefilled with `# Titel`. Saving stores
 the note as `{uuid}-{title}.md` in the user's **Notizen** folder (created on
 demand); the title is the first line (leading `#` stripped). Lists and
 dialogs show only the title — never the UUID (underscores render as spaces).
