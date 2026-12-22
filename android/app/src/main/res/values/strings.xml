@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Texte nur der App. Alles Uebrige kommt aus Relay (strings_relay.xml, tools/strings.py). -->
 <resources>
-    <string name="app_name">Relay Chat</string>
+    <string name="app_name">circle</string>
     <string name="notify_channel">Nachrichten</string>
-    <string name="notify_channel_hint">Neue Nachrichten im Relay-Chat</string>
+    <string name="notify_channel_hint">Neue Nachrichten in circle</string>
     <string name="login_server">Relay-Adresse</string>
-    <string name="login_server_hint">z. B. https://relay.example.org</string>
+    <string name="login_server_hint">z. B. relay.example.org</string>
     <string name="login_code">Code</string>
     <string name="login_code_hint">Sechsstelliger Code aus der Authenticator-App oder ein Wiederherstellungscode.</string>
     <string name="login_badServer">Unter dieser Adresse antwortet kein Relay.</string>

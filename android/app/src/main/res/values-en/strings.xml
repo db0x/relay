@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Relay Chat</string>
+    <string name="app_name">circle</string>
     <string name="notify_channel">Messages</string>
-    <string name="notify_channel_hint">New messages in Relay chat</string>
+    <string name="notify_channel_hint">New messages in circle</string>
     <string name="login_server">Relay address</string>
-    <string name="login_server_hint">e.g. https://relay.example.org</string>
+    <string name="login_server_hint">e.g. relay.example.org</string>
     <string name="login_code">Code</string>
     <string name="login_code_hint">Six-digit code from your authenticator app, or a recovery code.</string>
     <string name="login_badServer">There is no Relay answering at this address.</string>

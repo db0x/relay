@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Relay Chat</string>
+    <string name="app_name">circle</string>
     <string name="notify_channel">Повідомлення</string>
-    <string name="notify_channel_hint">Нові повідомлення в чаті Relay</string>
+    <string name="notify_channel_hint">Нові повідомлення в circle</string>
     <string name="login_server">Адреса Relay</string>
-    <string name="login_server_hint">напр. https://relay.example.org</string>
+    <string name="login_server_hint">напр. relay.example.org</string>
     <string name="login_code">Код</string>
     <string name="login_code_hint">Шестизначний код із застосунку-автентифікатора або код відновлення.</string>
     <string name="login_badServer">За цією адресою Relay не відповідає.</string>

@@ -99,11 +99,26 @@ class RelayApi(private val store: Store) {
 
     /** Die eingegebene Adresse in Form bringen: https:// davor, kein / am Ende, kein /login. */
     fun normalize(input: String): String? {
-        var s = input.trim()
+        val (scheme, rest) = splitScheme(input)
+        val s = rest.trimEnd('/').removeSuffix("/login").trimEnd('/')
         if (s.isEmpty()) return null
-        if (!s.startsWith("http://") && !s.startsWith("https://")) s = "https://$s"
-        s = s.trimEnd('/').removeSuffix("/login").trimEnd('/')
-        return s.toHttpUrlOrNull()?.toString()?.trimEnd('/')
+        return "${scheme ?: "https"}://$s".toHttpUrlOrNull()?.toString()?.trimEnd('/')
+    }
+
+    companion object {
+        // Was Leute (und Tastaturen) vor die Adresse schreiben: "https://", "Https://",
+        // "https//", "http:/" ... Ohne ":" oder "/" dahinter ist es kein Schema
+        // ("httpbin.org" bleibt ein Hostname).
+        private val schemeRe = Regex("""^\s*(https?)\s*(:/*|/+)\s*""", RegexOption.IGNORE_CASE)
+
+        /** Trennt ein eingetipptes Schema ab: (Schema klein oder null, Rest ohne Leerzeichen). */
+        fun splitScheme(input: String): Pair<String?, String> {
+            val m = schemeRe.find(input)
+            val rest = if (m != null) input.substring(m.range.last + 1) else input
+            // Vorne nie ":" oder "/": wer "https://" Zeichen fuer Zeichen tippt, hat
+            // das Schema schon beim ":" abgegeben, die Striche kommen danach.
+            return m?.groupValues?.get(1)?.lowercase() to rest.filterNot { it.isWhitespace() }.trimStart(':', '/')
+        }
     }
 
     private suspend fun call(client: OkHttpClient, req: Request): Response = withContext(Dispatchers.IO) {

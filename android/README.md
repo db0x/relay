@@ -1,4 +1,4 @@
-# Relay Chat for Android
+# circle – Relay chat for Android
 
 Native Android client (Kotlin, Jetpack Compose) for Relay's chat module (circle).
 It signs in to a Relay server with a normal Relay account and speaks the same
@@ -26,6 +26,7 @@ WebSocket protocol and the same end-to-end encryption as the browser chat
 | `res/values*/strings.xml` | App-only texts (de default, en, uk) |
 | `tools/strings.py` | Regenerates `strings_relay.xml` |
 | `tools/vectors/` | Cross-checks the crypto against the real `crypto.js` |
+| `circle.svg`, `tools/icon.py` | App icon source and generator (needs inkscape) |
 
 ## Build
 

@@ -39,12 +39,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import de.db0x.relay.chat.R
 import de.db0x.relay.chat.RelayApp
 import de.db0x.relay.chat.net.LoginResult
+import de.db0x.relay.chat.net.RelayApi
 import de.db0x.relay.chat.push.Fcm
 import kotlinx.coroutines.launch
 
@@ -55,7 +59,7 @@ private fun Frame(content: @Composable () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(32.dp))
-        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(96.dp))
+        Image(painterResource(R.drawable.ic_logo), null, Modifier.size(96.dp))
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }
 }
@@ -65,7 +69,11 @@ fun LoginScreen(notice: String?, onDone: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { RelayApp.repo(context) }
     val scope = rememberCoroutineScope()
-    var server by remember { mutableStateOf(repo.store.server ?: "") }
+    // Schema und Rest getrennt: "https://" steht fest vor dem Feld, getippt wird
+    // nur der Rest. Tippt jemand doch ein Schema, wandert es in die Vorsilbe.
+    val saved = remember { RelayApi.splitScheme(repo.store.server ?: "") }
+    var scheme by remember { mutableStateOf(saved.first ?: "https") }
+    var field by remember { mutableStateOf(TextFieldValue(saved.second)) }
     var name by remember { mutableStateOf(repo.store.username ?: "") }
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
@@ -92,9 +100,9 @@ fun LoginScreen(notice: String?, onDone: () -> Unit) {
             scope.launch { handle(repo.secondFactor(code)) }
             return
         }
-        val base = repo.api.normalize(server) ?: run { error = context.getString(R.string.login_badServer); return }
+        val base = repo.api.normalize("$scheme://${field.text}") ?: run { error = context.getString(R.string.login_badServer); return }
         if (name.isBlank() || password.isEmpty()) return
-        server = base
+        RelayApi.splitScheme(base).let { (s, rest) -> scheme = s ?: "https"; field = TextFieldValue(rest, TextRange(rest.length)) }
         busy = true
         scope.launch { handle(repo.signIn(base, name.trim(), password)) }
     }
@@ -103,9 +111,17 @@ fun LoginScreen(notice: String?, onDone: () -> Unit) {
         Text(stringResource(if (needCode) R.string.twofa_title else R.string.auth_title), style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
         if (!needCode) {
-            OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.login_server)) },
+            OutlinedTextField(field, { typed ->
+                val (s, rest) = RelayApi.splitScheme(typed.text)
+                if (s != null) scheme = s
+                // Unveraendert durchreichen, sonst verliert die Tastatur ihr Wort;
+                // gekuerzt: Cursor ans Ende, damit weiter Getipptes nicht verloren geht
+                field = if (rest == typed.text) typed else TextFieldValue(rest, TextRange(rest.length))
+            }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.login_server)) },
+                prefix = { Text("$scheme://", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 placeholder = { Text(stringResource(R.string.login_server_hint)) }, singleLine = true, enabled = !busy,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next,
+                    capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false))
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.auth_name)) },
                 singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
             OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.auth_password)) },
