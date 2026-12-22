@@ -45,8 +45,12 @@
     interactive-widget: bei aufgefahrener Bildschirmtastatur soll der
     Layout-Bereich schrumpfen, nicht nur der sichtbare Ausschnitt — sonst
     schoebe die Tastatur das Eingabefeld des Chats darunter (Android/Chrome;
-    iOS ignoriert es). %>
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+    iOS ignoriert es).
+    viewport-fit=cover: die Seite fuellt das ganze Display, auch unter einer
+    Frontkamera. Ohne das bleibt in der Web-App im Vollbild oben ein leerer
+    Streifen (siehe auch js/vollbild.js) — auch auf Geraeten ohne Aussparung.
+    Den Abstand zur Kamera haelt index.css ("Kamera-Aussparung"). %>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <%# Nachweis gegen faelschende Fremdseiten (csrf.js). Die fetch-Aufrufe im
     Frontend lesen ihn hier heraus und schicken ihn als X-CSRF-Token mit;
     Formulare tragen ihn als verstecktes Feld. %>

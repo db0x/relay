@@ -24,7 +24,7 @@ function manifest(req, res) {
     name: APP_NAME,
     short_name: APP_NAME,
     // Ohne Status- und Navigationsleiste (ein Wisch vom Rand holt sie kurz
-    // zurueck). Browser, die das nicht koennen, nehmen von selbst "standalone".
+    // zurueck; js/vollbild.js raeumt einen Rest davon weg). Browser, die das nicht koennen, nehmen von selbst "standalone".
     display: "fullscreen",
     background_color: "#ffffff",
     theme_color: "#ffffff",

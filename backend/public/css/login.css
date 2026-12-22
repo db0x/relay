@@ -26,6 +26,10 @@ body{
      Adressleiste mit, die Seite springt dann beim Scrollen */
   min-height:100vh;min-height:100dvh;
   margin:0;background:transparent;color:var(--glass-ink);padding:16px;
+  /* die Seite reicht unter die Frontkamera (viewport-fit=cover), der Inhalt nicht */
+  box-sizing:border-box;
+  padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right))
+    max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
 }
 /* Zentriert wird ueber margin:auto, NICHT ueber align-items:center. Sonst
    waechst ein hoher Inhalt (die Einrichtungsseite mit QR-Code) im Querformat

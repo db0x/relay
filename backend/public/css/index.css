@@ -3077,3 +3077,22 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
 [data-bs-theme=dark] .hljs-bullet{color:#f2cc60}
 [data-bs-theme=dark] .hljs-addition{color:#aff5b4;background-color:#033a16}
 [data-bs-theme=dark] .hljs-deletion{color:#ffdcd7;background-color:#67060c}
+
+/* --- Kamera-Aussparung (Web-App im Vollbild) --------------------------------
+   Die Seite reicht bis unter Frontkamera und runde Ecken (viewport-fit=cover
+   in partials/head.ejs), sonst liesse der Browser dort einen schwarzen
+   Streifen. Farbe darf dorthin, Bedienung nicht: was oben oder seitlich
+   anstoesst, rueckt um env(safe-area-inset-*) ein. Ohne Aussparung ist das
+   ueberall 0. Nach unten sorgen Fusszeile und Dialoge selbst vor. */
+.relay-seite{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.relay-kopf{padding-top:calc(.35rem + env(safe-area-inset-top))}
+.mt-kopf{padding-top:calc(.55rem + env(safe-area-inset-top))}
+.mt-player-kopf{padding-top:calc(1rem + env(safe-area-inset-top))}
+.profil-panel{max-height:calc(100dvh - 4.5rem - env(safe-area-inset-top))}
+@media (max-width:767.98px){
+  .relay-suche-treffer{top:calc(3.2rem + env(safe-area-inset-top))}
+  /* Formatfuellende Dialoge (die Blaetter kommen von unten und reichen nicht hin) */
+  .dialog.dialog-wide,.dialog.dialog-xwide,.dialog.dialog-note,
+  .dialog.dialog-image,.dialog.dialog-video,.dialog.dialog-audio{padding-top:env(safe-area-inset-top)}
+  .dialog.dialog-note,.dialog.dialog-image{padding-bottom:env(safe-area-inset-bottom)}
+}
