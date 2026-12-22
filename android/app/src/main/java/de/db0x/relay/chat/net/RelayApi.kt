@@ -29,6 +29,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -223,8 +224,27 @@ class RelayApi(private val store: Store) {
         }.takeIf { it.code > BuildConfig.VERSION_CODE }
     }
 
-    /** Dort laedt der Browser die App herunter (nach Anmeldung). */
-    val downloadUrl: String get() = "$base/app/circle.apk"
+    /** Laedt die bereitliegende App nach [to]; [progress] in Prozent. */
+    suspend fun downloadApp(to: File, progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        http.newCall(Request.Builder().url("$base/app/circle.apk").build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            val total = r.body.contentLength()
+            var done = 0L
+            var shown = -1
+            to.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                val src = r.body.byteStream()
+                while (true) {
+                    val n = src.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    done += n
+                    val pct = if (total > 0) (done * 100 / total).toInt() else 0
+                    if (pct != shown) { shown = pct; progress(pct) }
+                }
+            }
+        }
+    }
 
     /** Ein Profilbild von circle (Pfad wie in Member.avatar). */
     fun avatarUrl(path: String?): String? = path?.let { "$base/circle/".toHttpUrlOrNull()?.resolve(it)?.toString() }

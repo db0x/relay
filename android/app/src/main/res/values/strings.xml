@@ -28,5 +28,7 @@
     <string name="app_securityHint">Deine Nachrichten werden auf diesem Gerät verschlüsselt. Dein Schlüssel liegt auf dem Server nur mit deinem Relay-Passwort verpackt – ohne das Passwort kann niemand ihn öffnen.</string>
     <string name="app_unlockExisting">Dein Schlüssel ist auf diesem Gerät noch nicht da. Gib dein Relay-Passwort ein, um deine Nachrichten zu öffnen – einmal je Gerät.</string>
     <string name="update_available">Version %1$s ist da</string>
-    <string name="update_get">Herunterladen</string>
+    <string name="update_get">Aktualisieren</string>
+    <string name="update_loading">Lädt … %1$d %%</string>
+    <string name="update_failed">Das Update konnte nicht geladen werden. Versuch es später noch einmal.</string>
 </resources>

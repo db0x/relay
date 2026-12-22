@@ -80,7 +80,9 @@ Relay serves what lies in `<STATE_DIR>/app/` (`circle.apk` and Gradle's
 On an Android browser the profile menu offers the download and shows whether the
 installed app is up to date. A browser cannot see installed apps, so the app reports
 its version itself when it connects; with several devices the one that connected last
-counts. The app shows a banner when a newer version is available.
+counts. The app shows a banner when a newer version is available; tapping it
+downloads the APK with the app's own session and opens Android's installer. The first
+time, Android asks to allow circle to install apps.
 
 ## Push notifications (Firebase)
 

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import de.db0x.relay.chat.R
 import de.db0x.relay.chat.RelayApp
 import de.db0x.relay.chat.data.ChatEvent
+import de.db0x.relay.chat.data.Updater
 import de.db0x.relay.chat.push.Notifier
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -85,6 +86,9 @@ private fun Root(target: MutableStateFlow<String?>, askForNotifications: () -> U
             when (e) {
                 is ChatEvent.SessionLost -> { notice = context.getString(R.string.session_lost); signedIn = false }
                 is ChatEvent.Opened -> { while (stack.size > 1) stack.removeAt(stack.lastIndex); stack.add(Screen.Talk(e.chat)) }
+                is ChatEvent.UpdateReady -> runCatching { context.startActivity(Updater.installIntent(context, e.apk)) }
+                    .onFailure { android.widget.Toast.makeText(context, R.string.update_failed, android.widget.Toast.LENGTH_LONG).show() }
+                is ChatEvent.UpdateFailed -> android.widget.Toast.makeText(context, R.string.update_failed, android.widget.Toast.LENGTH_LONG).show()
                 is ChatEvent.Error -> android.widget.Toast.makeText(context, errorText(context, e.key), android.widget.Toast.LENGTH_LONG).show()
             }
         }

@@ -12,6 +12,7 @@ import de.db0x.relay.chat.R
 import de.db0x.relay.chat.e2e.AccountKey
 import de.db0x.relay.chat.e2e.E2e
 import de.db0x.relay.chat.e2e.Recipient
+import de.db0x.relay.chat.net.AppVersion
 import de.db0x.relay.chat.net.LoginResult
 import de.db0x.relay.chat.net.RelayApi
 import de.db0x.relay.chat.net.SessionLost
@@ -65,8 +66,10 @@ data class ChatState(
     val textMax: Int = 4000,
     val groupMax: Int = 32,
     val keepDays: Int = 0,
-    /** Name der neueren App-Version, die in Relay bereitliegt; null = diese ist aktuell. */
-    val update: String? = null,
+    /** Die neuere App-Version, die in Relay bereitliegt; null = diese ist aktuell. */
+    val update: AppVersion? = null,
+    /** Sie wird gerade geladen: Prozent, sonst null. */
+    val updateProgress: Int? = null,
 ) {
     fun member(h: String?) = h?.let { members[it] }
     fun textOf(chat: String, seq: Long) = texts["$chat:$seq"]
@@ -78,6 +81,9 @@ sealed interface ChatEvent {
     data class Error(val key: String) : ChatEvent
     data class Opened(val chat: String) : ChatEvent
     data object SessionLost : ChatEvent
+    /** Die neue App ist geladen und kann installiert werden. */
+    data class UpdateReady(val apk: java.io.File) : ChatEvent
+    data object UpdateFailed : ChatEvent
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -177,6 +183,22 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         }
     }
 
+    private val updater = Updater(context, api)
+    init { scope.launch(Dispatchers.IO) { updater.cleanUp() } }
+
+    /** Die neue App laden; danach meldet UpdateReady, dass Android installieren kann. */
+    fun loadUpdate() = post {
+        val v = _state.value.update ?: return@post
+        if (_state.value.updateProgress != null) return@post
+        _state.update { it.copy(updateProgress = 0) }
+        val apk = withContext(Dispatchers.IO) {
+            runCatching { updater.fetch(v.code) { p -> _state.update { it.copy(updateProgress = p) } } }
+                .onFailure { android.util.Log.w("relay-chat", "Update", it) }.getOrNull()
+        }
+        _state.update { it.copy(updateProgress = null) }
+        _events.tryEmit(if (apk != null) ChatEvent.UpdateReady(apk) else ChatEvent.UpdateFailed)
+    }
+
     fun setOpenChat(id: String?) { openChat = id; if (id != null) notifier.cancel(id) }
 
     // ------------------------------------------------------------------ Server
@@ -262,7 +284,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         store.chats = chats
         scope.launch {
             // Klappt die Frage nicht, bleibt der letzte Stand stehen
-            runCatching { api.newerVersion() }.onSuccess { v -> _state.update { it.copy(update = v?.name) } }
+            runCatching { api.newerVersion() }.onSuccess { v -> _state.update { it.copy(update = v) } }
         }
         if (!foreground) send(obj("presence") { put("idle", true) })
         openChat?.let { if (it in _state.value.chats) send(obj("open") { put("chat", it) }) }
