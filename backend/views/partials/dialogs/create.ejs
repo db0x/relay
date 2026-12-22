@@ -16,6 +16,7 @@
     <label class="dialog-label" for="dlg-create-name" id="dlg-create-name-label"><%= t("create.nameLabel") %></label>
     <input class="field" name="name" id="dlg-create-name"
            placeholder="<%= t("create.namePlaceholder") %>" required autocomplete="off">
+    <p class="form-text mt-0 mb-0" id="dlg-create-hint" hidden><%= t("create.txt.hint") %></p>
     <%# Zielordner. Gibt es gar keine Unterordner, waere die Auswahl sinnlos —
         dann bleibt es beim versteckten Feld mit dem aktuellen Ordner.
         Vorbelegt ist immer der Ordner, den man gerade ansieht; die AJAX-
@@ -31,7 +32,7 @@
     <% } else { %>
     <input type="hidden" name="dir" value="<%= curDir %>">
     <% } %>
-    <label class="dialog-label" for="dlg-create-lang"><%= t("create.docLang") %></label>
+    <label class="dialog-label" for="dlg-create-lang" id="dlg-create-lang-label"><%= t("create.docLang") %></label>
     <select class="field" name="lang" id="dlg-create-lang"
             data-default="<%= docLangDefault %>">
       <% docLangs.forEach(function(l){ %>

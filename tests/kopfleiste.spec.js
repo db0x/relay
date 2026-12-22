@@ -51,13 +51,13 @@ test.describe("„+ Neu“", () => {
     await waitAppReady(page);
   });
 
-  test("es bietet die drei Dokumentarten und die Notiz an", async ({ page }) => {
+  test("es bietet die drei Dokumentarten, Notiz und Textdatei an", async ({ page }) => {
     await expect(page.locator(PANEL)).toBeHidden();
     await page.click(BTN);
     await expect(page.locator(PANEL)).toBeVisible();
     await expect(page.locator(BTN)).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator(`${PANEL} .menu-item`))
-      .toHaveText(["Textdokument", "Tabelle", "Präsentation", "Notiz"]);
+      .toHaveText(["Textdokument", "Tabelle", "Präsentation", "Notiz", "Textdatei"]);
     // jedes mit Icon, und die Icons laden wirklich
     const kaputt = await page.locator(`${PANEL} .menu-item img`)
       .evaluateAll((els) => els.filter((e) => !(e.complete && e.naturalWidth > 0)).length);

@@ -16,6 +16,7 @@ const protokoll = require("../eventlog");
 const notifications = require("../notifications");
 const noteicon = require("../noteicon");
 const mimeicons = require("../mimeicons");
+const texttypen = require("../texttypen");
 const library = require("../library");
 const mediathek = require("../mediathek");
 const circle = require("../circle");
@@ -67,7 +68,9 @@ function iconFor(name) {
   if (ext === "md") return "note";
   if (VIDEO_TYPES[ext]) return "video";
   if (IMAGE_TYPES[ext]) return "image"; // nur Rueckfall, sonst zeigt die Liste
-  const typ = DOCTYPE[ext];
+  // Text (auch .txt) oeffnet im Text-Editor und sieht darum nicht wie ein
+  // Word-Dokument aus
+  const typ = texttypen.istText(name) ? null : DOCTYPE[ext];
   if (typ === "cell") return "xlsx";
   if (typ === "slide") return "pptx";
   if (typ === "pdf") return "pdf";
@@ -324,6 +327,8 @@ router.get("/", loginRequired, (req, res) => {
     // Dokumente/Tabellen/PDF gehen in die Euro-Office-ANSICHT, nicht in den
     // Download — genau wie eigene Dateien, nur ohne Bearbeiten
     isDoc: !isDir && isDocName(name),
+    // Text: Text-Editor, nur lesend (js/files/text-editor.js)
+    isText: !isDir && texttypen.istText(name),
     sizeBytes: isDir ? -1 : sizeBytes,
     // Bibliotheksordner: kein Zaehlen (liegt oft auf dem NAS, jeder Blick kostet)
     size: isDir ? "" : formatSize(sizeBytes, req.lang),
@@ -488,7 +493,7 @@ router.get("/", loginRequired, (req, res) => {
     )),
     // Dateiauswahl beim Hochladen auf die Formate begrenzen, die der Editor
     // oeffnen kann — abgeleitet aus DOCTYPE, bleibt also automatisch synchron
-    uploadAccept: [...Object.keys(DOCTYPE), ...Object.keys(IMAGE_TYPES)]
+    uploadAccept: [...Object.keys(DOCTYPE), ...Object.keys(IMAGE_TYPES), ...texttypen.ENDUNGEN]
       .map((e) => "." + e).join(","),
     maxUploadMb: MAX_UPLOAD_MB,
     // Obergrenze der Anzahl je Vorgang; die Oberflaeche prueft damit vorab
@@ -628,7 +633,8 @@ router.post("/create", loginRequired, (req, res) => {
   const name = (req.body.name || "").trim();
   const ext = req.body.ext;
   const cur = securePath(req.body.dir || "");
-  if (!BLANKS[ext] || cur === null) return res.sendStatus(400);
+  const istTxt = ext === "txt"; // Textdatei: leer, ohne Vorlage
+  if ((!istTxt && !BLANKS[ext]) || cur === null) return res.sendStatus(400);
   // Der Zielordner kommt aus einer Auswahl im Dialog und muss darum nicht mehr
   // der Ordner sein, den man gerade ansieht — er kann inzwischen geloescht
   // worden sein (anderer Tab, anderes Geraet). Ohne diese Pruefung liefe das
@@ -637,8 +643,11 @@ router.post("/create", loginRequired, (req, res) => {
     req.flash("err", req.t("files.err.folderGone", { name: cur }));
     return res.redirect(`${BASE}/`);
   }
-  const base = secureFilename(`${name}.${ext}`);
-  if (!name || base === `.${ext}`) {
+  // Bei Textdateien darf der Name die Endung schon mitbringen
+  // ("config.json", "Dockerfile"); sonst wird es ein .txt.
+  const roh = secureFilename(name);
+  const base = istTxt && texttypen.istText(roh) ? roh : secureFilename(`${name}.${ext}`);
+  if (!name || base === `.${ext}` || base === ext) {
     req.flash("err", req.t("files.err.noFileName"));
     return redirectDir(req, res);
   }
@@ -648,12 +657,13 @@ router.post("/create", loginRequired, (req, res) => {
     req.flash("err", req.t("files.err.exists", { name: base }));
     return redirectDir(req, res);
   }
-  fs.copyFileSync(BLANKS[ext], p);
+  if (istTxt) fs.writeFileSync(p, "");
+  else fs.copyFileSync(BLANKS[ext], p);
   // gewaehlte Dokumentsprache in die Kopie schreiben (Blanks sind de-DE);
   // unbekannte Codes ignoriert doclang.apply — dann bleibt es bei Deutsch.
   // Vom Admin ausgeblendete Sprachen zaehlen serverseitig ebenfalls nicht.
   const lang = req.body.lang || "";
-  doclang.apply(p, ext, settings.get("hidden_langs", []).includes(lang) ? "" : lang);
+  if (!istTxt) doclang.apply(p, ext, settings.get("hidden_langs", []).includes(lang) ? "" : lang);
   // Zurueck in die Liste — mit einer Marke, welche Datei sofort aufgehen soll.
   // Frueher ging es von hier direkt auf die Editor-VOLLSEITE; seit der Editor
   // in einem Dialog laeuft (js/files/editor-view.js), waere das genau der
@@ -668,7 +678,8 @@ router.post("/create", loginRequired, (req, res) => {
   // es geht ganzseitig in den Editor. Im Browser bleibt es beim bisherigen Weg.
   // m=1: die Oberflaeche sitzt auf einem Telefon -> Touch-Fassung des Editors
   // (js/core/mobil.js editorMobil, routes/editor.js willMobil)
-  if (req.body.ganzseitig === "1") {
+  // Textdateien kennen keine Vollseite: der Text-Editor ist ein Dialog.
+  if (req.body.ganzseitig === "1" && !istTxt) {
     const mobil = req.body.m === "1" ? "?m=1" : "";
     return res.redirect(`${BASE}/edit/${encodeURIComponent(req.session.user)}/${encPath(fid)}${mobil}`);
   }
@@ -835,6 +846,7 @@ router.get("/search", loginRequired, (req, res) => {
       isVideo: isVideoName(name),
       isAudio: isAudioName(name),
       isDoc: isDocName(name),
+      isText: texttypen.istText(name),
       icon: iconFor(name),
       canedit: false,
       // Herkunft wie bei den uebrigen Treffern: die Antwort auf "welches von

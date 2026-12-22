@@ -175,6 +175,11 @@
                 <button type="button" class="fname image-open"
                         data-src="<%= f.src %>" data-download="<%= f.download %>"
                         data-label="<%= f.label %>"><%= stamm %><span class="fext"><%= endung %></span></button>
+                <% } else if (f.isLib && f.isText) { %>
+                <%# Text: Text-Editor, nur lesend (js/files/text-editor.js).
+                    Die Adresse bleibt der Download — fuer Strg+Klick und als
+                    Rueckfall, wenn die Datei zu gross ist %>
+                <a class="fname text-open" href="<%= f.download %>"><%= stamm %><span class="fext"><%= endung %></span></a>
                 <% } else if (f.isLib && f.isDoc) { %>
                 <%# Dokumente, Tabellen, PDF: Euro-Office-ANSICHT (read-only),
                     genau wie bei eigenen Dateien — nur ohne Bearbeiten %>

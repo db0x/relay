@@ -153,6 +153,8 @@ app.locals.encPath = encPath;
 // Pfad-Praefix hinter dem Reverse Proxy (BASE_PATH, z.B. "/relay"); "" = Wurzel.
 // Templates praefixen damit ALLE Links und Formular-Actions.
 app.locals.base = BASE;
+// Endungen und Namen fuer den Text-Editor (partials/head.ejs)
+app.locals.textTypen = require("./texttypen");
 // Sprachwahl in den Vorlagen (Anmeldeseite, Profilmenue)
 app.locals.sprachen = i18n.SPRACHEN;
 app.locals.sprachNamen = i18n.NAMEN;
@@ -254,6 +256,7 @@ app.use(mount, require("./routes/images").router);
 app.use(mount, require("./routes/media").router);
 app.use(mount, require("./routes/mediathek").router);
 app.use(mount, require("./routes/notes").router);
+app.use(mount, require("./routes/text").router);
 app.use(mount, require("./routes/editor").router);
 
 // Komfort: wer die Wurzel trifft, obwohl Relay unter BASE laeuft, wird hingefuehrt

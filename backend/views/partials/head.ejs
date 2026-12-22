@@ -60,6 +60,9 @@
 <%# Sprache der Oberflaeche (i18n.js) und Bau-Kennung fuer den Cache der
     Texte — gelesen von js/core/i18n.js %>
 <meta name="relay-lang" content="<%= lang %>" data-v="<%= v %>">
+<%# Was im Text-Editor aufgeht (texttypen.js) — gelesen von
+    js/files/text-editor.js. Endungen, dann Namen ohne Endung. %>
+<meta name="relay-text" content="<%= textTypen.ENDUNGEN.join(" ") %>" data-namen="<%= textTypen.NAMEN.join(" ") %>">
 <%- include('favicon') %>
 <%# Bootstrap 5.3 (MIT), lokal ausgeliefert — kein CDN, die CSP bleibt 'self'.
     MUSS vor index.css stehen: Relays Ergaenzungen sollen gewinnen. %>

@@ -128,7 +128,7 @@ test.describe("Vergroessern-Ecke", () => {
   // Faehrt der Zeiger in die Ecke unten rechts, weicht sie nach innen
   // (corner-shape:scoop) und in der Luecke erscheint ein runder Knopf mit dem
   // Ziehsymbol. Beides faehrt weich auf und wieder zu.
-  const deckkraft = (page) => page.locator(".note-resize-btn")
+  const deckkraft = (page) => page.locator("#dlg-note .note-resize-btn")
     .evaluate((e) => getComputedStyle(e).opacity);
   const eckenform = (page) => page.locator("#dlg-note")
     .evaluate((e) => getComputedStyle(e).cornerBottomRightShape || "");
@@ -175,7 +175,7 @@ test.describe("Vergroessern-Ecke", () => {
       // Und die Reihenfolge: der Knopf wartet, bis die Ecke fertig ist.
       // Geprueft an den Verzoegerungen statt an Momentaufnahmen — die waeren
       // zeitabhaengig und damit wackelig.
-      expect(await page.locator(".note-resize-btn")
+      expect(await page.locator("#dlg-note .note-resize-btn")
         .evaluate((e) => getComputedStyle(e).transitionDelay)).toContain("0.1s");
 
       // Ziehen funktioniert weiterhin an derselben Stelle

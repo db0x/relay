@@ -8,18 +8,23 @@ import { openDlg, closeMenus } from "../core/dialogs.js";
 import { inNeuemTab } from "../core/doktab.js";
 import { imVoltage } from "../core/voltage.js";
 import { editorMobil } from "../core/mobil.js";
+import { BASE_URL } from "../core/base.js";
 import { t } from "../core/i18n.js";
 
 var createTitles = {
   docx: t("create.docx.title"),
   xlsx: t("create.xlsx.title"),
   pptx: t("create.pptx.title"),
+  txt: t("create.txt.title"),
 };
 var createNameLabels = {
   docx: t("create.docx.name"),
   xlsx: t("create.xlsx.name"),
   pptx: t("create.pptx.name"),
+  txt: t("create.txt.name"),
 };
+// Textdateien haben kein eigenes Symbol, sie nehmen das aus dem Symbolsatz
+var createIcons = { txt: "mimetypes/text-x-generic" };
 
 // Dialog fuer eine Dateiart oeffnen. `ganzseitig` merkt sich im Formular, dass
 // die neue Datei danach ganzseitig im Editor aufgehen soll statt in der Liste —
@@ -32,12 +37,17 @@ function oeffneCreateDialog(ext, ganzseitig) {
     createNameLabels[ext] || t("create.nameLabel");
   document.getElementById("dlg-create-ext").value = ext;
   var icon = document.getElementById("dlg-create-icon");
-  icon.src = icon.src.replace(/[^/]+$/, ext + ".svg");
+  icon.src = BASE_URL + "/static/img/" + (createIcons[ext] || ext) + ".svg";
   var nameInput = document.getElementById("dlg-create-name");
   nameInput.value = "";
   // Sprache startet bei jedem Oeffnen wieder auf dem Default (Deutsch)
   var langSelect = document.getElementById("dlg-create-lang");
-  if (langSelect) langSelect.value = langSelect.dataset.default;
+  if (langSelect) {
+    langSelect.value = langSelect.dataset.default;
+    // reiner Text traegt keine Dokumentsprache
+    langSelect.hidden = document.getElementById("dlg-create-lang-label").hidden = ext === "txt";
+  }
+  document.getElementById("dlg-create-hint").hidden = ext !== "txt";
   // Ordner ebenso: bei jedem Oeffnen der, den man gerade ansieht. Eine
   // Wahl vom letzten Mal darf nicht stillschweigend haengenbleiben —
   // sonst laege die Datei woanders, als man es erwartet.
@@ -92,6 +102,8 @@ function bindNeuerTab() {
   var flagge = document.getElementById("dlg-create-ganzseitig");
   if (!form || !flagge) return;
   form.addEventListener("submit", function () {
+    // Text geht immer im Text-Editor auf, nie in einem eigenen Tab
+    if (document.getElementById("dlg-create-ext").value === "txt") return;
     if (!inNeuemTab() || imVoltage() || flagge.value === "1") return;
     form.target = "_blank";
     flagge.value = "1";

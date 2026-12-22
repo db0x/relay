@@ -90,7 +90,8 @@ export function initSearch(config) {
         el.dataset.label = h.label;
       } else {
         el = document.createElement("a");
-        el.className = "app-hit";
+        // Textdateien der Bibliothek: Text-Editor statt Herunterladen
+        el.className = "app-hit" + (h.isLib && h.isText ? " text-open" : "");
         el.href = h.href;
       }
 

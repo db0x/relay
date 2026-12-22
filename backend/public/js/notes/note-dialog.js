@@ -5,6 +5,7 @@
 // Speichern erst bei Aenderung gegenueber dem Oeffnen (eigene Logik statt
 // dialog-submit-Waechter: der Ausgangszustand wechselt mit jedem Oeffnen).
 import { openDlg, closeMenus } from "../core/dialogs.js";
+import { bindDialogLage } from "../core/dialog-lage.js";
 import { createPeopleChips } from "./people-chips.js";
 import { NOTE_COLOR_DEFAULT, noteColorValue, paintNoteIcon, initNoteColorPicker } from "./color.js";
 import { renderNoteSummary } from "./summary.js";
@@ -218,24 +219,10 @@ export function initNoteDialog(baseUrl) {
 
   function setNoteMode(editMode) {
     noteDlg.classList.toggle("note-view", !editMode);
-    // evtl. beim Resizen eingefrorene Position aufheben -> wieder zentriert
-    noteDlg.style.left = noteDlg.style.top = noteDlg.style.margin = "";
-    // Gemerkte Groesse anwenden, aber nie groesser als das Fenster. Beide Modi
-    // merken sich ihre eigene: die Lese-Ansicht ist schmaler (keine
-    // Editor-Spalte), eine gemeinsame Groesse waere fuer einen der beiden
-    // immer falsch. Ohne gemerkte Groesse gilt die CSS-Vorgabe.
-    // Auf dem Telefon fuellt der Dialog den Schirm (Abschnitt MOBIL in
-    // index.css). Die am Rechner gezogene Groesse darf hier nicht angewendet
-    // werden — sie stuende als Inline-Mass vor der CSS-Regel und machte aus
-    // dem formatfuellenden Dialog wieder ein 900px breites Fenster, von dem
-    // man ein Drittel saehe. Gemerkt bleibt sie; am Rechner gilt sie weiter.
-    var s = istMobil() ? [] : (localStorage.getItem(groesseKey()) || "").split("x");
-    if (s.length === 2 && +s[0] && +s[1]) {
-      noteDlg.style.width = Math.min(+s[0], window.innerWidth - 24) + "px";
-      noteDlg.style.height = Math.min(+s[1], window.innerHeight - 24) + "px";
-    } else {
-      noteDlg.style.width = noteDlg.style.height = "";
-    }
+    // Beide Modi merken sich ihre eigene Groesse: die Lese-Ansicht ist
+    // schmaler (keine Editor-Spalte), eine gemeinsame waere fuer einen der
+    // beiden immer falsch.
+    lage.setze();
     if (noteEditBtn) noteEditBtn.hidden = editMode || !noteCanEdit;
     // PDF-Export nur im Lese-Modus und nur bei bereits gespeicherten Notizen
     // (auch fuer nur-lesende Freigaben verfuegbar)
@@ -275,84 +262,21 @@ export function initNoteDialog(baseUrl) {
     }
   }
 
-  // Verschieben (am Kopf) und Skalieren (unsichtbare Griffecke unten
-  // rechts): beides wandelt die zentrierte Lage (inset:0 + margin:auto)
-  // zuerst in feste left/top-Koordinaten um — beim Skalieren wuerde der
-  // Dialog sonst symmetrisch wachsen und der Griff der Maus davonlaufen.
-  // Kein Sprung: left/top = aktuelle Position; setNoteMode zentriert wieder.
-  function pinNote() {
+  // Verschieben (am Kopf) und Skalieren (unsichtbare Griffecke unten rechts)
+  var lage = bindDialogLage(noteDlg, {
+    griff: document.getElementById("note-resize"),
+    key: groesseKey,
     // Der Farbwaehler haengt an einer festen Position im Dialog — beim
     // Verschieben/Skalieren wanderte er sonst nicht mit. (Er schliesst sonst
     // bei jedem Klick von selbst; hier unterdrueckt das preventDefault des
     // Ziehens aber das mousedown, auf das Coloris dafuer hoert.)
-    if (window.Coloris) Coloris.close();
-    var r = noteDlg.getBoundingClientRect();
-    noteDlg.style.left = r.left + "px";
-    noteDlg.style.top = r.top + "px";
-    noteDlg.style.margin = "0";
-    return r;
-  }
-  function noteDrag(handle, onMove) {
-    handle.addEventListener("pointerdown", function (e) {
-      // Auf dem Telefon ist der Dialog formatfuellend, und formatfuellend
-      // heisst weder verschiebbar noch skalierbar. Wichtiger als die fehlende
-      // Wirkung ist das preventDefault am Ende — ohne diesen Ausstieg wuerde
-      // jeder Wisch ueber die Kopfzeile abgefangen statt zu rollen.
-      if (istMobil()) return;
-      if (e.button !== 0) return;
-      // Klicks auf Bedienelemente im Kopf (×) nicht kapern
-      if (e.target.closest("button,a,input")) return;
-      var r = pinNote();
-      var sx = e.clientX, sy = e.clientY;
-      function move(ev) { onMove(r, ev.clientX - sx, ev.clientY - sy); }
-      function stop() {
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", stop);
-        handle.removeEventListener("pointercancel", stop);
-      }
-      handle.setPointerCapture(e.pointerId);
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", stop);
-      handle.addEventListener("pointercancel", stop);
-      e.preventDefault(); // sonst wuerde der Titeltext beim Ziehen markiert
-    });
-  }
-  noteDrag(noteDlg.querySelector(".dialog-head"), function (r, dx, dy) {
-    // Kopfzeile bleibt immer erreichbar: nie ganz aus dem Fenster schieben
-    noteDlg.style.left = Math.max(80 - r.width,
-      Math.min(r.left + dx, window.innerWidth - 80)) + "px";
-    noteDlg.style.top = Math.max(8,
-      Math.min(r.top + dy, window.innerHeight - 48)) + "px";
-  });
-  var noteResize = document.getElementById("note-resize");
-  if (noteResize) noteDrag(noteResize, function (r, dx, dy) {
-    // Untergrenzen zieht das CSS ein (min-width/min-height)
-    noteDlg.style.width = (r.width + dx) + "px";
-    noteDlg.style.height = (r.height + dy) + "px";
-  });
-  // bei jeder Groessenaenderung: CodeMirror neu vermessen und die vom
-  // Nutzer gewaehlte Groesse merken (Inline-width setzt nur der UA-Resize
-  // bzw. setNoteMode aus dem gemerkten Wert — CSS-Groessen nicht speichern)
-  if (window.ResizeObserver) {
-    new ResizeObserver(function () {
-      if (!noteDlg.open) return;
-      // CodeMirror muss nach jeder Breitenaenderung neu messen — im Lese-Modus
-      // ist die Spalte ausgeblendet, dort waere es vergeblich
+    vorZiehen: function () { if (window.Coloris) Coloris.close(); },
+    // CodeMirror muss nach jeder Breitenaenderung neu messen — im Lese-Modus
+    // ist die Spalte ausgeblendet, dort waere es vergeblich
+    beiGroesse: function () {
       if (noteCM && !noteDlg.classList.contains("note-view")) noteCM.refresh();
-      // offsetWidth/-Height, NICHT getBoundingClientRect: der Dialog faehrt mit
-      // transform:scale(.97) auf (siehe .dialog im CSS), und das Rechteck
-      // enthaelt diese Skalierung. Waehrend der Oeffnen-Animation gemessen,
-      // wanderten so bei JEDEM Oeffnen 3% Groesse in den Speicher — der Dialog
-      // schrumpfte mit der Zeit. Die Layout-Masse kennen kein transform.
-      // Im Mobilmodus steht kein Inline-Mass mehr (siehe oben) — die Bedingung
-      // traegt also schon. Die zweite Haelfte ist das Netz darunter, fuer den
-      // Moment des Umschaltens zwischen breit und schmal.
-      if (noteDlg.style.width && !istMobil()) {
-        localStorage.setItem(groesseKey(),
-          noteDlg.offsetWidth + "x" + noteDlg.offsetHeight);
-      }
-    }).observe(noteDlg);
-  }
+    },
+  });
   if (noteEditBtn) {
     noteEditBtn.addEventListener("click", function () { setNoteMode(true); });
   }

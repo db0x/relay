@@ -17,6 +17,13 @@ export function openDlg(dlg) {
   if (dlgBackdrop) dlgBackdrop.classList.add("open");
 }
 
+// Schliessen auf Wunsch des Nutzers (Escape, ×). Hat der Dialog noch etwas zu
+// klaeren (ungespeicherter Text), haelt er es mit preventDefault() auf dem
+// Ereignis "relay:schliessen" auf und schliesst spaeter selbst.
+export function schliesseDlg(dlg) {
+  if (dlg.dispatchEvent(new CustomEvent("relay:schliessen", { cancelable: true }))) dlg.close();
+}
+
 // Alle offenen Dialoge schliessen (z.B. vor einem AJAX-Ordnerwechsel, bevor
 // deren DOM-Knoten verschwinden)
 export function closeAllDialogs() {
@@ -129,7 +136,7 @@ export function initDialogCore() {
     if (document.fullscreenElement) return;
     closeMenus();
     // nicht-modale Dialoge kennen kein cancel-Event -> selbst schliessen
-    if (dlgStack.length) dlgStack[dlgStack.length - 1].close();
+    if (dlgStack.length) schliesseDlg(dlgStack[dlgStack.length - 1]);
   });
   // Scrollen (auch im Tabellen-Wrapper, daher capture) wuerde fixe Panels
   // von ihrer Zeile trennen -> einfach schliessen. ABER: Scrollen INNERHALB

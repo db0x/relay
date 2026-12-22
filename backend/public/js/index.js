@@ -21,6 +21,7 @@ import { initDokTab } from "./core/doktab.js";
 import { initImageView } from "./files/image-view.js";
 import { initVideoView } from "./files/video-view.js";
 import { initAudioView } from "./files/audio-view.js";
+import { initTextEditor } from "./files/text-editor.js";
 import { initEditorView } from "./files/editor-view.js";
 import { initNotes } from "./notes/notes.js";
 import { initBackupDialog } from "./backup.js";
@@ -86,6 +87,9 @@ initFolderNav({ bindNoteOpen: notes && notes.bindNoteOpen });
 // Ordnernavigation: gefundene Notizen sollen im Notiz-Dialog aufgehen.
 initSearch({ baseUrl: BASE_URL, bindNoteOpen: notes && notes.bindNoteOpen });
 
+// Text-Editor: VOR der Dokument-Ansicht, die reicht ihm Textdateien weiter
+// (auch gleich beim Start ueber ?open=).
+initTextEditor();
 // Dokumente in Euro-Office oeffnen, ohne Relay zu verlassen — in der Ansicht
 // "Dokument"; Schliessen fuehrt zurueck in die Dateien.
 initEditorView({ win: ansicht("editor-win") });

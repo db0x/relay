@@ -265,6 +265,16 @@ file is renamed (UUID stays, shares move along). Shared notes open read-only
 ("Nur lesen") or editable ("Bearbeiten") accordingly. Otherwise notes are
 normal files: share, move, delete, download and sync API all work unchanged.
 
+## Text files
+
+Plain text (json, txt, xml, yaml, scripts, … — decided by MIME type plus two
+short lists in `backend/texttypen.js`) opens in its own editor dialog, a
+CodeMirror without preview. Ctrl+S saves without leaving the dialog. Line
+endings, BOM and Windows-1252 encoding of a file are preserved; if the file
+was changed elsewhere in the meantime, saving warns first. Library files and
+read-only shares open read-only. `csv` stays a spreadsheet, `md` stays a note;
+files over 2 MB or with binary content fall back to the previous behaviour.
+
 ## Shares
 
 Every user can share their own files with other users — via the share icon

@@ -1,0 +1,44 @@
+<%# Text-Editor fuer json, txt, xml, yaml, ... (js/files/text-editor.js).
+    Dasselbe Geruest wie der Notiz-Editor (.dialog-note: Groesse, Griffecke,
+    Telefon-Fassung), aber ohne Vorschau und Metadaten: eine Spalte, kein
+    Formular — gespeichert wird per fetch, der Dialog bleibt dabei offen. %>
+<dialog id="dlg-text" class="dialog dialog-note dialog-text">
+  <header class="dialog-head">
+    <img id="text-icon" src="<%= base %>/static/img/mimetypes/text-x-generic.svg" alt="" width="22" height="22">
+    <h2 id="text-title"></h2>
+    <a class="iconbtn" id="text-download" href="#"
+       data-tip="<%= t("common.download") %>" aria-label="<%= t("common.download") %>">
+      <img src="<%= base %>/static/img/download.svg" alt="" width="16" height="16">
+    </a>
+    <button type="button" class="dialog-x" id="text-close" aria-label="<%= t("common.close") %>">×</button>
+  </header>
+  <div class="note-form">
+    <div class="note-main">
+      <div class="note-editor-pane">
+        <div class="note-toolbar" role="toolbar">
+          <button type="button" class="note-tb" id="text-undo" data-tip="<%= t("text.undo") %> (<%= t("md.ctrl") %>+Z)" aria-label="<%= t("text.undo") %>">
+            <img src="<%= base %>/static/img/toolbar/text-undo.svg" alt="" width="24" height="24">
+          </button>
+          <button type="button" class="note-tb" id="text-redo" data-tip="<%= t("text.redo") %> (<%= t("md.ctrl") %>+Y)" aria-label="<%= t("text.redo") %>">
+            <img src="<%= base %>/static/img/toolbar/text-redo.svg" alt="" width="24" height="24">
+          </button>
+          <span class="note-tb-sep" aria-hidden="true"></span>
+          <button type="button" class="note-tb" id="text-wrap" data-tip="<%= t("text.wrap") %>" aria-label="<%= t("text.wrap") %>" aria-pressed="false">
+            <img src="<%= base %>/static/img/toolbar/text-wrap.svg" alt="" width="24" height="24">
+          </button>
+        </div>
+        <textarea class="note-text" id="text-input" spellcheck="false" aria-label="<%= t("text.label") %>"></textarea>
+      </div>
+    </div>
+    <div class="note-foot">
+      <span class="text-lage" id="text-info"></span>
+      <span class="text-meldung" id="text-status" role="status"></span>
+      <button type="button" class="btn btn-primary btn-sm" id="text-save"><%= t("common.save") %></button>
+    </div>
+  </div>
+  <div class="note-resize" id="text-resize" aria-hidden="true">
+    <span class="note-resize-btn">
+      <img src="<%= base %>/static/img/resize.svg" alt="" width="20" height="20">
+    </span>
+  </div>
+</dialog>

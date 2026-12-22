@@ -1272,6 +1272,19 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
 /* nimmt den Platz zwischen Farbtupfer (links) und Speichern (rechts) ein */
 .note-status{color:var(--danger);font-size:.85rem;min-height:1.2em;flex:1;min-width:0}
 
+/* Text-Editor (js/files/text-editor.js): der Notiz-Editor ohne Vorschau —
+   die Textspalte bekommt die ganze Breite */
+.dialog-text .note-editor-pane{flex:1 1 auto}
+.dialog-text .dialog-head h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dialog.dialog-text .CodeMirror-gutters{background:transparent;border-right:1px solid var(--line-soft)}
+.dialog-text .CodeMirror-linenumber{color:var(--muted)}
+.dialog-text .note-tb:disabled{opacity:.35;pointer-events:none}
+.dialog-text .note-tb[hidden],.dialog-text .note-tb-sep[hidden]{display:none}
+.dialog-text .note-tb[aria-pressed="true"]{background:var(--bs-primary-bg-subtle)}
+.text-lage{color:var(--muted);font-size:.85rem;flex:0 0 auto}
+.text-meldung{color:var(--muted);font-size:.85rem;flex:1;min-width:0;text-align:right}
+.text-meldung.text-fehler{color:var(--danger)}
+
 /* Farbe der Notiz, dezent als runder Farbtupfer in der Fusszeile: sichtbar
    ist nur der Klecks (Coloris' eigener Swatch-Button), das Textfeld dahinter
    ist der Klickfaenger — der Button selbst ist pointer-events:none. */
@@ -3023,6 +3036,7 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
 [data-bs-theme=dark] img[src*="/img/tree.svg"],
 [data-bs-theme=dark] img[src*="/img/upload.svg"],
 [data-bs-theme=dark] img[src*="/img/users.svg"],
+[data-bs-theme=dark] .note-tb img,
 [data-bs-theme=dark] img[src*="/img/window-maximize.svg"]{filter:invert(1) brightness(.9)}
 
 /* CodeMirror (Notiz-Editor): Grundfarben aus codemirror.min.css */

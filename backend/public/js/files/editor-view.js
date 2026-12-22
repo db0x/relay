@@ -21,6 +21,7 @@ import { imVoltage, oeffneEigenesFenster } from "../core/voltage.js";
 import { inNeuemTab } from "../core/doktab.js";
 import { editorMobil, beiEditorMobilWechsel } from "../core/mobil.js";
 import { aufgabe } from "../core/status.js";
+import { textZiel, oeffneText } from "./text-editor.js";
 import { t } from "../core/i18n.js";
 
 var win = null;        // Ansicht aus core/ansichten.js (restore/minimize)
@@ -299,7 +300,22 @@ async function schliesse(danach) {
 // Euro-Office oeffnet, in einem neuen Browser-Tab auf. Voltage hat Vorrang: dort gibt es echte
 // Fenster, aber keine Tabs. window.open klappt nur in einer Nutzergeste (Klick); ohne eine
 // blockiert der Browser das Popup — dann eben eingebettet wie bisher, statt gar nicht.
+//
+// Reiner Text (json, txt, ...) geht vorher ab: er hat seinen eigenen Editor
+// (files/text-editor.js), auch in Voltage. Nur was der ablehnt — zu gross,
+// doch kein Text —, nimmt den bisherigen Weg.
 function oeffneDokument(url, name) {
+  var text = textZiel(url);
+  if (text) {
+    oeffneText(text, function () { oeffneOhneText(url, name); });
+    return;
+  }
+  oeffneOhneText(url, name);
+}
+
+function oeffneOhneText(url, name) {
+  // Bibliotheksdateien ohne Euro-Office-Format: die Adresse ist ihr Download
+  if (!zerlege(url)) { location.assign(url); return; }
   if (imVoltage() && istDokument(url)) {
     oeffneEigenesFenster(url).then(function (gestartet) {
       if (!gestartet) oeffne(url, name);
@@ -391,9 +407,10 @@ export function initEditorView(config) {
     // gehen duerfen (neuer Tab, neues Fenster, Ziel speichern).
     if (e.defaultPrevented || e.button !== 0) return;
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    var a = e.target.closest('a[href*="/edit/"]');
+    // .text-open: Textdateien der Bibliothek, ihre Adresse ist der Download
+    var a = e.target.closest('a[href*="/edit/"], a.text-open');
     if (!a || a.target === "_blank") return;
-    if (!zerlege(a.getAttribute("href"))) return;
+    if (!zerlege(a.getAttribute("href")) && !textZiel(a.href)) return;
     e.preventDefault();
     var name = (a.textContent || "").trim();
     var ziel = a.href;
