@@ -54,6 +54,23 @@ try {
   assert.equal((await ben.ws.next('opened')).chat, dm);
   step('direct chat: one per pair - asking again opens the same');
 
+  // An admin in Relay: exists, but takes no part - and loses nothing by it.
+  await srv.relay.set('cleo', { hidden: true });
+  const without = (await anna.ws.next('members', m => m.members.length === 2)).members;
+  assert.ok(!without.some(m => m.handle === cleo.handle));
+  anna.ws.send({ t: 'newChat', members: [cleo.handle] });
+  assert.equal((await anna.ws.next('error')).key, 'chat.err.unknownMember');
+  cleo.ws.send({ t: 'newChat', members: [anna.handle] });
+  assert.equal((await cleo.ws.next('error')).key, 'chat.err.unknownMember');
+  assert.ok(store.getUser('cleo').e2e, 'the key stays');
+  await srv.relay.set('cleo', { hidden: false });
+  await anna.ws.next('members', m => m.members.length === 3);
+  await srv.relay.set('ben', { hidden: true });
+  await srv.relay.set('ben', { hidden: false });
+  flush();
+  assert.ok(fs.readFileSync(path.join(srv.dir, 'chats.json'), 'utf8').includes(dm), 'the chat stays');
+  step('hidden accounts: not listed, no new chats with or by them, nothing deleted');
+
   await send(anna, dm, 'Hallo Ben, kommst du Sonntag?', [anna, ben]);
   const got = await ben.ws.next('msg', m => m.chat === dm);
   assert.equal(got.msg.from, anna.handle);

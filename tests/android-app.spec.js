@@ -2,7 +2,7 @@
 // nur auf Android, liefert die APK und vergleicht die gemeldete Version.
 const { execFileSync } = require("child_process");
 const { test, expect } = require("@playwright/test");
-const { loginAsAdmin, login } = require("./helpers/relay");
+const { loginAsAdmin, login, logout, createUser } = require("./helpers/relay");
 const { CONTAINER, EXTERNAL } = require("./test-env");
 
 const PUNKT = "#profil-android-app";
@@ -20,6 +20,9 @@ test.describe("Android-App im Profilmenue", () => {
 
   test("am Rechner kein Menuepunkt", async ({ page }) => {
     await loginAsAdmin(page);
+    const u = await createUser(page);
+    await logout(page);
+    await login(page, u.username, u.password);
     await expect(page.locator(PUNKT)).toHaveCount(0);
   });
 
@@ -33,7 +36,11 @@ test.describe("Android-App im Profilmenue", () => {
     test.use({ userAgent: ANDROID });
 
     test("Download, dann Update verfuegbar, dann aktuell", async ({ page, browser, baseURL }) => {
-      await login(page, "admin", "admin");
+      await loginAsAdmin(page);
+      await expect(page.locator(PUNKT)).toHaveCount(0); // Admins haben keinen Chat
+      const u = await createUser(page);
+      await logout(page);
+      await login(page, u.username, u.password);
       await expect(page.locator(PUNKT)).toContainText("0.2.0");
       await expect(page.locator(".profil-app-neu")).toHaveCount(0);
 
@@ -44,7 +51,7 @@ test.describe("Android-App im Profilmenue", () => {
       // Die App hat ihre eigene Sitzung
       const app = await browser.newContext({ baseURL, extraHTTPHeaders: { "X-Relay-Zone": "lan" } });
       const appSeite = await app.newPage();
-      await login(appSeite, "admin", "admin");
+      await login(appSeite, u.username, u.password);
       const melde = (v) => app.request.get("/app/version", { headers: { "X-Circle-App": v, "X-Relay-Zone": "lan" } });
 
       expect(await (await melde("1 0.1.0")).json()).toEqual({ code: 2, name: "0.2.0" });

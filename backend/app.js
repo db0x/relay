@@ -139,6 +139,9 @@ app.get(`${BASE}/sw.js`, (req, res) => {
   res.sendFile(path.join(__dirname, "public", "js", "chat", "sw.js"));
 });
 
+// Manifest der installierbaren Web-App — ebenfalls ohne Anmeldung (webapp.js)
+app.get(`${BASE}/manifest.webmanifest`, require("./webapp").manifest);
+
 // Asset-Version (aendert sich bei jedem Container-Start) -> Cache-Busting per ?v=
 app.locals.v = Date.now().toString(36);
 // Anzeigename der Instanz (INSTANCE_NAME aus .env), Default "Relay"

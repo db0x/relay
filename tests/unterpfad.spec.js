@@ -16,7 +16,7 @@
 // werden; dass circle selbst nicht antwortet, ist hier egal.
 const { execFileSync } = require("child_process");
 const { test, expect } = require("@playwright/test");
-const { ADMIN, uniqueName, waitAppReady, uploadFile, fileRow } = require("./helpers/relay");
+const { ADMIN, uniqueName, waitAppReady, uploadFile, fileRow, createUser } = require("./helpers/relay");
 const {
   IMAGE, EXTERNAL, CIRCLE_SECRET, BASEPATH_CONTAINER, BASEPATH_PORT,
 } = require("./test-env");
@@ -99,8 +99,12 @@ test.describe("unter einem Unterpfad (BASE_PATH)", () => {
   });
 
   test("das Praefix steht im Kopf und keine Anfrage verlaesst es", async ({ page }) => {
-    const raus = sammleAusreisser(page);
+    // Ein normaler Nutzer: Admins haben keinen Chat
     await anmelden(page, ADMIN.username, ADMIN.password);
+    const u = await createUser(page);
+    await page.context().clearCookies();
+    const raus = sammleAusreisser(page);
+    await anmelden(page, u.username, u.password);
     await expect(page.locator('meta[name="relay-base"]')).toHaveAttribute("content", PRAEFIX);
     // durch die Ansichten, damit auch Board und Chat ihre Adressen benutzen
     for (const id of ["board", "chat", "page"]) {

@@ -463,10 +463,11 @@ router.get("/", loginRequired, (req, res) => {
     // Notiz-Board: alle sichtbaren Notizen nach Bearbeitungsstand gruppiert
     boardNotes: boardNotesFor(me, req.lang),
     // Chat (circle). Ohne CIRCLE_SECRET gibt es ihn nicht — dann weder
-    // Ansicht noch Knopf.
-    circleAn: circle.AN,
+    // Ansicht noch Knopf. Admins auch nicht: sie nehmen am Chat nicht teil
+    // (internal.js: hidden).
+    circleAn: circle.AN && !row.is_admin,
     // Android-App im Profilmenue — nur auf Android und wenn eine APK bereitliegt
-    androidApp: androidapp.fuerMenue(req),
+    androidApp: row.is_admin ? null : androidapp.fuerMenue(req),
     // offene Benachrichtigungen (Glocke am Avatar + Uebersicht)
     notifications: notificationsFor(me, req.lang),
     // Fusszeile: was die eigenen Dateien insgesamt belegen (Familienmassstab,

@@ -24,6 +24,8 @@ function anwenden(wahl) {
   h.dataset.bsTheme = (wahl === "dunkel" || (wahl === "system" && mq.matches)) ? "dark" : "light";
   var meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) meta.content = wahl === "dunkel" ? "dark" : wahl === "hell" ? "light" : "light dark";
+  var leiste = document.querySelector('meta[name="theme-color"]');
+  if (leiste) leiste.content = h.dataset.bsTheme === "dark" ? "#212529" : "#ffffff";
   // Farbwaehler der Notizen (Coloris) kennt nur hell/dunkel als Einstellung
   if (window.Coloris) window.Coloris({ themeMode: h.dataset.bsTheme });
   document.querySelectorAll("[data-theme-wahl]").forEach(function (b) {

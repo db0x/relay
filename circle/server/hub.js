@@ -83,10 +83,10 @@ function notifyAway(chat, entry, from) {
   }
 }
 
-/** Everyone in the circle, as every member sees them. */
+/** Everyone in the circle, as every member sees them - without the hidden ones (Relay's admins). */
 function membersView() {
   const users = load().users;
-  return Object.keys(users).map(key => ({
+  return Object.keys(users).filter(key => !users[key].hidden).map(key => ({
     handle: users[key].handle,
     name: displayName(key, users[key]),
     key: publicKey(key),
@@ -174,7 +174,8 @@ function checkMembers(force = false) {
 
 // ---------------------------------------------------------------- Handlers
 
-const exists = (key) => !!getUser(key);
+// Who can be put into a chat - and who may do that. Hidden accounts neither.
+const exists = (key) => { const u = getUser(key); return !!u && !u.hidden; };
 const keysOf = (handles) => (Array.isArray(handles) ? handles : []).slice(0, chats.GROUP_MAX).map(keyByHandle);
 
 const HANDLERS = new Map(Object.entries({
@@ -217,7 +218,7 @@ const HANDLERS = new Map(Object.entries({
   },
   newChat({ c, ws }, msg) {
     const others = keysOf(msg.members);
-    if (others.some(k => !k)) throw new Error('chat.err.unknownMember');
+    if (!exists(c.key) || others.some(k => !k)) throw new Error('chat.err.unknownMember');
     const { chat, created } = chats.createChat(c.key, others, msg.name, exists);
     if (created) pushChat(chat);
     send(ws, { t: 'opened', chat: chat.id });
@@ -228,7 +229,7 @@ const HANDLERS = new Map(Object.entries({
   },
   addMembers({ c }, msg) {
     const others = keysOf(msg.members);
-    if (others.some(k => !k)) throw new Error('chat.err.unknownMember');
+    if (!exists(c.key) || others.some(k => !k)) throw new Error('chat.err.unknownMember');
     const entry = chats.addMembers(c.key, msg.chat, others, exists);
     if (entry) pushEntry(chats.getChat(msg.chat), entry, () => ({}));
   },
