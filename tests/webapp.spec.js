@@ -9,7 +9,7 @@ test("Manifest und Icons sind ohne Anmeldung da", async ({ page, request }) => {
   const r = await request.get(href);
   expect(r.headers()["content-type"]).toContain("application/manifest+json");
   const m = await r.json();
-  expect(m).toMatchObject({ display: "standalone", start_url: "/", scope: "/" });
+  expect(m).toMatchObject({ display: "fullscreen", start_url: "/", scope: "/" });
   for (const i of m.icons) {
     const png = await (await request.get(i.src)).body();
     // Breite und Hoehe stehen im PNG-Kopf

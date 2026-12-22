@@ -23,7 +23,9 @@ function manifest(req, res) {
     scope: `${BASE}/`,
     name: APP_NAME,
     short_name: APP_NAME,
-    display: "standalone",
+    // Ohne Status- und Navigationsleiste (ein Wisch vom Rand holt sie kurz
+    // zurueck). Browser, die das nicht koennen, nehmen von selbst "standalone".
+    display: "fullscreen",
     background_color: "#ffffff",
     theme_color: "#ffffff",
     icons: [
