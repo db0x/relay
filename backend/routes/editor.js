@@ -231,6 +231,12 @@ function dateiAnsicht(req, res, uid, fid) {
   });
 }
 
+// Datei aus dem Chat (scratch.js, `ansicht`). Unter /edit/, weil Voltage nur
+// solchen Adressen ein eigenes Fenster gibt, und mit der Endung am Schluss,
+// weil es daran die App waehlt. "~chat" kann kein Nutzername sein (secureName).
+// Der echte Dateiname fehlt mit Absicht: er stuende sonst in den Protokollen.
+router.get("/edit/~chat/:kennung/:datei", loginRequired, arbeitskopieSeite);
+
 router.get("/edit/:owner/*", loginRequired, async (req, res) => {
   const uid = req.params.owner, fid = req.params[0];
   const acc = accessFor(req.session.user, uid, fid);
@@ -467,10 +473,11 @@ router.get("/lib/edit/*", loginRequired, (req, res) => {
 // /lib/edit).
 //
 // Zweiter Fall: eine Datei aus dem Chat, zum ANSEHEN (a.ansicht). Wie bei der
-// Bibliothek ohne callbackUrl und ohne Bearbeiten. Die Adresse endet dort auf
-// "datei.<endung>", damit der Browser sie als Dokument erkennt; der echte Name
-// steht nicht darin, sonst landete er in den Protokollen.
-router.get("/scratch/edit/:kennung/:datei?", loginRequired, async (req, res) => {
+// Bibliothek ohne callbackUrl und ohne Bearbeiten. Ihre Adresse steht weiter
+// oben (/edit/~chat/...).
+router.get("/scratch/edit/:kennung", loginRequired, arbeitskopieSeite);
+
+async function arbeitskopieSeite(req, res) {
   const me = req.session.user;
   const a = scratch.lies(me, req.params.kennung);
   // Eine fremde oder abgelaufene Kennung ist schlicht nicht da. 404 statt 403:
@@ -545,7 +552,7 @@ router.get("/scratch/edit/:kennung/:datei?", loginRequired, async (req, res) => 
     // js/edit.js meldet sich dort ab, wenn die Seite geht
     abmelden: a.ansicht ? `${BASE}/scratch/verlassen/${a.kennung}` : "",
   });
-});
+}
 
 // Die Editor-Seite einer Ansichtskopie wurde verlassen (sendBeacon in edit.js).
 router.post("/scratch/verlassen/:kennung", loginRequired, (req, res) => {

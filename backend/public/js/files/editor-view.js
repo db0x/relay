@@ -46,7 +46,7 @@ function zerlege(href) {
   // notepdf MUSS vor der allgemeinen Form stehen, sonst hiesse der Besitzer "notepdf".
   if (pfad.indexOf("/lib/edit/") === 0) return { owner: null, rel: null, lib: true };
   // Datei aus dem Chat, nur zum Lesen (oeffneArbeitskopie)
-  if (pfad.indexOf("/scratch/edit/") === 0) return { owner: null, rel: null, lib: true };
+  if (pfad.indexOf("/edit/~chat/") === 0) return { owner: null, rel: null, lib: true };
   if (pfad.indexOf("/edit/notepdf/") === 0) return { owner: null, rel: null, lib: true };
   var m = /^\/edit\/([^/]+)\/(.+)$/.exec(pfad);
   if (!m) return null;

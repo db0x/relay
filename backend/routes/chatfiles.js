@@ -108,7 +108,7 @@ router.post("/chatfiles/ansicht", klartext, roh, (req, res) => {
   if (!Object.hasOwn(DOCTYPE, ext)) return res.status(415).json({ error: "type" });
   const kennung = scratch.anlegen(req.chatUser, name, inhalt(req), { ansicht: true });
   if (!kennung) return res.status(500).json({ error: "failed" });
-  res.status(201).json({ url: `${BASE}/scratch/edit/${kennung}/datei.${ext}` });
+  res.status(201).json({ url: `${BASE}/edit/~chat/${kennung}/datei.${ext}` });
 });
 
 router.post("/chatfiles/kopie", klartext, roh, (req, res) => {

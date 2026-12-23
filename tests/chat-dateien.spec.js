@@ -125,7 +125,7 @@ test("Dokumente gehen im Editor auf, nur zum Lesen, Text im Text-Editor", async 
   await A.locator(".chat-datei", { hasText: "Angebot" }).click();
   await expect(A.locator("#editor-win")).toBeVisible();
   const src = await A.locator("#editor-win-frame").getAttribute("src");
-  expect(src).toMatch(/\/scratch\/edit\/[0-9a-f]{32}\/datei\.pdf/);
+  expect(src).toMatch(/\/edit\/~chat\/[0-9a-f]{32}\/datei\.pdf/);
   const seite = await A.request.get(src);
   const config = JSON.parse(/id="editor-config">(.*?)<\/script>/s.exec(await seite.text())[1]);
   expect(config.document.title).toBe("Mein Angebot.pdf");
@@ -144,6 +144,22 @@ test("Dokumente gehen im Editor auf, nur zum Lesen, Text im Text-Editor", async 
   await zeile.locator(".row-menu-btn").click();
   await zeile.locator(".menu-item", { hasText: "In meine Dateien kopieren" }).click();
   await expect(A.locator("#chat-toast")).toContainText("Mein_Angebot-2.pdf");
+
+  // "Dokumente in neuem Tab" (Konto) gilt auch hier
+  const pdf = A.locator("#chat-ablage .fname", { hasText: "Angebot" });
+  await A.evaluate(() => { document.documentElement.dataset.docTab = "1"; });
+  const [tab] = await Promise.all([A.context().waitForEvent("page"), pdf.click()]);
+  await tab.waitForURL(/\/edit\/~chat\/[0-9a-f]{32}\/datei\.pdf/);
+  await tab.close();
+  await expect(A.locator("#editor-win")).toBeHidden();
+
+  // In Voltage ein eigenes Fenster. Die Runtime nimmt nur Adressen unter <Relay>/edit/ an
+  await A.evaluate(() => {
+    window.voltage = { runtime: "relay", openDocumentWindow: (url) => { window.__fenster = url; return Promise.resolve(true); } };
+  });
+  await pdf.click();
+  await expect.poll(() => A.evaluate(() => window.__fenster && new URL(window.__fenster).pathname)).toMatch(/^\/edit\/~chat\/[0-9a-f]{32}\/datei\.pdf$/);
+  await expect(A.locator("#editor-win")).toBeHidden();
 
   // Text verlaesst den Browser nicht
   await A.locator("#chat-ablage .fname", { hasText: "werte" }).click();
