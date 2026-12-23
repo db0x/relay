@@ -3,8 +3,12 @@ package de.db0x.relay.chat.ui
 // Ein Gespraech: Kopf, Verlauf, Eingabe — wie gespraech.js. Gelesen wird
 // nur, was wirklich zu sehen ist: App vorn, Chat offen, Verlauf unten.
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,7 +41,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -132,13 +138,26 @@ private fun items(state: ChatState, chat: Chat): List<Item> {
     return out.asReversed()   // die Liste waechst von unten
 }
 
+/** Die Kamera-App des Geraets; circle selbst braucht so keine Kamera-Berechtigung. */
+private object TakePhoto : ActivityResultContracts.TakePicture() {
+    override fun createIntent(context: Context, input: Uri): Intent = super.createIntent(context, input).apply {
+        clipData = ClipData.newRawUri(null, input)
+        addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { RelayApp.repo(context) }
     val chat = state.chats[id]
-    if (chat == null) { LaunchedEffect(Unit) { back() }; return }
+    if (chat == null) {
+        // Nach einem Neustart der App sind die Chats noch nicht da: warten statt zurueck zur Liste
+        if (state.me != null) LaunchedEffect(Unit) { back() }
+        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
     val me = state.me?.handle
     val title = chatTitle(context, chat, me, state.members)
     val partner = if (chat.isGroup) null else chat.members.firstOrNull { it != me }
@@ -147,6 +166,12 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
     var input by rememberSaveable(id) { mutableStateOf("") }
     var picked by rememberSaveable(id) { mutableStateOf(ArrayList<Uri>()) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { got -> picked = ArrayList(picked + got) }
+    var photo by rememberSaveable(id) { mutableStateOf<Uri?>(null) }
+    val shoot = rememberLauncherForActivityResult(TakePhoto) { ok ->
+        photo?.let { if (ok) picked = ArrayList(picked + it) else repo.files.discard(it) }
+        photo = null
+    }
+    val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var viewing by remember { mutableStateOf<ChatFile?>(null) }
     var askDelete by remember { mutableStateOf<Long?>(null) }
 
@@ -214,7 +239,7 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                 }
             }
             Typing(state, id)
-            Tray(picked) { i -> picked = ArrayList(picked).apply { removeAt(i) } }
+            Tray(picked) { i -> repo.files.discard(picked[i]); picked = ArrayList(picked).apply { removeAt(i) } }
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp), verticalAlignment = Alignment.Bottom) {
                 OutlinedTextField(input, {
                     input = it.take(state.textMax)
@@ -224,6 +249,17 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     leadingIcon = if (state.fileMaxMb > 0 && !state.locked) ({
                         IconButton({ pick.launch("*/*") }) { Icon(Icons.Default.AttachFile, stringResource(R.string.chat_file_attach)) }
+                    }) else null,
+                    // Beim Tippen macht die Kamera dem Text Platz
+                    trailingIcon = if (hasCamera && input.isEmpty() && state.fileMaxMb > 0 && !state.locked) ({
+                        IconButton({
+                            val to = repo.files.newPhoto()
+                            photo = to
+                            try { shoot.launch(to) } catch (e: ActivityNotFoundException) {
+                                photo = null
+                                Toast.makeText(context, R.string.camera_noApp, Toast.LENGTH_LONG).show()
+                            }
+                        }) { Icon(Icons.Default.PhotoCamera, stringResource(R.string.camera_take)) }
                     }) else null)
                 Spacer(Modifier.width(8.dp))
                 FilledIconButton({

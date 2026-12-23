@@ -195,7 +195,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
 
     private val updater = Updater(context, api)
     val files = Files(context, api)
-    init { scope.launch(Dispatchers.IO) { updater.cleanUp(); files.cleanUp() } }
+    init { scope.launch(Dispatchers.IO) { updater.cleanUp(); files.cleanUp(all = false) } }
 
     /** Die neue App laden; danach meldet UpdateReady, dass Android installieren kann. */
     fun loadUpdate() = post {
@@ -337,6 +337,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         val id = msg.str("chat") ?: return
         val entry = msg["msg"]!!.as_(Entry.serializer())
         val ref = msg.str("ref")
+        files.discard(_state.value.pending[ref]?.uri)   // angekommen, kein neuer Versuch mehr noetig
         _state.update { s ->
             val l = s.logs[id]
             val logs = if (l != null && l.loaded && l.entries.none { it.seq == entry.seq }) s.logs + (id to l.copy(entries = l.entries + entry)) else s.logs
@@ -444,7 +445,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         val max = _state.value.fileMaxMb
         val picked = withContext(Dispatchers.IO) { files.describe(uri) }
         fun tooBig() = _events.tryEmit(ChatEvent.Notice(context.getString(R.string.chat_file_tooBig, picked.name, "$max")))
-        if (picked.size > max * 1024L * 1024L) { tooBig(); return }
+        if (picked.size > max * 1024L * 1024L) { tooBig(); files.discard(uri); return }
         val ref = randomHex(12)
         val fileId = randomHex(16)
         val draft = ChatFile(fileId, picked.name, maxOf(0, picked.size), "")
@@ -466,6 +467,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         } catch (e: E2e.TooBig) {
             _state.update { it.copy(pending = it.pending - ref) }
             tooBig()
+            files.discard(uri)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             android.util.Log.w("relay-chat", "Datei senden", e)
@@ -597,7 +599,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         store.clear()
         api.cookies.clear()
         notifier.cancelAll()
-        withContext(Dispatchers.IO) { files.cleanUp() }
+        withContext(Dispatchers.IO) { files.cleanUp(all = true) }
         _state.value = ChatState()
     }
 

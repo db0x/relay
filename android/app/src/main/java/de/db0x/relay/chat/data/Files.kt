@@ -4,7 +4,8 @@ package de.db0x.relay.chat.data
 //
 // Bilder entstehen nur im Speicher. Wer eine andere Datei oeffnet, reicht sie
 // einer fremden App — dafuer liegt sie entschluesselt im privaten Cache der
-// App, bis zum naechsten Start oder zum Abmelden.
+// App, bis zum naechsten Start oder zum Abmelden. Ein Foto aus der Kamera
+// liegt dort, bis es gesendet oder verworfen ist.
 
 import android.content.ContentValues
 import android.content.Context
@@ -28,19 +29,43 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Eine gewaehlte Datei auf dem Geraet. size = -1: das Geraet nennt keine Groesse. */
 data class Picked(val name: String, val size: Long)
 
 class Files(private val context: Context, private val api: RelayApi) {
     private val root = File(context.cacheDir, "files")
+    private val photos = File(context.cacheDir, "camera")
+    private val authority = "${context.packageName}.update"
     private val images = object : LruCache<String, Bitmap>(96 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
     /** Ein Verlauf voller Bilder soll nicht alle zugleich in den Speicher laden. */
     private val few = Semaphore(3)
 
-    fun cleanUp() { images.evictAll(); root.deleteRecursively() }
+    /** Beim Start ([all] = false) bleiben frische Fotos: Android kann die App beendet haben, waehrend die Kamera offen war. */
+    fun cleanUp(all: Boolean) {
+        images.evictAll()
+        root.deleteRecursively()
+        val old = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        photos.listFiles()?.forEach { if (all || it.lastModified() < old) it.delete() }
+    }
+
+    // ---------------------------------------------------------------- Kamera
+    /** Wohin die Kamera-App das naechste Foto schreibt. */
+    fun newPhoto(): Uri {
+        photos.mkdirs()
+        val name = "IMG_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)) + ".jpg"
+        return FileProvider.getUriForFile(context, authority, File(photos, name))
+    }
+
+    /** Ein Foto aus der Kamera, das nicht mehr gebraucht wird. Jede andere Datei gehoert dem Nutzer und bleibt. */
+    fun discard(uri: Uri?) {
+        if (uri?.authority == authority && uri.pathSegments.firstOrNull() == "camera") File(photos, uri.lastPathSegment!!).delete()
+    }
 
     fun forget(id: String) { images.remove(id); File(root, id).deleteRecursively() }
 
@@ -132,7 +157,7 @@ class Files(private val context: Context, private val api: RelayApi) {
     suspend fun openIntent(chat: String, f: ChatFile): Intent? {
         val type = mime(f)
         if (type == "application/vnd.android.package-archive" || f.ext in setOf("apk", "apks", "apkm", "xapk")) return null
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.update", plain(chat, f))
+        val uri = FileProvider.getUriForFile(context, authority, plain(chat, f))
         return Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 

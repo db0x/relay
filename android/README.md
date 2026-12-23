@@ -19,7 +19,7 @@ WebSocket protocol and the same end-to-end encryption as the browser chat
 | `app/src/main/java/de/db0x/relay/chat/e2e/` | Crypto (`E2e.kt`), mirror of `crypto.js` |
 | `.../net/RelayApi.kt` | HTTP: login (CSRF, 2FA), session check, key upload, push fetch |
 | `.../data/ChatRepo.kt` | WebSocket, state, decryption, all chat actions |
-| `.../data/Files.kt`, `ChatFile.kt` | Files in the chat: encrypt, upload, fetch, open, save |
+| `.../data/Files.kt`, `ChatFile.kt` | Files in the chat: camera photos, encrypt, upload, fetch, open, save |
 | `.../data/Store.kt` | Settings and secrets, sealed with an Android Keystore key |
 | `.../push/` | FCM service and notifications |
 | `.../ui/` | Compose screens |

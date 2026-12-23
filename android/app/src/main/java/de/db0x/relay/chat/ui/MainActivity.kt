@@ -22,7 +22,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import de.db0x.relay.chat.R
@@ -39,6 +43,18 @@ sealed interface Screen {
     data class Info(val chat: String) : Screen
     data class Pick(val addTo: String? = null) : Screen
     data object Settings : Screen
+
+    companion object {
+        /** Der Weg bis hierher uebersteht Drehen und einen Neustart der App (etwa waehrend die Kamera offen ist). */
+        val Saver = listSaver<SnapshotStateList<Screen>, String>(
+            save = { l -> l.map { when (it) { List -> "list"; is Talk -> "talk ${it.chat}"; is Info -> "info ${it.chat}"; is Pick -> "pick ${it.addTo ?: ""}"; Settings -> "settings" } } },
+            restore = { l ->
+                l.map { s ->
+                    val arg = s.substringAfter(' ', "")
+                    when (s.substringBefore(' ')) { "talk" -> Talk(arg); "info" -> Info(arg); "pick" -> Pick(arg.ifEmpty { null }); "settings" -> Settings; else -> List }
+                }.toMutableStateList()
+            })
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -50,7 +66,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        target.value = intent?.getStringExtra(Notifier.EXTRA_CHAT)
+        // Beim Wiederherstellen nicht noch einmal: der Nutzer kann laengst woanders sein
+        if (savedInstanceState == null) target.value = intent?.getStringExtra(Notifier.EXTRA_CHAT)
         setContent { RelayTheme { Surface(Modifier.fillMaxSize()) { Root(target) { askForNotifications() } } } }
     }
 
@@ -77,7 +94,7 @@ private fun Root(target: MutableStateFlow<String?>, askForNotifications: () -> U
         return
     }
     val state by repo.state.collectAsState()
-    val stack = remember { mutableStateListOf<Screen>(Screen.List) }
+    val stack = rememberSaveable(saver = Screen.Saver) { mutableStateListOf(Screen.List) }
     val wanted by target.collectAsState()
 
     LaunchedEffect(Unit) { askForNotifications() }
