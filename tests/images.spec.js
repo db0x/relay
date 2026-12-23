@@ -30,8 +30,24 @@ test.describe("Bilder", () => {
   test("die Dateiauswahl bietet Bildformate an", async ({ page }) => {
     const accept = await page.locator(".upload-form input[type=file]").getAttribute("accept");
     for (const ext of [".png", ".jpg", ".jpeg", ".gif", ".webp"]) expect(accept).toContain(ext);
-    // SVG bewusst NICHT: XML mit moeglichem Skriptinhalt (siehe routes/images.js)
-    expect(accept).not.toContain(".svg");
+  });
+
+  // SVG ist XML mit moeglichem Skriptinhalt: Relay fuehrt es als Text
+  // (texttypen.js) und zeigt es nie als Bild unter der eigenen Herkunft.
+  test("SVG gilt als Text, nicht als Bild", async ({ page }) => {
+    const svg = uniqueName("zeichnung") + ".svg";
+    await uploadFile(page, svg, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    await waitAppReady(page);
+    const row = fileRow(page, svg);
+    await expect(row.locator(".fname")).toBeVisible();
+    await expect(row.locator(".image-open, .ficon-thumb")).toHaveCount(0);
+    for (const weg of ["image", "thumb"]) {
+      const res = await page.request.get(`/${weg}/${user.username}/${svg}`, { maxRedirects: 0 });
+      expect(res.status(), weg).toBe(404);
+    }
+    const laden = await page.request.get(`/download/${user.username}/${svg}`);
+    expect(laden.status()).toBe(200);
+    expect(laden.headers()["content-disposition"]).toMatch(/^attachment/);
   });
 
   test("ein hochgeladenes Bild erscheint mit Vorschaubild in der Liste", async ({ page }) => {
