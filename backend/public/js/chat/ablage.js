@@ -6,8 +6,7 @@
 // die Nachricht, fuer alle, und nur die eigene.
 import { state, net, on, textOf, chatTitle, nameOf } from "./zustand.js";
 import { h, kurzeZeit } from "./bausteine.js";
-import { artVon } from "./dateiformat.js";
-import { groesse, herunterladen, oeffnen, symbol } from "./dateien.js";
+import { groesse, herunterladen, oeffnen, symbol, zeigbar } from "./dateien.js";
 import { bindMenuButtons, bindRowMenuItemClose } from "../core/dialogs.js";
 import { bindTips } from "../core/tooltips.js";
 import { frage } from "../core/confirm.js";
@@ -104,7 +103,7 @@ function zeile({ e, d }) {
     h("td.col-actions", h("div.row-menu",
       h("button.iconbtn.row-menu-btn", { type: "button", "aria-haspopup": "true", "aria-expanded": "false", "aria-label": t("common.actions"), dataset: { tip: t("common.actions") } }, bild("open-menu")),
       h("div.menu-panel.row-menu-panel", { hidden: true },
-        artVon(d.name) !== "datei" ? aktion("new-tab", t("chat.file.open"), () => oeffnen(e.chat, d)) : null,
+        zeigbar(d.name) ? aktion("new-tab", t("chat.file.open"), () => oeffnen(e.chat, d)) : null,
         aktion("download", t("common.download"), () => herunterladen(e.chat, d)),
         aktion("chat", t("chat.files.show"), () => zeigeChat(e.chat)),
         meins ? aktion("delete", t("common.delete"), async () => {

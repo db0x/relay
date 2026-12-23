@@ -13,6 +13,7 @@ import { state, net, emit, empfaenger, zufall } from "./zustand.js";
 import { encrypt, encryptFile, decryptFile } from "./crypto.js";
 import { artVon, dateiSchreiben, dateiZeile, endung, sauber, typVon } from "./dateiformat.js";
 import { $, h, hinweis } from "./bausteine.js";
+import { kannPdf, zeigePdf } from "./pdf.js";
 
 const adresse = (id) => `${BASE_URL}/chatfiles/${id}`;
 const maxMb = () => Number(document.getElementById("chat")?.dataset.maxMb) || 128;
@@ -143,12 +144,17 @@ export async function herunterladen(chat, d) {
   } catch { hinweis(t("chat.file.gone"), true); }
 }
 
-/** Bild, Video, Ton im selben Dialog wie in der Dateiliste, alles andere als Download. */
+/** Zeigt oeffnen() die Datei selbst, statt sie herunterzuladen? */
+export const zeigbar = (name) => { const a = artVon(name); return a === "pdf" ? kannPdf() : a !== "datei"; };
+
+/** Bild, Video, Ton im selben Dialog wie in der Dateiliste, PDF im Betrachter des Browsers, alles andere als Download. */
 export async function oeffnen(chat, d) {
   const [klasse, bind] = { bild: ["image-open", bindImageOpen], video: ["video-open", bindVideoOpen], ton: ["audio-open", bindAudioOpen] }[d.art] || [];
-  if (!klasse) return herunterladen(chat, d);
+  const pdf = d.art === "pdf" && kannPdf();
+  if (!klasse && !pdf) return herunterladen(chat, d);
   let url;
   try { url = await holen(chat, d); } catch { hinweis(t("chat.file.gone"), true); return; }
+  if (pdf) return zeigePdf(url, d.name);
   // Die Dialoge haengen an Knoepfen in einer Liste: einer davon, nur fuer diesen Klick
   const knopf = h("button." + klasse, { dataset: { src: url, download: url, label: d.name, name: d.name } });
   bind(h("div", knopf));

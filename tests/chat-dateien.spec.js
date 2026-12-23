@@ -54,14 +54,14 @@ test("Dateien im Chat: senden, ansehen, Ordner, loeschen", async ({ browser, pag
   await A.locator("#dlg-chat .chat-pick-row", { hasText: ben.display }).click();
   await A.click("#dlg-chat button[type=submit]");
   await expect(A.locator("#chat-title-name")).toHaveText(ben.display);
-  await senden(A, { ...datei("Foto.png", ""), buffer: BILD }, datei("Vertrag.pdf", "STRENG-GEHEIM"));
+  await senden(A, { ...datei("Foto.png", ""), buffer: BILD }, datei("Vertrag.docx", "STRENG-GEHEIM"));
   await expect(A.locator(".chat-msg-mine")).toHaveCount(2);
 
   // Ben sieht das Bild und laedt das andere herunter, Byte fuer Byte
   await B.locator(".chat-row").first().click();
   await expect(B.locator(".chat-msg-theirs .chat-bild img")).toBeVisible();
   const [download] = await Promise.all([B.waitForEvent("download"), B.locator(".chat-datei").click()]);
-  expect(download.suggestedFilename()).toBe("Vertrag.pdf");
+  expect(download.suggestedFilename()).toBe("Vertrag.docx");
   expect(fs.readFileSync(await download.path(), "utf8")).toBe("STRENG-GEHEIM");
 
   // Auf der Platte: je eine Kopie, kein Klartext, kein Name
@@ -106,6 +106,35 @@ test("Dateien im Chat: senden, ansehen, Ordner, loeschen", async ({ browser, pag
   await expect(A2.locator("#chat-ablage .chat-ablage-leer button")).toBeVisible();
   await expect(A2.locator("#chat-ablage")).not.toContainText("Foto");
   for (const p of [A, B, C, A2]) await p.context().close();
+});
+
+test("PDF: im Betrachter des Browsers, ohne einen als Download", async ({ browser, page }) => {
+  await loginAsAdmin(page);
+  const [anna, ben] = [await createUser(page), await createUser(page)];
+  await logout(page);
+  const A = await kontext(browser, anna);
+  await A.click("#chat-new");
+  await A.locator("#dlg-chat .chat-pick-row", { hasText: ben.display }).click();
+  await A.click("#dlg-chat button[type=submit]");
+  await expect(A.locator("#chat-title-name")).toHaveText(ben.display);
+  await senden(A, datei("Vertrag.pdf", "%PDF-1.4 egal"));
+  await expect(A.locator(".chat-msg-mine .chat-datei")).toHaveCount(1);
+
+  // Ob der Testbrowser einen Betrachter hat, haengt von seiner Bauart ab — hier geht es um unsere Weiche
+  const betrachter = (an) => A.evaluate((v) => Object.defineProperty(navigator, "pdfViewerEnabled", { value: v, configurable: true }), an);
+  await betrachter(false);
+  const [download] = await Promise.all([A.waitForEvent("download"), A.locator(".chat-datei").click()]);
+  expect(download.suggestedFilename()).toBe("Vertrag.pdf");
+  await expect(A.locator("#dlg-pdf")).toBeHidden();
+
+  await betrachter(true);
+  await A.locator(".chat-datei").click();
+  await expect(A.locator("#dlg-pdf")).toBeVisible();
+  await expect(A.locator("#dlg-pdf-title")).toHaveText("Vertrag.pdf");
+  await expect(A.locator("#dlg-pdf iframe")).toHaveAttribute("src", /^blob:/);
+  await A.locator("#dlg-pdf .dialog-x").click();
+  await expect(A.locator("#dlg-pdf iframe")).toHaveCount(0);
+  await A.context().close();
 });
 
 test("Zu grosse Dateien gehen nicht hinaus, ein Upload ohne Nachricht erscheint nirgends", async ({ browser, page }) => {
