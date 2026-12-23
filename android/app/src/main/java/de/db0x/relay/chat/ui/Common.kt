@@ -213,6 +213,7 @@ fun errorText(context: Context, key: String): String {
         "chat.err.notGroup" -> R.string.chat_srv_notGroup
         "chat.err.notYours" -> R.string.chat_srv_notYours
         "chat.err.badMessage" -> R.string.chat_srv_badMessage
+        "chat.err.file" -> R.string.chat_srv_file
         else -> R.string.chat_srv_server
     }
     return context.getString(id)

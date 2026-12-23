@@ -5,7 +5,10 @@ package de.db0x.relay.chat.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +57,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,12 +87,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.db0x.relay.chat.R
 import de.db0x.relay.chat.RelayApp
 import de.db0x.relay.chat.data.Chat
+import de.db0x.relay.chat.data.ChatFile
 import de.db0x.relay.chat.data.ChatState
 import de.db0x.relay.chat.data.Entry
 import de.db0x.relay.chat.data.Pending
 import de.db0x.relay.chat.data.chatTitle
 import de.db0x.relay.chat.data.readCount
 import de.db0x.relay.chat.data.tick
+import kotlinx.coroutines.launch
 
 private const val RUN_MS = 5 * 60 * 1000L   // naeher beieinander = ein Block
 
@@ -138,6 +145,9 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
     val list = remember(state.logs[id], state.pending, chat) { items(state, chat) }
     val listState = rememberLazyListState()
     var input by rememberSaveable(id) { mutableStateOf("") }
+    var picked by rememberSaveable(id) { mutableStateOf(ArrayList<Uri>()) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { got -> picked = ArrayList(picked + got) }
+    var viewing by remember { mutableStateOf<ChatFile?>(null) }
     var askDelete by remember { mutableStateOf<Long?>(null) }
 
     DisposableEffect(id) {
@@ -199,28 +209,34 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                         }
                         Item.Older -> Centered { Text(stringResource(R.string.chat_loadingOlder), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        is Item.Msg -> Bubble(state, chat, item, onRetry = { repo.retry(it) }, onDelete = { askDelete = it })
+                        is Item.Msg -> Bubble(state, chat, item, onRetry = { repo.retry(it) }, onDelete = { askDelete = it }, onImage = { viewing = it })
                     }
                 }
             }
             Typing(state, id)
+            Tray(picked) { i -> picked = ArrayList(picked).apply { removeAt(i) } }
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp), verticalAlignment = Alignment.Bottom) {
                 OutlinedTextField(input, {
                     input = it.take(state.textMax)
                     if (it.isNotBlank()) repo.typing(id)
                 }, Modifier.weight(1f), enabled = !state.locked, maxLines = 6, shape = RoundedCornerShape(22.dp),
                     placeholder = { Text(stringResource(if (state.locked) R.string.chat_inputLocked else R.string.chat_input)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    leadingIcon = if (state.fileMaxMb > 0 && !state.locked) ({
+                        IconButton({ pick.launch("*/*") }) { Icon(Icons.Default.AttachFile, stringResource(R.string.chat_file_attach)) }
+                    }) else null)
                 Spacer(Modifier.width(8.dp))
                 FilledIconButton({
                     val text = input.trim()
                     if (text.isNotEmpty()) { repo.sendText(id, text); input = "" }
-                }, Modifier.size(52.dp), enabled = !state.locked && input.isNotBlank()) {
+                    if (picked.isNotEmpty()) { repo.sendFiles(id, picked); picked = ArrayList() }
+                }, Modifier.size(52.dp), enabled = !state.locked && (input.isNotBlank() || picked.isNotEmpty())) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_send))
                 }
             }
         }
     }
+    viewing?.let { ImageViewer(id, it) { viewing = null } }
     askDelete?.let { seq ->
         AlertDialog(onDismissRequest = { askDelete = null },
             text = { Text(stringResource(R.string.chat_deleteAsk)) },
@@ -254,13 +270,16 @@ private fun linkify(text: String, color: Color): AnnotatedString = buildAnnotate
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (String) -> Unit, onDelete: (Long) -> Unit) {
+private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (String) -> Unit, onDelete: (Long) -> Unit, onImage: (ChatFile) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val me = state.me?.handle
     val mine = item.p != null || item.from == me
     val e = item.e
     val p = item.p
     var menu by remember { mutableStateOf(false) }
+    val file = p?.file ?: e?.takeIf { !it.deleted }?.let { state.fileOf(chat.id, it.seq) }
+    var opening by remember { mutableStateOf(false) }
 
     val text: String? = when {
         p != null -> p.text
@@ -274,7 +293,7 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (Strin
         text == null -> "🔒 " + context.getString(R.string.chat_notForYou)
         else -> null
     }
-    val big = text != null && note == null && emojiOnly(text)
+    val big = file == null && text != null && note == null && emojiOnly(text)
     val bubbleColor = when {
         p?.failed == true -> Color(0xFFFEF2F2)
         big -> Color.Transparent
@@ -300,19 +319,27 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (Strin
         Box {
             Column(Modifier.widthIn(max = 300.dp).clip(shape).background(bubbleColor)
                 .combinedClickable(
-                    onClick = { if (p?.failed == true) onRetry(p.ref) },
+                    onClick = {
+                        when {
+                            p?.failed == true -> onRetry(p.ref)
+                            p != null || file == null || opening -> {}
+                            file.shown -> onImage(file)
+                            else -> { opening = true; scope.launch { try { openFile(context, chat.id, file) } finally { opening = false } } }
+                        }
+                    },
                     onLongClick = { if (p == null && !e!!.deleted) menu = true })
                 .alpha(if (p != null && !p.failed) .6f else 1f)
-                .padding(horizontal = if (big) 4.dp else 12.dp, vertical = if (big) 2.dp else 7.dp)) {
+                .padding(horizontal = if (big || file != null) 4.dp else 12.dp, vertical = if (big) 2.dp else if (file != null) 4.dp else 7.dp)) {
                 if (note != null) Text(note, color = ink.copy(alpha = .75f), fontStyle = FontStyle.Italic)
+                else if (file != null) FileBody(chat.id, file, ink, ready = p == null, busy = opening)
                 else Text(linkify(text ?: "", if (mine) ink else MaterialTheme.colorScheme.primary), color = ink, fontSize = if (big) 36.sp else 16.sp,
                     lineHeight = if (big) 40.sp else 21.sp)
-                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(Modifier.align(Alignment.End).padding(horizontal = if (file != null) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     val meta = if (big) MaterialTheme.colorScheme.onSurfaceVariant else ink.copy(alpha = .72f)
                     Text(clock(item.at), fontSize = 11.sp, color = meta)
                     when {
                         p?.failed == true -> Text(" · " + stringResource(R.string.chat_failed), fontSize = 11.sp, color = meta)
-                        p != null -> Text(" · " + stringResource(R.string.chat_sending), fontSize = 11.sp, color = meta)
+                        p != null -> Text(" · " + (p.progress?.let { stringResource(R.string.chat_file_uploading, "$it") } ?: stringResource(R.string.chat_sending)), fontSize = 11.sp, color = meta)
                         mine && !e!!.deleted -> {
                             val t = chat.tick(me ?: "", e.seq)
                             val label = if (chat.isGroup && t != de.db0x.relay.chat.data.Tick.READ) chat.readCount(me ?: "", e.seq).takeIf { it > 0 }
@@ -323,7 +350,13 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (Strin
                 }
             }
             DropdownMenu(menu, { menu = false }) {
-                if (text != null && note == null) DropdownMenuItem({ Text(stringResource(R.string.chat_copy)) }, {
+                if (file != null) {
+                    DropdownMenuItem({ Text(stringResource(R.string.chat_file_open)) }, {
+                        menu = false
+                        if (file.shown) onImage(file) else scope.launch { openFile(context, chat.id, file) }
+                    })
+                    DropdownMenuItem({ Text(stringResource(R.string.common_download)) }, { menu = false; scope.launch { saveFile(context, chat.id, file) } })
+                } else if (text != null && note == null) DropdownMenuItem({ Text(stringResource(R.string.chat_copy)) }, {
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text))
                     Toast.makeText(context, context.getString(R.string.chat_copied), Toast.LENGTH_SHORT).show()
                     menu = false

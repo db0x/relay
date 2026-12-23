@@ -197,6 +197,17 @@ Gruppe (32) etwa 61 kB – `test/e2e.js` misst das. Der Server prüft nur die Fo
 Version, Absenderschlüssel stimmt, jeder Empfänger ist Mitglied, der Absender hat
 eine Kopie, Größen im Rahmen.
 
+**Dateien.** Eine Datei bekommt einen eigenen Zufallsschlüssel und eine zufällige
+Kennung (32 Hex-Zeichen). Verschlüsselt wird in Stücken zu 1 MiB (AES-256-GCM,
+Zusatzdaten `circle-file-v1|<chat>|<Kennung>`, IV = Stücknummer in den Bytes 7–10 und
+`1` im letzten Byte beim letzten Stück) – vertauschte oder abgeschnittene Stücke
+fallen auf. Name, Größe, Schlüssel und Bildmaße stehen als JSON `{n, s, k, w, h}` im
+Text einer gewöhnlichen Nachricht. Deren Umschlag nennt zusätzlich offen die Kennung
+(`"f": "…"`), und die Zusatzdaten der Nachricht enden dann auf `|file|<Kennung>`:
+Der Server kann einer Nachricht keine andere Datei unterschieben, und ältere Clients
+zeigen „nicht lesbar“ statt des JSON. Der Server sieht Kennung, Größe und wer die
+Datei bekommt, aber weder Namen noch Art.
+
 **Sicherheitscode.** 12 Ziffern aus SHA-256 über Handle und *beide* öffentlichen
 Schlüssel beider Seiten. Zeigen zwei Telefone denselben Code, hat der Server weder
 den klassischen noch den Post-Quanten-Schlüssel ausgetauscht.
@@ -224,11 +235,28 @@ Handles, nie Anmeldenamen.
 | `open`, `more` (ältere Seite), `read`, `typing` | `hello` (ich, Mitglieder, Chats, Grenzen) |
 | `send` (mit `ref`), `del` | `msg`, `deleted`, `history`, `typing` |
 | `newChat`, `rename`, `addMembers`, `leave` | `chat`, `chats`, `opened`, `chatGone` |
+| `files` | `files` (alle Nachrichten mit Datei, für Relays Ordner „Chat“) |
 | `profile` | `members`, `profile`, `error` (mit `ref`, wenn es eine Nachricht betrifft) |
 
 Eine Ratenbremse (Token-Bucket: 40 auf einmal, 15 je Sekunde) verwirft zu viel; eine
 verworfene Nachricht kommt als `err.slowDown` zurück und erscheint im Chat als
 „nicht gesendet – antippen für neuen Versuch“. Wer weiter flutet, wird getrennt.
+
+### Dateien: circle und Relay
+
+circle hält keine Dateien, nur ihre Kennungen (`server/files.js`):
+
+1. Der Client legt den Geheimtext bei Relay ab: `PUT <Relay>/chatfiles/<Kennung>`.
+2. Er schickt `send` mit `env.f`. circle lässt Relay zustellen
+   (`POST /circle/files/deliver {id, from, to}`): eine Kopie für jeden, der die
+   Nachricht öffnen kann. Erst danach gibt es die Nachricht, sonst `chat.err.file`.
+3. Geholt wird mit `GET <Relay>/chatfiles/<Kennung>` – jeder nur seine Kopie.
+
+Verschwindet die Nachricht (gelöscht, abgelaufen, Chat weg), verschwindet die Datei
+bei allen; wer eine Gruppe verlässt, verliert nur seine Kopien. Was zu entfernen ist,
+steht in `chats.json` unter `gone`, bis Relay es bestätigt hat
+(`POST /circle/files/remove`). `hello` meldet `files: true`; fehlt das, bietet die
+Android-App keine Dateien an.
 
 ## Sprachen
 

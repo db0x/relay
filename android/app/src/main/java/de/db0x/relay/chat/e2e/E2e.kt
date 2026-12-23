@@ -57,7 +57,11 @@ data class Wrapped(val c: String, val iv: String, val k: String)
 
 /** Eine verschluesselte Nachricht, wie der Server sie speichert und weiterreicht. */
 @Serializable
-data class Envelope(val v: Int, val a: String, val iv: String, val ct: String, val k: Map<String, Wrapped>)
+data class Envelope(
+    val v: Int, val a: String, val iv: String, val ct: String, val k: Map<String, Wrapped>,
+    /** Kennung der Datei, die diese Nachricht traegt. */
+    val f: String? = null,
+)
 
 @Serializable
 private data class Secret(val x: String, val m: String)
@@ -175,13 +179,14 @@ object E2e {
         return out
     }
 
-    private fun boundTo(chat: String, pub: String) = "circle-msg-v$VERSION|$chat|$pub".toByteArray()
+    private fun boundTo(chat: String, pub: String, file: String?) =
+        ("circle-msg-v$VERSION|$chat|$pub" + if (file != null) "|file|$file" else "").toByteArray()
 
     /** Verschluesselt einen Text fuer die Mitglieder (der eigene Schluessel kommt dazu). */
-    fun encrypt(key: AccountKey, chat: String, text: String, members: List<Recipient>): Envelope {
+    fun encrypt(key: AccountKey, chat: String, text: String, members: List<Recipient>, file: String? = null): Envelope {
         val raw = random(32)
         val iv = random(12)
-        val ad = boundTo(chat, key.pub)
+        val ad = boundTo(chat, key.pub, file)
         val ct = gcm(Cipher.ENCRYPT_MODE, raw, iv, ad, text.toByteArray(Charsets.UTF_8))
         val all = LinkedHashMap<String, String>()
         all[key.pub] = key.kem
@@ -196,7 +201,7 @@ object E2e {
             k[pub] = Wrapped(b64(enc.encapsulation), b64(wiv), b64(wrapped))
         }
         raw.fill(0)
-        return Envelope(VERSION, key.pub, b64(iv), b64(ct), k)
+        return Envelope(VERSION, key.pub, b64(iv), b64(ct), k, file)
     }
 
     /** Der Klartext — oder null, wenn die Nachricht nicht fuer diesen Schluessel ist oder nicht aufgeht. */
@@ -204,7 +209,7 @@ object E2e {
         val mine = env?.k?.get(key.pub) ?: return null
         if (env.v != VERSION) return null
         return try {
-            val ad = boundTo(chat, env.a)
+            val ad = boundTo(chat, env.a, env.f)
             val ss = MLKEMExtractor(key.kemPriv).extractSecret(unb64(mine.c))
             val wk = wrapKey(key, env.a, ss)
             ss.fill(0)
@@ -215,6 +220,51 @@ object E2e {
         } catch (e: Exception) {
             null
         }
+    }
+
+    // ----------------------------------------------------------------- Dateien
+    // Wie encryptFile/decryptFile in crypto.js: eigener Zufallsschluessel je
+    // Datei, Stuecke zu 1 MiB, jedes gebunden an Chat, Kennung, seinen Platz
+    // und daran, ob es das letzte ist.
+    private const val FILE_CHUNK = 1024 * 1024
+    private const val TAG = 16
+
+    private fun fileBinding(chat: String, id: String) = "circle-file-v1|$chat|$id".toByteArray()
+    private fun pieceIv(n: Int, last: Boolean): ByteArray =
+        java.nio.ByteBuffer.allocate(12).putInt(7, n).put(11, if (last) 1 else 0).array()
+
+    /** Liest [src] in Stuecken; [each] erfaehrt, welches das letzte ist. Mindestens eines, auch ein leeres. */
+    private fun pieces(src: java.io.InputStream, size: Int, each: (ByteArray, Int, Boolean) -> Unit) {
+        var piece = src.readNBytes(size)
+        var n = 0
+        while (true) {
+            val next = if (piece.size < size) ByteArray(0) else src.readNBytes(size)
+            each(piece, n++, next.isEmpty())
+            if (next.isEmpty()) return
+            piece = next
+        }
+    }
+
+    class TooBig : java.io.IOException("too big")
+
+    /** Verschluesselt [src] nach [out]: der Schluessel fuer die Nachricht und die Groesse des Klartexts. */
+    fun encryptFile(src: java.io.InputStream, out: java.io.OutputStream, chat: String, id: String, max: Long = Long.MAX_VALUE): Pair<String, Long> {
+        val raw = random(32)
+        val ad = fileBinding(chat, id)
+        var size = 0L
+        pieces(src, FILE_CHUNK) { piece, n, last ->
+            size += piece.size
+            if (size > max) throw TooBig()
+            out.write(gcm(Cipher.ENCRYPT_MODE, raw, pieceIv(n, last), ad, piece))
+        }
+        return (b64(raw) to size).also { raw.fill(0) }
+    }
+
+    /** Wirft, wenn irgendetwas an der Datei nicht so ist, wie sie abgeschickt wurde. Dann ist [out] zu verwerfen. */
+    fun decryptFile(src: java.io.InputStream, out: java.io.OutputStream, chat: String, id: String, key: String) {
+        val raw = unb64(key)
+        val ad = fileBinding(chat, id)
+        pieces(src, FILE_CHUNK + TAG) { piece, n, last -> out.write(gcm(Cipher.DECRYPT_MODE, raw, pieceIv(n, last), ad, piece)) }
     }
 
     /** Sicherheitscode zweier Mitglieder: zwoelf Ziffern, auf beiden Seiten gleich. */

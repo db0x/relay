@@ -11,6 +11,7 @@
 // nirgends abgelegt.
 import { BASE_URL } from "../core/base.js";
 import { decrypt, encrypt } from "./crypto.js";
+import { dateiLesen, dateiZeile } from "./dateiformat.js";
 import { t } from "../core/i18n.js";
 
 // --- Verbindung -----------------------------------------------------------
@@ -110,7 +111,8 @@ export const state = {
   open: null,               // id des Chats, der gerade zu sehen ist
   logs: new Map(),          // id -> {entries: [], more, loaded}
   texts: new Map(),         // `${chat}:${seq}` -> Klartext, oder null, wenn er sich nicht oeffnen laesst
-  pending: new Map(),       // ref -> {chat, text, at, failed}
+  files: new Map(),         // `${chat}:${seq}` -> Dateiangabe (dateiformat.js), wenn die Nachricht eine traegt
+  pending: new Map(),       // ref -> {chat, text, at, failed} — bei Dateien dazu {datei, file, laedt, anteil} (dateien.js)
   typing: new Map(),        // id -> Map(handle -> bis wann)
   limits: { textMax: 4000, groupMax: 32, keepDays: 0 },
   pushKey: null,            // oeffentlicher VAPID-Schluessel des Servers
@@ -169,14 +171,20 @@ const textKey = (chat, seq) => `${chat}:${seq}`;
  * Klartext eines Eintrags: aus dem Zwischenspeicher, sonst jetzt
  * entschluesselt. null, wenn er sich nicht oeffnen laesst (vor meinem
  * Schluessel geschrieben, oder ich war noch nicht dabei); undefined, solange
- * der Schluessel gesperrt ist.
+ * der Schluessel gesperrt ist. Traegt die Nachricht eine Datei, ist der Text
+ * eine Zeile dafuer ("📎 Name") und die Angaben stehen in state.files.
  */
 export async function textOf(chat, entry) {
   if (!entry?.env) return null;
   const k = textKey(chat, entry.seq);
   if (state.texts.has(k)) return state.texts.get(k);
   if (!state.key) return undefined;
-  const text = await decrypt(state.key, chat, entry.env);
+  let text = await decrypt(state.key, chat, entry.env);
+  if (text !== null && entry.env.f) {
+    const d = dateiLesen(text, entry.env.f);
+    if (d) state.files.set(k, d);
+    text = d && dateiZeile(d);
+  }
   state.texts.set(k, text);
   return text;
 }
@@ -190,15 +198,23 @@ export async function decryptAll(chat, entries) {
   for (const e of entries) if (e.env) await textOf(chat, e);
 }
 
+/** Fuer wen in diesem Chat verschluesselt wird: jedes Mitglied mit Schluessel. */
+export function empfaenger(chat) {
+  return chat.members.map(member).filter((m) => m?.key && m.kem).map((m) => ({ pub: m.key, kem: m.kem }));
+}
+
+export function zufall(bytes) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** Verschluesselt fuer jedes Mitglied mit Schluessel und sendet. */
 export async function sendText(chatId, text) {
   const chat = state.chats.get(chatId);
   if (!chat || !state.key) return null;
-  const keys = chat.members.map(member).filter((m) => m?.key && m.kem).map((m) => ({ pub: m.key, kem: m.kem }));
-  const ref = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const ref = zufall(12);
   state.pending.set(ref, { chat: chatId, text, at: Date.now() });
   emit("log", chatId);
-  const env = await encrypt(state.key, chatId, text, keys);
+  const env = await encrypt(state.key, chatId, text, empfaenger(chat));
   net.send({ t: "send", chat: chatId, env, ref });
   return ref;
 }
@@ -221,6 +237,7 @@ const FEHLER = {
   "chat.err.notGroup": "chat.srv.notGroup",
   "chat.err.notYours": "chat.srv.notYours",
   "chat.err.badMessage": "chat.srv.badMessage",
+  "chat.err.file": "chat.srv.file",
 };
 export function fehlerText(key) {
   return t(FEHLER[key] || FEHLER["err.server"]);

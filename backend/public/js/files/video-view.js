@@ -30,6 +30,7 @@ export function bindVideoOpen(root) {
     btn.addEventListener("click", function () {
       title.textContent = btn.dataset.label;
       dl.href = btn.dataset.download;
+      dl.download = btn.dataset.name || ""; // Chat-Dateien: blob:-Adresse ohne Namen
       err.hidden = true;
       video.hidden = false;
       // Quelle erst jetzt setzen: sonst begaenne die Startseite fuer JEDES

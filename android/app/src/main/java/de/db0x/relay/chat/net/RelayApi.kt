@@ -27,6 +27,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.File
@@ -81,6 +82,9 @@ data class KeyInfo(val handle: String? = null, val e2e: SavedKey? = null)
 
 @Serializable
 data class PushMsg(val seq: Long, val at: Long, val from: String? = null, val env: Envelope? = null)
+
+@Serializable
+data class FileLimit(val maxMb: Int)
 
 /** Die App-Version, die auf dem Server bereitliegt (backend/routes/androidapp.js); leer = keine. */
 @Serializable
@@ -212,6 +216,45 @@ class RelayApi(private val store: Store) {
         if (e is SessionLost) throw e
         null
     }
+
+    /** So gross darf eine Datei im Chat sein, in MB (backend/routes/chatfiles.js). */
+    suspend fun fileMaxMb(): Int = getJson("$base/chatfiles") { json.decodeFromString(FileLimit.serializer(), it).maxMb }
+
+    /** Legt den Geheimtext einer Datei ab; [progress] in Prozent. */
+    suspend fun putFile(id: String, enc: File, progress: (Int) -> Unit) {
+        val token = csrf("/login") ?: throw IOException("csrf")
+        val body = object : RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = enc.length()
+            override fun writeTo(sink: okio.BufferedSink) {
+                val total = enc.length()
+                var done = 0L
+                var shown = -1
+                val buf = ByteArray(64 * 1024)
+                enc.inputStream().use { src ->
+                    while (true) {
+                        val n = src.read(buf)
+                        if (n < 0) break
+                        sink.write(buf, 0, n)
+                        done += n
+                        val pct = (done * 100 / total).toInt()
+                        if (pct != shown) { shown = pct; progress(pct) }
+                    }
+                }
+            }
+        }
+        call(http, Request.Builder().url("$base/chatfiles/$id").header("x-csrf-token", token).put(body).build()).use { r ->
+            if (r.code == 401) throw SessionLost()
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+        }
+    }
+
+    /** Der Geheimtext einer Datei, als Strom. Blockiert — nur auf Dispatchers.IO rufen. */
+    fun getFile(id: String, read: (java.io.InputStream) -> Unit) =
+        http.newCall(Request.Builder().url("$base/chatfiles/$id").build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            read(r.body.byteStream())
+        }
 
     /** Nennt Relay die installierte Version und liefert die neuere, falls eine bereitliegt. */
     suspend fun newerVersion(): AppVersion? {

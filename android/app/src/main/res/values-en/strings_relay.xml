@@ -103,6 +103,7 @@
     <string name="chat_srv_notGroup">That only works in groups.</string>
     <string name="chat_srv_notYours">You can only delete your own messages.</string>
     <string name="chat_srv_badMessage">The message didn’t arrive properly encrypted. Reload the page and try again.</string>
+    <string name="chat_srv_file">The file did not arrive. Tap it to send it again.</string>
     <string name="chat_formerMember">Former member</string>
     <string name="chat_unnamedGroup">Unnamed group</string>
     <string name="chat_st_dnd">do not disturb</string>
@@ -230,4 +231,20 @@
     <string name="chat_emojiInsert">Insert emoji</string>
     <string name="chat_emojiPick">Choose emoji</string>
     <string name="chat_send">Send</string>
+    <string name="chat_file_attach">Attach a file</string>
+    <string name="chat_file_drop">Drop files here</string>
+    <string name="chat_file_remove">Don’t send “%1$s”</string>
+    <string name="chat_file_tooBig">“%1$s” is too large – %2$s MB at most.</string>
+    <string name="chat_file_uploading">uploading … %1$s%%</string>
+    <string name="chat_file_uploadFailed">“%1$s” could not be uploaded.</string>
+    <string name="chat_file_gone">The file cannot be opened.</string>
+    <string name="chat_file_open">Open</string>
+    <string name="chat_file_deleteAsk">Delete “%1$s” and its message for everyone?</string>
+    <string name="chat_files_folder">Chat</string>
+    <string name="chat_files_locked">These files are end-to-end encrypted. Open your chat key to see them.</string>
+    <string name="chat_files_unlock">Go to the key</string>
+    <string name="chat_files_empty">No files from chats.</string>
+    <string name="chat_files_sent">Sent</string>
+    <string name="chat_files_to">to %1$s</string>
+    <string name="chat_files_show">Show in chat</string>
 </resources>

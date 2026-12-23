@@ -11,6 +11,7 @@
 //
 // Adressen sind relativ zum Ort des Workers, also zu BASE/.
 import { loadKey, decrypt } from "./static/js/chat/crypto.js";
+import { dateiLesen, dateiZeile } from "./static/js/chat/dateiformat.js";
 import { uebersetzer, gueltig, VORGABE } from "./static/js/core/i18n-kern.js";
 
 // Sprache: die Seite meldet den Worker als sw.js?lang=xx an (hinweise.js).
@@ -36,7 +37,11 @@ async function textHolen(note) {
     const entry = await res.json();
     const key = await loadKey(note.h);
     if (!key) return null;
-    const text = await decrypt(key, note.c, entry.env);
+    let text = await decrypt(key, note.c, entry.env);
+    if (text !== null && entry.env.f) {
+      const d = dateiLesen(text, entry.env.f);
+      text = d && dateiZeile(d);
+    }
     return typeof text === "string" ? text.replace(/\s+/g, " ").trim() : null;
   } catch {
     return null;

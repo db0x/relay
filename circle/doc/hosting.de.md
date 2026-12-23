@@ -23,6 +23,7 @@ Browser ──> Relay  /circle/*  (HTTP und WebSocket)  ──> circle :8090
 
 circle  ──> Relay  :5002  GET  /circle/directory   Nutzerliste (Name, Handle, Bild, gesperrt, keyEpoch)
                           POST /circle/verify      Relay-Passwort prüfen (Entsperren, mit Relays Bremse)
+                          POST /circle/files/deliver, /circle/files/remove   Dateien zustellen, entfernen
 Relay   ──> circle :8091  POST /internal/directory Wink: „Liste hat sich geändert“
                           POST /internal/key       nach Passwortwechsel: der umgepackte Schlüssel
 ```

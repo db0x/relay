@@ -121,6 +121,7 @@
     <string name="chat_srv_notGroup">Це можливо лише в групах.</string>
     <string name="chat_srv_notYours">Видаляти можна лише власні повідомлення.</string>
     <string name="chat_srv_badMessage">Повідомлення надійшло некоректно зашифрованим. Перезавантаж сторінку і спробуй ще раз.</string>
+    <string name="chat_srv_file">Файл не дійшов. Торкнися його, щоб надіслати ще раз.</string>
     <string name="chat_formerMember">Колишній учасник</string>
     <string name="chat_unnamedGroup">Група без назви</string>
     <string name="chat_st_dnd">не турбувати</string>
@@ -254,4 +255,20 @@
     <string name="chat_emojiInsert">Вставити емодзі</string>
     <string name="chat_emojiPick">Вибрати емодзі</string>
     <string name="chat_send">Надіслати</string>
+    <string name="chat_file_attach">Прикріпити файл</string>
+    <string name="chat_file_drop">Перетягни файли сюди</string>
+    <string name="chat_file_remove">Не надсилати «%1$s»</string>
+    <string name="chat_file_tooBig">«%1$s» завеликий – щонайбільше %2$s МБ.</string>
+    <string name="chat_file_uploading">завантажується … %1$s %%</string>
+    <string name="chat_file_uploadFailed">Не вдалося завантажити «%1$s».</string>
+    <string name="chat_file_gone">Файл не вдається відкрити.</string>
+    <string name="chat_file_open">Відкрити</string>
+    <string name="chat_file_deleteAsk">Видалити «%1$s» разом із повідомленням для всіх?</string>
+    <string name="chat_files_folder">Чат</string>
+    <string name="chat_files_locked">Ці файли захищені наскрізним шифруванням. Відкрий свій ключ чату, щоб їх побачити.</string>
+    <string name="chat_files_unlock">До ключа</string>
+    <string name="chat_files_empty">Немає файлів із чатів.</string>
+    <string name="chat_files_sent">Надіслано</string>
+    <string name="chat_files_to">для: %1$s</string>
+    <string name="chat_files_show">Показати в чаті</string>
 </resources>

@@ -3,7 +3,7 @@
 // holding with either half broken, and what must not open.
 import assert from 'node:assert/strict';
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
-import { createKey, unwrapKey, rewrapKey, encrypt, decrypt, safetyCode, b64, unb64 } from '../client/js/e2e.js';
+import { createKey, unwrapKey, rewrapKey, encrypt, decrypt, safetyCode, encryptFile, decryptFile, FILE_CHUNK, b64, unb64 } from '../client/js/e2e.js';
 
 const step = (s) => console.log('  ✓ ' + s);
 console.log('e2e');
@@ -82,6 +82,34 @@ assert.equal(await decrypt(cleo.key, group, { ...genv, k: { [cleo.key.pub]: genv
 // Old format: not read.
 assert.equal(await decrypt(anna.key, group, { ...genv, v: 1 }), null);
 step('bound to chat, sender and content: replays and tampering do not open');
+
+// Files: encrypted on their own; the message that carries one is bound to its id.
+const fid = 'ab'.repeat(16);
+const fenv = await encrypt(anna.key, chat, 'key inside', [id(ben)], fid);
+assert.equal(fenv.f, fid);
+assert.equal(await decrypt(ben.key, chat, fenv), 'key inside');
+assert.equal(await decrypt(ben.key, chat, { ...fenv, f: 'cd'.repeat(16) }), null);
+assert.equal(await decrypt(ben.key, chat, { ...fenv, f: undefined }), null);
+assert.equal(await decrypt(ben.key, chat, { ...env, f: fid }), null);
+const bytesOf = async (b) => Buffer.from(await b.arrayBuffer());
+for (const size of [0, 1, FILE_CHUNK - 1, FILE_CHUNK, FILE_CHUNK + 1, 2 * FILE_CHUNK + 5]) {
+  const plain = Buffer.alloc(size, 'relay ');
+  const { key, blob } = await encryptFile(new Blob([plain]), chat, fid);
+  assert.equal(blob.size, size + 16 * Math.max(1, Math.ceil(size / FILE_CHUNK)));
+  const back = await decryptFile(blob, chat, fid, key, 'text/plain');
+  assert.ok((await bytesOf(back)).equals(plain), `${size} bytes`);
+  assert.equal(back.type, 'text/plain');
+}
+const two = await encryptFile(new Blob([Buffer.alloc(2 * FILE_CHUNK, 1)]), chat, fid);
+const step1 = FILE_CHUNK + 16;
+const wrong = [
+  [two.blob.slice(0, step1), chat, fid, two.key],                                                 // cut off
+  [new Blob([two.blob.slice(step1), two.blob.slice(0, step1)]), chat, fid, two.key],              // swapped
+  [two.blob, group, fid, two.key], [two.blob, chat, 'cd'.repeat(16), two.key],                    // elsewhere
+  [two.blob, chat, fid, (await encryptFile(new Blob(['x']), chat, fid)).key]                      // another key
+];
+for (const args of wrong) await assert.rejects(decryptFile(...args));
+step('files: any size, bound to message, chat and id; cut off, swapped or moved they do not open');
 
 // Size: a long text to a full group still fits the server's limits.
 // Public keys only - nobody has to read this one.

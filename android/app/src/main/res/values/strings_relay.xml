@@ -103,6 +103,7 @@
     <string name="chat_srv_notGroup">Das geht nur in Gruppen.</string>
     <string name="chat_srv_notYours">Löschen kannst du nur deine eigenen Nachrichten.</string>
     <string name="chat_srv_badMessage">Die Nachricht kam nicht richtig verschlüsselt an. Lade die Seite neu und versuch es noch einmal.</string>
+    <string name="chat_srv_file">Die Datei ist nicht angekommen. Tippe sie an, um sie noch einmal zu senden.</string>
     <string name="chat_formerMember">Ehemaliges Mitglied</string>
     <string name="chat_unnamedGroup">Gruppe ohne Namen</string>
     <string name="chat_st_dnd">nicht stören</string>
@@ -230,4 +231,20 @@
     <string name="chat_emojiInsert">Emoji einfügen</string>
     <string name="chat_emojiPick">Emoji auswählen</string>
     <string name="chat_send">Senden</string>
+    <string name="chat_file_attach">Datei anhängen</string>
+    <string name="chat_file_drop">Dateien hier ablegen</string>
+    <string name="chat_file_remove">„%1$s“ nicht senden</string>
+    <string name="chat_file_tooBig">„%1$s“ ist zu groß – höchstens %2$s MB.</string>
+    <string name="chat_file_uploading">lädt hoch … %1$s %%</string>
+    <string name="chat_file_uploadFailed">„%1$s“ konnte nicht hochgeladen werden.</string>
+    <string name="chat_file_gone">Die Datei lässt sich nicht öffnen.</string>
+    <string name="chat_file_open">Öffnen</string>
+    <string name="chat_file_deleteAsk">„%1$s“ samt Nachricht für alle löschen?</string>
+    <string name="chat_files_folder">Chat</string>
+    <string name="chat_files_locked">Diese Dateien sind Ende-zu-Ende-verschlüsselt. Öffne deinen Chat-Schlüssel, um sie zu sehen.</string>
+    <string name="chat_files_unlock">Zum Schlüssel</string>
+    <string name="chat_files_empty">Keine Dateien aus Chats.</string>
+    <string name="chat_files_sent">Gesendet</string>
+    <string name="chat_files_to">an %1$s</string>
+    <string name="chat_files_show">Im Chat zeigen</string>
 </resources>

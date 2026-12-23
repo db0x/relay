@@ -31,4 +31,6 @@
     <string name="update_get">Aktualisieren</string>
     <string name="update_loading">Lädt … %1$d %%</string>
     <string name="update_failed">Das Update konnte nicht geladen werden. Versuch es später noch einmal.</string>
+    <string name="file_saved">In „Downloads“ gespeichert</string>
+    <string name="file_noApp">Keine App kann diese Datei öffnen. Du kannst sie speichern.</string>
 </resources>

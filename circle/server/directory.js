@@ -8,6 +8,7 @@
 //   GET  <CIRCLE_RELAY_URL>/circle/directory  name, handle, display name,
 //        e-mail, avatar version, locked, keyEpoch - and the instance name
 //   POST <CIRCLE_RELAY_URL>/circle/verify     is this the account's password?
+//   POST <CIRCLE_RELAY_URL>/circle/files/...  see server/files.js
 //
 // It is fetched at start, whenever Relay gives a nudge (POST /internal/directory
 // on the internal port, server/index.js) and once a minute in any case. The
@@ -116,6 +117,18 @@ export async function verifyPassword(name, password, ip) {
   } catch {
     return 'error';
   }
+}
+
+/** Posts to Relay's internal interface. The answer, or an error: Relay not there, or not well. */
+export async function relayPost(route, body) {
+  const res = await fetch(new URL(route, RELAY), {
+    method: 'POST',
+    headers: relayHeaders({ 'content-type': 'application/json' }),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000)
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }
 
 /** For the tests: forget the list. */

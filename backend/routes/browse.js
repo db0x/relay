@@ -22,7 +22,8 @@ const mediathek = require("../mediathek");
 const circle = require("../circle");
 const foldersort = require("../foldersort");
 const { accessFor } = require("../access");
-const { secureFilename, securePath, encPath, dirFor, pathFor, walkDirs, walkFiles } = require("../storage");
+const chatfiles = require("../chatfiles");
+const { CHAT_DIR, secureFilename, securePath, encPath, dirFor, pathFor, walkDirs, walkFiles } = require("../storage");
 const { BLANKS, BASE, DOCTYPE, IMAGE_TYPES, VIDEO_TYPES, AUDIO_TYPES, MAX_UPLOAD_MB } = require("../config");
 const { formatDate, formatDay, formatRelative, formatDuration, formatSize, NOTE_RE, labelFromName } = require("../format");
 const { loginRequired } = require("./auth");
@@ -44,6 +45,8 @@ const MAX_UPLOAD_FILES = 50;
 // Ein Doppelpunkt kann in einem eigenen Ordnernamen nicht vorkommen
 // (secureFilename laesst ihn nicht durch), die Marke ist also eindeutig.
 const LIB_P = "lib:";
+// Dieselbe Idee fuer die Dateien aus dem Chat: "?p=chat:" (chatfiles.js)
+const CHAT_P = "chat:";
 
 // Dateiendung -> Typ-Icon, als Pfad unterhalb von /static/img/ und OHNE die
 // Endung ".svg" (die haengen alle Aufrufstellen selbst an).
@@ -214,6 +217,11 @@ function notificationsFor(me, lang) {
   }).filter(Boolean);
 }
 
+// Nimmt dieses Konto am Chat teil? (Admins nicht, und ohne circle niemand.)
+function chatDabei(row) {
+  return circle.AN && !!row && !row.is_admin;
+}
+
 // zurueck in den Ordner, aus dem eine Aktion kam (Formulare schicken `dir` mit)
 function redirectDir(req, res) {
   const d = securePath(req.body && req.body.dir || "");
@@ -244,7 +252,7 @@ router.get("/", loginRequired, (req, res) => {
   // eine eigene Fehlermeldung wuerde nur verraten, was es alles gibt.
   const ort = ordnerAusP(me, req.query.p);
   if (!ort) return res.redirect(`${BASE}/`);
-  const { inLib, libRel, cur, curAbs } = ort;
+  const { inLib, inChat, libRel, cur, curAbs } = ort;
 
   // owner + relpath werden fuer den Anzeigenamen gebraucht: der echte Titel
   // einer Notiz steht in note_meta, und der Schluessel dort ist der Pfad
@@ -261,7 +269,8 @@ router.get("/", loginRequired, (req, res) => {
 
   // In der Bibliothek wird nichts Eigenes gezeigt — die Liste besteht dort
   // ausschliesslich aus deren Inhalt (weiter unten).
-  const entries = inLib ? [] : fs.readdirSync(curAbs, { withFileTypes: true });
+  const entries = (inLib || inChat) ? [] : fs.readdirSync(curAbs, { withFileTypes: true })
+    .filter((e) => cur || e.name !== CHAT_DIR);
 
   // Unterordner im aktuellen Ordner
   const folders = entries.filter((e) => e.isDirectory()).map((e) => {
@@ -276,6 +285,19 @@ router.get("/", loginRequired, (req, res) => {
       shares: [], availableUsers: [],
     };
   });
+
+  // Dateien aus dem Chat als eigener Ordner, sobald es welche gibt. Relay weiss
+  // nur, WIE VIELE — Namen und Inhalt oeffnet der Browser (js/chat/ablage.js).
+  const chatStand = chatfiles.stand(me);
+  const chatOrdner = (cur === "" && !inLib && !inChat && chatDabei(row) && chatStand.anzahl) ? [{
+    name: req.t("chat.files.folder"), label: req.t("chat.files.folder"), relpath: "", isDir: true, isChat: true,
+    href: `${BASE}/?p=${CHAT_P}`, icon: "chat", sizeBytes: -1, size: req.t("files.items", { n: chatStand.anzahl }),
+    ...(() => {
+      const zeit = fs.statSync(chatfiles.ordner(me)).mtimeMs;
+      return { mtime: zeit, modified: formatRelative(zeit, req.lang), modifiedFull: formatDate(zeit, req.lang) };
+    })(),
+    owner: me, ownerName: req.session.name, isOwner: true, perm: "owner", shares: [], availableUsers: [],
+  }] : [];
 
   // eigene Dateien im aktuellen Ordner (mit ihren Freigaben) ...
   const own = entries.filter((e) => e.isFile()).map((e) => {
@@ -298,7 +320,7 @@ router.get("/", loginRequired, (req, res) => {
   // der obersten Ebene der EIGENEN Dateien. In der Bibliothek gehoeren sie
   // nicht hin: dort steht ausschliesslich deren Inhalt (inLib laesst cur auf
   // "", der Ordnervergleich allein wuerde sie also durchlassen).
-  const shared = (cur || inLib) ? [] : shares.listForUser(me).map((s) => {
+  const shared = (cur || inLib || inChat) ? [] : shares.listForUser(me).map((s) => {
     const p = pathFor(s.owner, s.filename);
     if (!fs.existsSync(p)) return null;   // Karteileiche: Datei wurde geloescht
     const m = meta(s.filename, p, s.owner, s.filename);
@@ -349,7 +371,7 @@ router.get("/", loginRequired, (req, res) => {
   // Abzeichen (libHint) — zwei Freigaben koennen gleich heissen.
   // Inzwischen verschwundene fallen still heraus: das Recht bleibt, es zeigt
   // nur ins Leere.
-  const libTop = (!inLib && cur === "")
+  const libTop = (!inLib && !inChat && cur === "")
     ? library.grants(me)
       .map((g) => ({ ...g, abs: library.absOf(g.folder) }))
       .filter((e) => e.abs && library.isDir(e.abs))
@@ -393,6 +415,7 @@ router.get("/", loginRequired, (req, res) => {
     size: (a, b) => a.sizeBytes - b.sizeBytes,
     date: (a, b) => a.mtime - b.mtime,
   }[sort];
+  folders.push(...chatOrdner);
   for (const list of [folders, libFolders, files]) {
     list.sort(cmp);
     if (dir === "desc") list.reverse();
@@ -418,7 +441,9 @@ router.get("/", loginRequired, (req, res) => {
 
   // Brotkrumen: "Meine Dateien / steuern / 2026"
   const crumbs = [{ label: req.t("files.mine"), href: `${BASE}/` }];
-  if (inLib) {
+  if (inChat) {
+    crumbs.push({ label: req.t("chat.files.folder"), href: `${BASE}/?p=${CHAT_P}` });
+  } else if (inLib) {
     // Der freigeschaltete Ordner ist der Einstieg: OBERHALB davon darf keine
     // Brotkrume stehen. Liegt die Freigabe auf "fsk6/Filme", waere ein Link
     // auf "fsk6" ein Sackgassen-Klick — dorthin kommt der Nutzer nicht.
@@ -463,6 +488,8 @@ router.get("/", loginRequired, (req, res) => {
     // Wir stehen IN der Bibliothek: dort gibt es nichts hochzuladen und
     // keinen Ordner anzulegen (file-list.ejs blendet die Aktionen aus).
     libMode: inLib,
+    // Dateien aus dem Chat: die Liste zeichnet der Browser (js/chat/ablage.js)
+    chatMode: inChat,
     // <symbol> der Notiz-Icons, erzeugt aus public/img/note.svg
     noteSymbol: noteicon.symbolMarkup(),
     // Notiz-Board: alle sichtbaren Notizen nach Bearbeitungsstand gruppiert
@@ -470,7 +497,7 @@ router.get("/", loginRequired, (req, res) => {
     // Chat (circle). Ohne CIRCLE_SECRET gibt es ihn nicht — dann weder
     // Ansicht noch Knopf. Admins auch nicht: sie nehmen am Chat nicht teil
     // (internal.js: hidden).
-    circleAn: circle.AN && !row.is_admin,
+    circleAn: chatDabei(row),
     // Android-App im Profilmenue — nur auf Android und wenn eine APK bereitliegt
     androidApp: row.is_admin ? null : androidapp.fuerMenue(req),
     // offene Benachrichtigungen (Glocke am Avatar + Uebersicht)
@@ -478,7 +505,7 @@ router.get("/", loginRequired, (req, res) => {
     // Fusszeile: was die eigenen Dateien insgesamt belegen (Familienmassstab,
     // das rekursive Aufsummieren ist billig genug — wie in der Nutzerverwaltung)
     speicherBelegt: formatSize(walkFiles(userDir)
-      .reduce((sum, rel) => sum + fs.statSync(path.join(userDir, rel)).size, 0), req.lang),
+      .reduce((sum, rel) => sum + fs.statSync(path.join(userDir, rel)).size, chatStand.bytes), req.lang),
     allDirs: walkDirs(userDir).sort((a, b) => a.localeCompare(b, "de", { sensitivity: "base" })),
     user: req.session.name,
     me,
@@ -540,7 +567,7 @@ router.get("/", loginRequired, (req, res) => {
     allUsers: !row.is_admin ? [] : users.listUsers().map((u) => {
       const dir = dirFor(u.username);
       const bytes = walkFiles(dir)
-        .reduce((sum, rel) => sum + fs.statSync(path.join(dir, rel)).size, 0);
+        .reduce((sum, rel) => sum + fs.statSync(path.join(dir, rel)).size, chatfiles.stand(u.username).bytes);
       return {
         ...u, hasAvatar: avatars.has(u.username), size: formatSize(bytes, req.lang),
         // Leserechte auf die Bibliothek inkl. Anzeigename ([{folder,label}]) —
@@ -699,6 +726,10 @@ router.post("/create", loginRequired, (req, res) => {
 // Der Aufrufer schickt den Nutzer dann auf die oberste Ebene; eine eigene
 // Fehlermeldung wuerde nur verraten, was es alles gibt.
 function ordnerAusP(me, rawP) {
+  if (rawP === CHAT_P) {
+    if (!chatDabei(users.get(me))) return null;
+    return { inLib: false, inChat: true, libRel: "", cur: "", curAbs: chatfiles.ordner(me) };
+  }
   const inLib = String(rawP || "").startsWith(LIB_P);
   if (inLib) {
     const libRel = library.safeRel(String(rawP).slice(LIB_P.length));
@@ -751,7 +782,7 @@ function listFingerprint(me, ort) {
     }
   }
   const teile = [ordner, anzahl, juengste, summe];
-  if (!ort.inLib && ort.cur === "") {
+  if (!ort.inLib && !ort.inChat && ort.cur === "") {
     const fs2 = shares.fingerprintFor(me);
     teile.push(fs2.anzahl, fs2.letzte, library.grants(me).length);
   }

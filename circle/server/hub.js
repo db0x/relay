@@ -12,6 +12,7 @@ import { avatarUrl } from './avatars.js';
 import { directoryReady, onDirectory } from './directory.js';
 import * as push from './push.js';
 import * as fcm from './fcm.js';
+import * as files from './files.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -187,11 +188,29 @@ const HANDLERS = new Map(Object.entries({
     const h = chats.history(c.key, msg.chat, Number(msg.before) || Infinity);
     send(ws, { t: 'history', chat: msg.chat, messages: h.entries.map(entryView), more: h.more, older: true });
   },
-  send({ c, ws }, msg) {
-    const { chat, entry } = chats.addMessage(c.key, msg.chat, msg.env);
+  async send({ c, ws }, msg) {
+    // With a file: Relay first puts it with everyone who can open it. Only
+    // then does the message exist - nobody gets one whose file is missing.
+    const file = msg.env?.f;
+    if (file) await files.deliver(file, c.key, chats.readers(c.key, msg.chat, msg.env));
+    let added;
+    try { added = chats.addMessage(c.key, msg.chat, msg.env); } catch (e) {
+      if (file) { chats.dropFile(file); files.sweep(); }
+      throw e;
+    }
+    const { chat, entry } = added;
     // The sending tab learns which of its pending messages this was.
     pushEntry(chat, entry, x => (x.ws === ws && msg.ref ? { ref: String(msg.ref).slice(0, 40) } : {}));
     notifyAway(chat, entry, c.key);
+  },
+  // Every message with a file, over all chats - for the folder "Chat" in
+  // Relay's file view. Of the wrapped keys only the asker's own.
+  files({ c, ws }) {
+    const mine = publicKey(c.key);
+    send(ws, { t: 'files', files: chats.filesOf(c.key).map(({ chat, entry }) => {
+      const view = entryView(entry);
+      return { chat: chat.id, ...view, env: { ...view.env, k: { [mine]: view.env.k[mine] } } };
+    }) });
   },
   // This device wants notes while circle is closed (Web Push) - or no longer.
   // The Android app does the same with its FCM token: {fcm} or {fcmOff}.
@@ -215,6 +234,7 @@ const HANDLERS = new Map(Object.entries({
     const { chat, entry } = chats.deleteMessage(c.key, msg.chat, Number(msg.seq));
     for (const x of conns.values()) if (chat.members.includes(x.key)) send(x.ws, { t: 'deleted', chat: chat.id, seq: entry.seq });
     pushChat(chat);
+    files.sweep();
   },
   newChat({ c, ws }, msg) {
     const others = keysOf(msg.members);
@@ -237,6 +257,7 @@ const HANDLERS = new Map(Object.entries({
     const id = msg.chat;
     const entry = chats.leave(c.key, id);
     toAccount(c.key, { t: 'chatGone', chat: id });
+    files.sweep();
     if (entry) pushEntry(chats.getChat(id), entry, () => ({}));
   },
   // "Do not disturb" and "away". Name and picture are Relay's ("Mein Konto"
@@ -277,7 +298,7 @@ export function attach(wss) {
     // their second tick (after the greeting, which carries the new marks too).
     const received = chats.chatsOf(c.key).filter(ch => chats.markGot(c.key, ch.id, ch.seq));
     send(ws, {
-      t: 'hello', version: VERSION, keepDays: chats.KEEP_DAYS, textMax: chats.TEXT_MAX, groupMax: chats.GROUP_MAX,
+      t: 'hello', version: VERSION, keepDays: chats.KEEP_DAYS, textMax: chats.TEXT_MAX, groupMax: chats.GROUP_MAX, files: true,
       me: {
         handle: user?.handle, name: displayName(c.key, user),
         key: publicKey(c.key), kem: kemKey(c.key), email: user?.email || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd, away: !!user?.away
@@ -309,14 +330,16 @@ export function attach(wss) {
       try { msg = JSON.parse(raw.toString()); } catch { return; }
       const handler = HANDLERS.get(msg?.t);
       if (!handler) return;
-      try { handler({ c, ws }, msg); } catch (e) {
+      const failed = (e) => {
         // Complaints travel as keys; anything else is a real error.
         if (/^[a-z]+\.err\.[A-Za-z]+$/.test(e.message)) send(ws, { t: 'error', key: e.message, ref: msg.ref });
         else {
           console.error('handler error', msg?.t, e);
           send(ws, { t: 'error', key: 'err.server', ref: msg.ref });
         }
-      }
+      };
+      // Most handlers are done at once; sending a file waits for Relay.
+      try { handler({ c, ws }, msg)?.catch(failed); } catch (e) { failed(e); }
     });
 
     ws.on('close', () => {
@@ -347,6 +370,8 @@ export function startTimers() {
       if (directoryReady() && (!u || u.locked)) c.ws.close(4001, 'session');
     }
     if (tick % 3 === 0) checkMembers();
+    // Files whose messages are gone - again, if Relay did not answer before.
+    if (tick % 60 === 0) files.sweep();
     // Once an hour, old messages leave for good.
     if (tick % 3600 === 0) {
       try { chats.flush(); const n = chats.expire(); if (n) console.log(`Chats: ${n} expired message(s) deleted`); } catch (e) { console.error(e.message); }

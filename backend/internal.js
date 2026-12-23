@@ -5,7 +5,7 @@
 // Zusaetzlich muss jede Anfrage CIRCLE_SECRET mitbringen — falls doch einmal
 // jemand den Port freigibt, steht er nicht offen da.
 //
-// Zwei Fragen, mehr nicht:
+// Was circle fragt:
 //   GET  /circle/directory  wer gehoert dazu (Handle, Name, E-Mail, Avatar,
 //                           gesperrt, key_epoch) und wie heisst die Instanz
 //   POST /circle/verify     stimmt dieses Passwort? — fuer den ERSTEN
@@ -14,6 +14,10 @@
 //                           unter einem beliebigen Passwort anlegen, und der
 //                           naechste Passwortwechsel koennte ihn nicht
 //                           mitnehmen.
+//
+//   POST /circle/files/deliver, /circle/files/remove
+//                           Dateien in Nachrichten: wer eine bekommt und
+//                           wann sie geht (chatfiles.js)
 //
 // Absichtlich NICHT hier: Passwort-Hashes, Sitzungen, irgendetwas zum Aendern.
 const crypto = require("crypto");
@@ -24,6 +28,7 @@ const users = require("./users");
 const avatars = require("./avatars");
 const guard = require("./loginguard");
 const protokoll = require("./eventlog");
+const chatfiles = require("./chatfiles");
 const { db } = require("./db");
 const { CIRCLE_SECRET, INTERNAL_PORT, APP_NAME } = require("./config");
 
@@ -85,6 +90,18 @@ function starten() {
       return res.json({ ok: false });
     }
     guard.erfolg(name);
+    res.json({ ok: true });
+  });
+
+  app.post("/circle/files/deliver", express.json({ limit: "16kb" }), (req, res) => {
+    const { id, from, to } = req.body || {};
+    // Nur an Konten, die es gibt — sonst entstuenden Ordner fuer niemanden
+    const da = (Array.isArray(to) ? to : []).map(String).filter((n) => users.get(n));
+    res.json({ ok: !!users.get(String(from)) && chatfiles.zustellen(id, String(from), da) });
+  });
+
+  app.post("/circle/files/remove", express.json({ limit: "64kb" }), (req, res) => {
+    chatfiles.entfernen(Array.isArray(req.body && req.body.items) ? req.body.items : []);
     res.json({ ok: true });
   });
 

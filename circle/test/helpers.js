@@ -17,6 +17,9 @@ export const SECRET = 'test-secret-shared-with-relay';
  */
 async function fakeRelay() {
   const users = new Map();
+  // Files as backend/chatfiles.js keeps them: id -> uploader, "user/id" for every copy.
+  const uploads = new Map(), copies = new Set();
+  const state = { down: false };
   let handles = 0;
   const server = http_.createServer((req, res) => {
     const answer = (code, body) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
@@ -39,10 +42,28 @@ async function fakeRelay() {
       });
       return;
     }
+    if (req.method === 'POST' && req.url.startsWith('/circle/files/')) {
+      let raw = '';
+      req.on('data', d => raw += d);
+      req.on('end', () => {
+        const b = JSON.parse(raw);
+        if (state.down) return answer(500, {});
+        if (req.url.endsWith('/deliver')) {
+          if (uploads.get(b.id) !== b.from) return answer(200, { ok: false });
+          uploads.delete(b.id);
+          for (const u of b.to) copies.add(`${u}/${b.id}`);
+        } else {
+          for (const { id, user } of b.items) for (const c of [...copies]) if (c.endsWith('/' + id) && (!user || c === `${user}/${id}`)) copies.delete(c);
+        }
+        answer(200, { ok: true });
+      });
+      return;
+    }
     answer(404, {});
   });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   return {
+    uploads, copies, state,
     url: `http://127.0.0.1:${server.address().port}`,
     server, users,
     /** An account in Relay - and circle told about it. */

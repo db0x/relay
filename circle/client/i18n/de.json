@@ -90,6 +90,7 @@
   "chat.err.tooMany": "So viele passen nicht in eine Gruppe.",
   "chat.err.notGroup": "Das geht nur in Gruppen.",
   "chat.err.notYours": "Löschen kannst du nur deine eigenen Nachrichten.",
+  "chat.err.file": "Die Datei ist nicht angekommen. Bitte sende sie noch einmal.",
   "chat.err.badMessage": "Die Nachricht kam nicht richtig verschlüsselt an. Lade die Seite neu und versuch es noch einmal.",
   "sys.created": "{by} hat die Gruppe gegründet",
   "sys.createdNamed": "{by} hat die Gruppe „{name}“ gegründet",

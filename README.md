@@ -324,6 +324,14 @@ is the identity. circle has no accounts, login or account tool of its own.
   like Signal's PQXDH. The private keys are wrapped with the **Relay password**
   (PBKDF2, 600k rounds, random salt) and stored by circle. Details are in
   [circle/doc/development.de.md](circle/doc/development.de.md).
+- **Files.** Images and other files are encrypted in the browser with a key of
+  their own, which travels inside the message. Every participant gets a copy of
+  the ciphertext in their own directory (`documents/<user>/.chat/<id>.enc`; hard
+  links, so it takes the space once), up to `MAX_UPLOAD_MB`. In "Dateien" they
+  appear as the folder **Chat**, readable only while the chat key is open in this
+  browser. They cannot be shared, moved or renamed and are treated like the
+  message that carries them: deleting it deletes the file for everyone, and it
+  expires with it (`CIRCLE_KEEP_DAYS`). Search does not find them.
 - **Password rule.** Because the password guards that key, Relay enforces a
   rule everywhere (`backend/passwortregel.js`): at least 12 characters, with
   lower and upper case, a digit and a special character, and not containing
@@ -628,7 +636,8 @@ CI runs the same suite on every push (`.github/workflows/e2e.yml`).
 
 The suite starts **circle** next to the backend (own Docker network, as in
 `docker-compose.yml`). `circle.spec.js` covers access, the chat window
-(counter, read only when visible), a password change and logout. Test users
+(counter, read only when visible), a password change and logout;
+`chat-dateien.spec.js` covers files in the chat. Test users
 get passwords that pass the password rule (`STARTPASSWORT` in
 `tests/helpers/relay.js`). circle's own unit and server tests live in
 `circle/test` (`.github/workflows/circle.yml`); locally without Node 24:

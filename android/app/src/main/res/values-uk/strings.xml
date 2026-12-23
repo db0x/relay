@@ -30,4 +30,6 @@
     <string name="update_get">Оновити</string>
     <string name="update_loading">Завантаження … %1$d %%</string>
     <string name="update_failed">Не вдалося завантажити оновлення. Спробуй пізніше ще раз.</string>
+    <string name="file_saved">Збережено в «Завантаження»</string>
+    <string name="file_noApp">Жоден застосунок не може відкрити цей файл. Його можна зберегти.</string>
 </resources>

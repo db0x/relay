@@ -1883,12 +1883,59 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
 /* Die Emoji-Auswahl klappt ueber dem Eingabefeld auf, nicht darunter */
 .emoji-panel.chat-emoji-panel{top:auto;bottom:100%;left:12px;margin:0 0 4px}
 
+/* Dateien (js/chat/dateien.js): Bilder als Bild, alles andere als Kachel */
+.chat-bubble-datei{padding:5px}
+.chat-bubble-datei .chat-meta{margin:.35em .4em .05em .7em}
+.chat-bild{
+  display:block;max-width:100%;max-height:360px;padding:0;border:0;border-radius:12px;overflow:hidden;
+  background:rgba(127,127,127,.22);cursor:zoom-in;
+}
+.chat-bild img{display:block;width:100%;height:100%;object-fit:cover}
+.chat-datei{
+  display:flex;align-items:center;gap:10px;width:100%;min-width:200px;padding:7px 10px;border:0;border-radius:12px;
+  background:rgba(127,127,127,.14);color:inherit;font:inherit;text-align:left;cursor:pointer;
+}
+.chat-msg-mine .chat-datei{background:rgba(255,255,255,.16)}
+.chat-datei:hover{background:rgba(127,127,127,.24)}
+.chat-msg-mine .chat-datei:hover{background:rgba(255,255,255,.24)}
+.chat-bild:focus-visible,.chat-datei:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.chat-datei img{flex:0 0 auto}
+.chat-datei-text{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.chat-datei-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-datei-text small{font-size:.74rem;opacity:.75}
+/* Ausgewaehlt, noch nicht gesendet */
+.chat-anhang{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px;max-height:112px;overflow-y:auto;padding:4px 12px 2px}
+.chat-anhang[hidden]{display:none}
+.chat-anhang-stueck{
+  display:inline-flex;align-items:center;gap:6px;max-width:260px;padding:3px 4px 3px 8px;
+  border:1px solid var(--line);border-radius:999px;background:var(--fl-0);font-size:.8rem;
+}
+.chat-anhang-stueck small{color:var(--muted);white-space:nowrap}
+.chat-anhang-stueck button{
+  flex:0 0 auto;width:22px;height:22px;border:0;border-radius:50%;background:transparent;
+  color:var(--muted);font-size:1rem;line-height:1;cursor:pointer;
+}
+.chat-anhang-stueck button:hover{background:var(--line-soft);color:var(--ink)}
+.chat-ablegen{
+  position:absolute;inset:8px;z-index:6;display:grid;place-items:center;pointer-events:none;
+  border:2px dashed var(--brand);border-radius:12px;background:color-mix(in srgb,var(--fl-0) 88%,transparent);
+  color:var(--brand);font-weight:600;
+}
+.chat-ablegen[hidden]{display:none}
+/* Ordner "Chat" in der Dateiansicht (js/chat/ablage.js) */
+.chat-ablage-leer{padding:2.5rem 1rem;text-align:center;color:var(--muted)}
+.chat-ablage-leer p{margin:0 0 .8rem}
+
 .chat-toast{
   position:absolute;z-index:5;left:50%;bottom:72px;transform:translate(-50%,8px);
   max-width:calc(100% - 32px);padding:6px 14px;border-radius:999px;
   background:#1f2937;color:#fff;font-size:.8rem;text-align:center;
   opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;
 }
+/* nicht ueber die ausgewaehlten Dateien (bis 112px hoch) */
+.chat-win-body:has(.chat-anhang:not([hidden])) .chat-toast{bottom:184px}
+/* ausserhalb der Chat-Ansicht (Ordner "Chat") */
+body > .chat-toast{position:fixed;z-index:1080}
 .chat-toast-show{opacity:1;transform:translate(-50%,0)}
 .chat-toast-bad{background:var(--danger)}
 
@@ -2385,6 +2432,10 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
      Der Filter "Nur eigene Dateien" setzt genau dieses Attribut
      (js/files/own-filter.js) — ohne diese Zeile zeigte er keine Wirkung. */
   .files tr[hidden]{display:none}
+  /* Die feste Hoehe vom Rechner schnitte umgebrochene Abzeichen ab */
+  .files tbody tr{height:auto}
+  /* Im Ordner "Chat" gibt es nichts zu sortieren */
+  #chat-ablage thead{display:none}
   .files tbody tr:last-child{border-bottom:0}
   /* width/max-width zuruecknehmen: .col-name traegt in der Tabelle
      max-width:0 (der Kniff, der lange Namen zur Ellipsis zwingt) — als

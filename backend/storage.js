@@ -86,10 +86,17 @@ function pathFor(uid, fid) {
   return path.join(dirFor(uid), rel === null ? "\0invalid" : rel);
 }
 
+// Verschluesselte Dateien aus dem Chat (chatfiles.js). Fuer alles, was hier
+// durchlaeuft, gibt es den Ordner nicht: ueber secureFilename ist er nicht
+// erreichbar, und die beiden Laeufe unten lassen ihn aus — sonst stuenden
+// lauter Kennungen in Suche, Board und Datei-API.
+const CHAT_DIR = ".chat";
+
 // rekursiv alle Dateien unter root als relative Pfade (fuer die API-Liste)
 function walkFiles(root, rel = "") {
   const out = [];
   for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+    if (!rel && e.name === CHAT_DIR) continue;
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) out.push(...walkFiles(root, r));
     else if (e.isFile()) out.push(r);
@@ -101,7 +108,7 @@ function walkFiles(root, rel = "") {
 function walkDirs(root, rel = "") {
   const out = [];
   for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
-    if (!e.isDirectory()) continue;
+    if (!e.isDirectory() || (!rel && e.name === CHAT_DIR)) continue;
     const r = rel ? `${rel}/${e.name}` : e.name;
     out.push(r, ...walkDirs(root, r));
   }
@@ -109,5 +116,6 @@ function walkDirs(root, rel = "") {
 }
 
 module.exports = {
+  CHAT_DIR,
   secureName, secureFilename, securePath, encPath, dirFor, pathFor, walkFiles, walkDirs,
 };

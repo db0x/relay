@@ -14,7 +14,7 @@
 
     Status (Online/Abwesend/Nicht stoeren) und Chat-Einstellungen sitzen im
     Profilmenue rechts oben (partials/topbar.ejs), nicht hier. %>
-<section class="ansicht ansicht-chat" id="chat" data-ansicht-name="<%= t("nav.chat") %>" hidden>
+<section class="ansicht ansicht-chat" id="chat" data-ansicht-name="<%= t("nav.chat") %>" data-max-mb="<%= maxUploadMb %>" hidden>
   <div class="ansicht-kopf">
     <h1 class="h5 mb-0 ansicht-titel"><%= t("nav.chat") %></h1>
   </div>
@@ -86,13 +86,21 @@
         <div class="chat-log-scroll" id="chat-log-scroll">
           <div class="chat-log" id="chat-log" role="log" aria-live="polite"></div>
         </div>
+        <div class="chat-ablegen" id="chat-ablegen" hidden><%= t("chat.file.drop") %></div>
         <div class="chat-typing" id="chat-typing" aria-live="polite"></div>
+        <%# Ausgewaehlte Dateien, noch nicht gesendet (js/chat/dateien.js) %>
+        <div class="chat-anhang" id="chat-anhang" hidden></div>
         <form class="chat-compose" id="chat-compose">
           <div class="chat-compose-field">
             <button type="button" class="iconbtn chat-emoji-btn" id="chat-emoji-btn"
                     aria-label="<%= t("chat.emojiInsert") %>" aria-expanded="false" data-tip="Emoji">
               <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8.2 14.2c.9 1.5 2.2 2.3 3.8 2.3s2.9-.8 3.8-2.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </button>
+            <button type="button" class="iconbtn chat-emoji-btn" id="chat-attach"
+                    aria-label="<%= t("chat.file.attach") %>" data-tip="<%= t("chat.file.attach") %>">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <input type="file" id="chat-file" multiple hidden>
             <textarea class="chat-input" id="chat-input" rows="1" autocomplete="off"
                       enterkeyhint="enter" aria-label="<%= t("chat.input") %>"></textarea>
           </div>

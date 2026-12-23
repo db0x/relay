@@ -89,6 +89,7 @@ private fun Root(target: MutableStateFlow<String?>, askForNotifications: () -> U
                 is ChatEvent.UpdateReady -> runCatching { context.startActivity(Updater.installIntent(context, e.apk)) }
                     .onFailure { android.widget.Toast.makeText(context, R.string.update_failed, android.widget.Toast.LENGTH_LONG).show() }
                 is ChatEvent.UpdateFailed -> android.widget.Toast.makeText(context, R.string.update_failed, android.widget.Toast.LENGTH_LONG).show()
+                is ChatEvent.Notice -> android.widget.Toast.makeText(context, e.text, android.widget.Toast.LENGTH_LONG).show()
                 is ChatEvent.Error -> android.widget.Toast.makeText(context, errorText(context, e.key), android.widget.Toast.LENGTH_LONG).show()
             }
         }

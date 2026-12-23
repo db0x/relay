@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nur die heruntergeladene APK (data/Updater.kt) darf Androids Installer lesen. -->
+<!-- Die heruntergeladene APK fuer Androids Installer (data/Updater.kt) und geoeffnete
+     Dateien aus dem Chat fuer die App, die sie zeigt (data/Files.kt). -->
 <paths>
     <cache-path name="update" path="update/" />
+    <cache-path name="files" path="files/" />
 </paths>

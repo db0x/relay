@@ -14,6 +14,12 @@
 // is an envelope: ciphertext, the sender's public key and the message key
 // wrapped once for every member. Here no more than its shape is checked.
 //
+// A message may carry a file (env.f, its id). The file itself - ciphertext
+// too - lies with Relay, one copy in the directory of everyone who can open
+// it (server/files.js). It lives as long as its message: whatever removes the
+// message puts the file on the list of those to be removed (`gone`), which is
+// kept in chats.json until Relay has confirmed.
+//
 // Inside the server accounts are named by their key (the sign-in name); the
 // hub (server/hub.js) turns them into handles before anything leaves.
 import fs from 'node:fs';
@@ -35,12 +41,13 @@ export const PAGE = 60;
 export const KEEP_DAYS = Math.max(0, Number(process.env.CIRCLE_KEEP_DAYS ?? 365) || 0);
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const ID_RE = /^[a-f0-9]{16}$/;
+const FILE_RE = /^[a-f0-9]{32}$/;
 
 const chatsFile = () => path.join(dataDir(), 'chats.json');
 const messageDir = () => path.join(dataDir(), 'messages');
 const messageFile = (id) => path.join(messageDir(), `${id}.jsonl`);
 
-let db = null;          // { version, chats: { id: chat } }
+let db = null;          // { version, chats: { id: chat }, gone: [{ id, user? }] }
 let dbFile = null;
 /** id -> array of entries, oldest first. Loaded on first use. */
 const logs = new Map();
@@ -54,10 +61,10 @@ function data() {
   logs.clear();
   try {
     const raw = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
-    db = { version: 1, chats: raw?.chats && typeof raw.chats === 'object' ? raw.chats : {} };
+    db = { version: 1, chats: raw?.chats && typeof raw.chats === 'object' ? raw.chats : {}, gone: Array.isArray(raw?.gone) ? raw.gone : [] };
   } catch (e) {
     if (e.code !== 'ENOENT') throw new Error(`chats.json is unreadable (${dbFile}): ${e.message}`);
-    db = { version: 1, chats: {} };
+    db = { version: 1, chats: {}, gone: [] };
   }
   return db;
 }
@@ -151,6 +158,35 @@ function system(chat, by, sys) {
   return addEntry(chat, { from: by, sys });
 }
 
+// -------------------------------------------------------------------- Files
+
+/** The files of these entries go - for everyone, or only the copy of `user`. */
+function filesGo(entries, user) {
+  const ids = entries.map(e => e.env?.f).filter(Boolean);
+  if (!ids.length) return;
+  data().gone.push(...ids.map(id => (user ? { id, user } : { id })));
+  save();
+}
+
+/** A file that was delivered, but whose message did not make it. */
+export function dropFile(id) { data().gone.push({ id }); save(); }
+
+/** What Relay still has to remove - and that it has done so (the first `n`). */
+export function goneFiles() { return data().gone; }
+export function goneDone(n) { data().gone.splice(0, n); save(); }
+
+/** Does any message carry this file? */
+export function fileInUse(id) {
+  return Object.keys(data().chats).some(c => log(c).some(e => e.env?.f === id));
+}
+
+/** Messages with a file that `me` can open, over all chats: [{ chat, entry }]. */
+export function filesOf(me) {
+  const mine = publicKey(me);
+  if (!mine) return [];
+  return chatsOf(me).flatMap(chat => log(chat.id).filter(e => e.env?.f && e.env.k[mine]).map(entry => ({ chat, entry })));
+}
+
 // -------------------------------------------------------------------- Chats
 
 const fail = (key) => { throw new Error(key); };
@@ -240,6 +276,7 @@ export function addMembers(me, id, others, exists) {
 export function leave(me, id) {
   const chat = memberChat(me, id);
   if (chat.kind !== 'group') fail('chat.err.notGroup');
+  filesGo(log(id), me);
   chat.members = chat.members.filter(k => k !== me);
   delete chat.read[me];
   if (chat.got) delete chat.got[me];
@@ -248,6 +285,7 @@ export function leave(me, id) {
 }
 
 function drop(id) {
+  filesGo(log(id));
   delete data().chats[id];
   logs.delete(id);
   try { fs.unlinkSync(messageFile(id)); } catch { /* none */ }
@@ -268,6 +306,7 @@ function checkEnvelope(me, chat, env) {
   const mine = publicKey(me);
   if (!mine || env.a !== mine) bad();
   if (!b64(env.iv, 24) || !b64(env.ct, CIPHER_MAX)) bad();
+  if (env.f !== undefined && !(typeof env.f === 'string' && FILE_RE.test(env.f))) bad();
   if (!env.k || typeof env.k !== 'object' || Array.isArray(env.k)) bad();
   const allowed = new Set(chat.members.map(publicKey).filter(Boolean));
   const k = {};
@@ -277,7 +316,14 @@ function checkEnvelope(me, chat, env) {
     k[pub] = { c: w.c, iv: w.iv, k: w.k };
   }
   if (!k[mine]) bad();
-  return { v: KEY_VERSION, a: env.a, iv: env.iv, ct: env.ct, k };
+  return { v: KEY_VERSION, a: env.a, iv: env.iv, ct: env.ct, k, ...(env.f ? { f: env.f } : {}) };
+}
+
+/** Checks a message before it is added and says which members can open it. */
+export function readers(me, id, env) {
+  const chat = memberChat(me, id);
+  const { k } = checkEnvelope(me, chat, env);
+  return chat.members.filter(m => k[publicKey(m)]);
 }
 
 /** A message into a chat. Whoever writes has read everything up to there. */
@@ -296,6 +342,7 @@ export function deleteMessage(me, id, seq) {
   if (!entry || entry.from !== me || entry.sys) fail('chat.err.notYours');
   if (entry.deleted) return { chat, entry };
   append(id, { del: seq, at: Date.now() });
+  filesGo([entry]);
   delete entry.env;
   entry.deleted = true;
   return { chat, entry };
@@ -378,6 +425,7 @@ export function expire(now = Date.now()) {
     }
     if (!dirty) continue;
     gone += removed;
+    if (removed) filesGo(list.filter(e => e.at <= cut));
     logs.set(id, keep);
     compact(id);
   }
@@ -389,6 +437,7 @@ export function forgetAccount(name) {
   const me = normalizeName(name);
   for (const chat of chatsOf(me)) {
     if (chat.kind === 'direct') { drop(chat.id); continue; }
+    filesGo(log(chat.id), me);
     chat.members = chat.members.filter(k => k !== me);
     delete chat.read[me];
     if (chat.got) delete chat.got[me];

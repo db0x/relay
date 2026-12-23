@@ -16,6 +16,8 @@ import { initListe } from "./liste.js";
 import { initGespraech, zeigeChat, schliesseChat, markRead } from "./gespraech.js";
 import { initDialoge, neuerChat, chatInfo, einstellungen, dialogAuffrischen, dialogSchliessen } from "./dialoge.js";
 import { angekommen, zaehlerMalen, initWorker, pushAbgleichen, beimAntippen } from "./hinweise.js";
+import { initAblage } from "./ablage.js";
+import { vergiss } from "./dateien.js";
 import { t } from "../core/i18n.js";
 
 let fenster = null;
@@ -60,6 +62,7 @@ export function initChat(config) {
   });
   schmalBeobachten(el);
   serverVerdrahten(net);
+  initAblage(oeffneChatFenster);
 
   // Aus einer Push-Mitteilung bei geschlossenem Relay: BASE/?chat=<id>
   const ziel = new URLSearchParams(location.search).get("chat");
@@ -129,7 +132,7 @@ function serverVerdrahten(net) {
     // Was beim Abreissen unterwegs war, kam womoeglich nie an: markiert,
     // ein Antippen schickt es noch einmal.
     if (!first) {
-      for (const p of state.pending.values()) if (p.at < lostAt) { p.failed = true; emit("log", p.chat); }
+      for (const p of state.pending.values()) if (!p.laedt && p.at < lostAt) { p.failed = true; emit("log", p.chat); }
     }
     $("#chat-conn").hidden = true;
     statusMelden();
@@ -205,6 +208,8 @@ function serverVerdrahten(net) {
     const l = state.logs.get(msg.chat);
     const e = l?.entries.find((x) => x.seq === msg.seq);
     if (e) { delete e.env; e.deleted = true; }
+    const k = `${msg.chat}:${msg.seq}`;
+    if (state.files.has(k)) { vergiss(state.files.get(k).id); state.files.delete(k); }
     emit("log", msg.chat);
   });
 

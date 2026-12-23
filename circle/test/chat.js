@@ -11,7 +11,8 @@ console.log('chat');
 const srv = await startServer();
 const { base } = srv;
 const store = await import('../server/userstore.js');
-const { flush, PAGE } = await import('../server/chats.js');
+const { flush, PAGE, expire, goneFiles } = await import('../server/chats.js');
+const relayFiles = await import('../server/files.js');
 const { startTimers } = await import('../server/hub.js');
 startTimers();
 
@@ -279,6 +280,91 @@ try {
   dora.ws.close();
   assert.ok(await anna.ws.next('members', m => statusOf(m, dora) === 'offline'));
   step('status: active, idle, do not disturb (on every device, kept), offline');
+
+  // ----------------------------------------------------------------- Files
+  const { uploads, copies, state: relayState } = srv.relay;
+  const until = async (ok, what) => {
+    for (let i = 0; i < 100 && !ok(); i++) await new Promise(r => setTimeout(r, 20));
+    assert.ok(ok(), what);
+  };
+  // A run that is already under way makes sweep() return at once - so ask again.
+  const swept = async () => {
+    for (let i = 0; i < 100 && goneFiles().length; i++) {
+      await relayFiles.sweep();
+      await new Promise(r => setTimeout(r, 20));
+    }
+    assert.equal(goneFiles().length, 0);
+  };
+  let nr = 0;
+  const sendFile = async (who, chat, people, { upload = true, id } = {}) => {
+    id ||= String(++nr).padStart(32, '0');
+    if (upload) uploads.set(id, who.name);
+    who.ws.send({ t: 'send', chat, env: await encrypt(who.key, chat, 'file ' + id, pubsOf(people), id), ref: 'f-' + id });
+    return id;
+  };
+  const arrives = (who, id) => who.ws.next('msg', m => m.msg.env?.f === id);
+  for (const p of [anna, ben, cleo]) p.ws.drain();
+
+  const f1 = await sendFile(anna, dm, [ben]);
+  const got1 = (await arrives(ben, f1)).msg;
+  assert.equal(await decrypt(ben.key, dm, got1.env), 'file ' + f1);
+  assert.deepEqual([...copies].sort(), [`anna/${f1}`, `ben/${f1}`]);
+  ben.ws.send({ t: 'files' });
+  const mineOnly = (await ben.ws.next('files')).files.find(x => x.env.f === f1);
+  assert.equal(mineOnly.chat, dm);
+  assert.deepEqual(Object.keys(mineOnly.env.k), [ben.key.pub]);
+  assert.equal(await decrypt(ben.key, dm, mineOnly.env), 'file ' + f1);
+  cleo.ws.send({ t: 'files' });
+  assert.ok(!(await cleo.ws.next('files')).files.some(x => x.env.f === f1));
+  step('file: a copy for everyone in the chat, listed for them and nobody else');
+
+  // Not uploaded, somebody else's upload, one that is in use: no message.
+  const missing = await sendFile(anna, dm, [ben], { upload: false });
+  assert.equal((await anna.ws.next('error', m => m.ref === 'f-' + missing)).key, 'chat.err.file');
+  uploads.set('e'.repeat(32), 'cleo');
+  await sendFile(anna, dm, [ben], { upload: false, id: 'e'.repeat(32) });
+  await anna.ws.next('error', m => m.key === 'chat.err.file');
+  await sendFile(cleo, group, [anna], { upload: false, id: f1 });
+  await cleo.ws.next('error', m => m.key === 'chat.err.file');
+  // The same while Relay does not answer: the file in use must survive that.
+  relayState.down = true;
+  await sendFile(cleo, group, [anna], { upload: false, id: f1 });
+  await cleo.ws.next('error', m => m.key === 'chat.err.file');
+  relayState.down = false;
+  await swept();
+  assert.ok(copies.has(`ben/${f1}`));
+  assert.ok(await ben.ws.none('msg', m => m.msg.env?.f));
+  step('file without upload, or with a foreign id: no message, nothing lost');
+
+  // Deleted while Relay is away: remembered, and done later.
+  relayState.down = true;
+  anna.ws.send({ t: 'del', chat: dm, seq: got1.seq });
+  await ben.ws.next('deleted', m => m.seq === got1.seq);
+  flush();
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(srv.dir, 'chats.json'), 'utf8')).gone.filter(g => g.id === f1), [{ id: f1 }]);
+  assert.equal(copies.size, 2);
+  relayState.down = false;
+  await swept();
+  assert.equal(copies.size, 0);
+  assert.equal(goneFiles().length, 0);
+  step('deleting the message deletes the file for everyone, if need be later');
+
+  // Groups: leaving takes only one's own copies; expiry takes them all.
+  anna.ws.send({ t: 'newChat', members: [ben.handle, cleo.handle], name: 'Fotos' });
+  const fotos = (await anna.ws.next('opened')).chat;
+  const f2 = await sendFile(anna, fotos, [ben, cleo]);
+  await arrives(cleo, f2);
+  assert.equal(copies.size, 3);
+  cleo.ws.send({ t: 'leave', chat: fotos });
+  await until(() => copies.size === 2, 'copy of who left is gone');
+  assert.ok(!copies.has(`cleo/${f2}`));
+  expire(Date.now() + 400 * 86400 * 1000);
+  await swept();
+  assert.equal(copies.size, 0);
+  // Everything said so far expired with them; what follows needs something to keep.
+  anna.ws.send({ t: 'send', chat: dm, env: await encrypt(anna.key, dm, 'still here', pubsOf([ben])), ref: 'fresh' });
+  await ben.ws.next('msg', m => m.chat === dm);
+  step('leaving a group and expiry take the files along');
 
   // ------------------------------------------------- An account goes away
   // Locked in Relay: no more requests, the socket closes - but the chats stay.

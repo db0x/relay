@@ -191,10 +191,11 @@ export function zuletztDa(seen) {
 let toastTimer;
 export function hinweis(text, schlecht = false) {
   let el = document.getElementById("chat-toast");
-  if (!el) {
-    el = h("div.chat-toast", { id: "chat-toast", role: "status" });
-    (document.getElementById("chat-body") || document.body).append(el);
-  }
+  if (!el) el = h("div.chat-toast", { id: "chat-toast", role: "status" });
+  // Aus dem Ordner "Chat" gerufen ist die Chat-Ansicht ausgeblendet
+  const chat = document.getElementById("chat");
+  const ort = chat && !chat.hidden ? document.getElementById("chat-body") : document.body;
+  if (el.parentNode !== ort) ort.append(el);
   el.textContent = text;
   el.classList.toggle("chat-toast-bad", schlecht);
   el.classList.add("chat-toast-show");

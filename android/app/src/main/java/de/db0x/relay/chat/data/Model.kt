@@ -63,7 +63,11 @@ data class Chat(
 }
 
 /** Eine eigene Nachricht, die noch unterwegs ist (oder nicht ankam). */
-data class Pending(val ref: String, val chat: String, val text: String, val at: Long, val failed: Boolean = false)
+data class Pending(
+    val ref: String, val chat: String, val text: String, val at: Long, val failed: Boolean = false,
+    /** Mit Datei: woher sie kommt, und bis zum Absenden der Fortschritt in Prozent. */
+    val file: ChatFile? = null, val uri: android.net.Uri? = null, val progress: Int? = null,
+)
 
 /** Der Verlauf eines Chats, soweit geladen. */
 data class Log(val entries: List<Entry> = emptyList(), val more: Boolean = false, val loaded: Boolean = false, val asking: Boolean = false)

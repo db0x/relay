@@ -180,19 +180,20 @@ async function wrapKey(key, pub, ss) {
   return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info }, hkdf, AES, false, ['encrypt', 'decrypt']);
 }
 
-/** What the ciphertext is bound to: the chat and the sender's key. */
-const boundTo = (chat, pub) => enc.encode(`circle-msg-v${VERSION}|${chat}|${pub}`);
+/** What the ciphertext is bound to: the chat, the sender's key - and the file, if the message carries one. */
+const boundTo = (chat, pub, file) => enc.encode(`circle-msg-v${VERSION}|${chat}|${pub}` + (file ? `|file|${file}` : ''));
 
 /**
  * Encrypts a text for the members of a chat.
  * @param members [{pub, kem}] of the members (the own key is added)
+ * @param file id of the file the message carries (see encryptFile), or null
  * @returns the envelope the server stores and forwards
  */
-export async function encrypt(key, chat, text, members) {
+export async function encrypt(key, chat, text, members, file = null) {
   const raw = random(32);
   const msgKey = await subtle.importKey('raw', raw, AES, false, ['encrypt']);
   const iv = random(12);
-  const ad = boundTo(chat, key.pub);
+  const ad = boundTo(chat, key.pub, file);
   const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ad }, msgKey, enc.encode(text));
   const all = new Map([[key.pub, key.kem], ...members.filter(m => m?.pub && m?.kem).map(m => [m.pub, m.kem])]);
   const k = {};
@@ -204,7 +205,7 @@ export async function encrypt(key, chat, text, members) {
     k[pub] = { c: b64(cipherText), iv: b64(wiv), k: b64(wrapped) };
   }
   raw.fill(0);
-  return { v: VERSION, a: key.pub, iv: b64(iv), ct: b64(ct), k };
+  return { v: VERSION, a: key.pub, iv: b64(iv), ct: b64(ct), k, ...(file ? { f: file } : {}) };
 }
 
 /** The text of an envelope, or null if it was not made for this key or does not open. */
@@ -212,7 +213,7 @@ export async function decrypt(key, chat, env) {
   const mine = env?.k?.[key.pub];
   if (env?.v !== VERSION || !mine || typeof env.a !== 'string' || typeof mine.c !== 'string') return null;
   try {
-    const ad = boundTo(chat, env.a);
+    const ad = boundTo(chat, env.a, env.f);
     // A forged ML-KEM ciphertext does not throw here: ML-KEM then yields a
     // random secret (implicit rejection), and AES-GCM below refuses.
     const ss = ml_kem768.decapsulate(unb64(mine.c), key.kemSecret);
@@ -225,6 +226,57 @@ export async function decrypt(key, chat, env) {
   } catch {
     return null;
   }
+}
+
+// -------------------------------------------------------------------- Files
+
+// A file is encrypted on its own, with a fresh random key, and lies on the
+// server as ciphertext under a random id. Name, size and key travel in an
+// ordinary message (encrypt with `file`): whoever can read that message can
+// open the file, nobody else. In pieces of 1 MiB, so that a large file never
+// has to be in memory as a whole; every piece is bound to chat and id, its
+// place in the file and whether it is the last one - pieces can be neither
+// swapped nor cut off. The key is used for this one file only, so the counter
+// may serve as the IV.
+export const FILE_CHUNK = 1024 * 1024;
+const TAG = 16;
+const fileBinding = (chat, id) => enc.encode(`circle-file-v1|${chat}|${id}`);
+function pieceIv(n, last) {
+  const iv = new Uint8Array(12);
+  new DataView(iv.buffer).setUint32(7, n);
+  iv[11] = last ? 1 : 0;
+  return iv;
+}
+
+/** Encrypts a Blob: {key, blob} - the key as base64, for the message. */
+export async function encryptFile(file, chat, id) {
+  const raw = random(32);
+  const key = await subtle.importKey('raw', raw, AES, false, ['encrypt']);
+  const additionalData = fileBinding(chat, id);
+  const count = Math.max(1, Math.ceil(file.size / FILE_CHUNK));
+  const parts = [];
+  for (let n = 0; n < count; n++) {
+    const plain = await file.slice(n * FILE_CHUNK, (n + 1) * FILE_CHUNK).arrayBuffer();
+    // As a Blob right away: the browser may move those out of memory.
+    parts.push(new Blob([await subtle.encrypt({ name: 'AES-GCM', iv: pieceIv(n, n === count - 1), additionalData }, key, plain)]));
+  }
+  const out = { key: b64(raw), blob: new Blob(parts) };
+  raw.fill(0);
+  return out;
+}
+
+/** The plain file as a Blob of type `type`. Throws if anything about it is not as it was sent. */
+export async function decryptFile(blob, chat, id, fileKey, type = 'application/octet-stream') {
+  const key = await subtle.importKey('raw', unb64(fileKey), AES, false, ['decrypt']);
+  const additionalData = fileBinding(chat, id);
+  const step = FILE_CHUNK + TAG;
+  const count = Math.max(1, Math.ceil(blob.size / step));
+  const parts = [];
+  for (let n = 0; n < count; n++) {
+    const piece = await blob.slice(n * step, (n + 1) * step).arrayBuffer();
+    parts.push(new Blob([await subtle.decrypt({ name: 'AES-GCM', iv: pieceIv(n, n === count - 1), additionalData }, key, piece)]));
+  }
+  return new Blob(parts, { type });
 }
 
 /**

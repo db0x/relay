@@ -22,6 +22,7 @@ export function bindImageOpen(root) {
       // voller Groesse mit, obwohl man vielleicht keines ansieht
       img.src = btn.dataset.src;
       dl.href = btn.dataset.download;
+      dl.download = btn.dataset.name || ""; // Chat-Dateien: blob:-Adresse ohne Namen
       tab.href = btn.dataset.src; // neuer Tab zeigt dasselbe Bild, nicht den Download
       openDlg(dlg);
     });

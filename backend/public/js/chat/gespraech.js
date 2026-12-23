@@ -1,6 +1,7 @@
 // Chat: ein Gespraech — Kopf, Verlauf, wer gerade schreibt, das Eingabefeld.
 import { state, net, on, emit, chatTitle, partnerOf, member, nameOf, cachedText, sendText, withoutKey } from "./zustand.js";
 import { $, h, avatar, linkify, emojiOnly, uhrzeit, tagLabel, gleicherTag, statusText, hueOf, kopieren, versteckt } from "./bausteine.js";
+import { dateiKoerper, herunterladen, initAnhang, neuZeichnen, nimmAuswahl, oeffnen, sendDatei, standText, vergiss } from "./dateien.js";
 import { frage } from "../core/confirm.js";
 import { initEmoji, emoticonAt, EMOTICONS } from "../notes/emoji.js";
 import { t } from "../core/i18n.js";
@@ -44,6 +45,9 @@ export function initGespraech({ infoOeffnen, zurueck }) {
   $("#chat-compose").addEventListener("submit", (e) => { e.preventDefault(); senden(); });
 
   initEmoji({ getCM: () => null, textarea: input, button: $("#chat-emoji-btn"), panel: $("#chat-emoji-panel") });
+
+  // Die Auswahl nimmt dem Verlauf Platz weg: wer unten war, bleibt unten
+  initAnhang(() => { if (stickToBottom) box.scrollTop = box.scrollHeight; });
 
   input.addEventListener("keydown", (e) => {
     // Mit Tastatur sendet Enter, Umschalt+Enter bricht um; am Touchscreen ist
@@ -118,15 +122,20 @@ function zaehler() {
 
 async function senden() {
   const text = input.value.replace(/\s+$/, "").replace(/^\n+/, "");
-  if (!text.trim() || !state.open || !state.key) return;
+  if (!state.open || !state.key) return;
   if (text.length > state.limits.textMax) return;
+  const chat = state.open;
+  const dateien = nimmAuswahl();
+  if (!text.trim() && !dateien.length) return;
   input.value = "";
   hoehe();
   zaehler();
   stickToBottom = true;
   lastTypingSent = 0;
-  await sendText(state.open, text);
   if (matchMedia("(pointer: fine)").matches) input.focus();
+  if (text.trim()) await sendText(chat, text);
+  // Nacheinander: sie kommen in der gewaehlten Reihenfolge an
+  for (const f of dateien) await sendDatei(chat, f);
 }
 
 /** Sagt dem Server, was gesehen wurde — nur, wenn es wirklich zu sehen ist. */
@@ -143,6 +152,7 @@ export function zeigeChat(id) {
     selected = null;
     stickToBottom = true;
     input.value = "";
+    nimmAuswahl();
     zaehler();
   }
   state.open = id;
@@ -175,6 +185,7 @@ function malen() {
   input.disabled = gesperrt;
   $("#chat-send").disabled = gesperrt;
   $("#chat-emoji-btn").disabled = gesperrt;
+  $("#chat-attach").disabled = gesperrt;
   input.placeholder = gesperrt ? t("chat.inputLocked") : t("chat.input");
 }
 
@@ -207,6 +218,7 @@ function hinweisMalen(chat) {
 }
 
 function verlaufMalen(chat) {
+  neuZeichnen();
   const l = state.logs.get(chat.id) || { entries: [], loaded: false };
   const before = { height: box.scrollHeight, top: box.scrollTop };
   const keepPlace = l.prepended;
@@ -216,7 +228,7 @@ function verlaufMalen(chat) {
   else if (l.loaded) frag.append(h("div.chat-start", "🔒 " + t("chat.e2eStart")));
 
   const pending = [...state.pending.entries()].filter(([, p]) => p.chat === chat.id)
-    .map(([ref, p]) => ({ ref, pending: true, failed: p.failed, at: p.at, from: state.me.handle, text: p.text }));
+    .map(([ref, p]) => ({ ref, pending: true, failed: p.failed, at: p.at, from: state.me.handle, text: p.text, datei: p.datei, laedt: p.laedt, anteil: p.anteil }));
   const items = [...l.entries, ...pending];
 
   let prev = null;
@@ -267,17 +279,19 @@ function nachricht(chat, e, { first, last }) {
     selected != null && selected === e.seq && "chat-msg-selected"].filter(Boolean).join(".");
   let body;
   let big = false;
+  const datei = e.deleted ? null : e.pending ? e.datei : state.files.get(`${chat.id}:${e.seq}`);
   if (e.deleted) body = h("em.chat-note", t("chat.msgDeleted"));
+  else if (datei) body = dateiKoerper(chat.id, datei);
   else {
     const text = e.pending ? e.text : cachedText(chat.id, e.seq);
     if (text === undefined) body = h("em.chat-note", state.key ? "…" : "🔒 " + t("chat.keyLocked"));
     else if (text === null) body = h("em.chat-note", "🔒 " + t("chat.notForYou"));
     else { body = h("span.chat-text", linkify(text)); big = emojiOnly(text); }
   }
-  const status = e.pending ? (e.failed ? t("chat.failed") : t("chat.sending")) : "";
+  const status = e.pending ? (e.failed ? t("chat.failed") : standText(e)) : "";
   const el = h("div." + cls, { dataset: e.pending ? { ref: e.ref } : { seq: e.seq } },
     chat.kind === "group" && !mine && first ? absender(e.from) : null,
-    h("div.chat-bubble" + (big ? ".chat-bubble-big" : ""), body,
+    h("div.chat-bubble" + (big ? ".chat-bubble-big" : "") + (datei ? ".chat-bubble-datei" : ""), body,
       h("span.chat-meta", uhrzeit(e.at), status ? h("span.chat-status", " · " + status) : null,
         mine && !e.pending && !e.deleted ? haken(chat, e) : null)));
   if (selected === e.seq && !e.pending) el.append(aktionen(chat, e, mine));
@@ -292,8 +306,10 @@ function absender(handle) {
 
 function aktionen(chat, e, mine) {
   const text = cachedText(chat.id, e.seq);
+  const datei = state.files.has(`${chat.id}:${e.seq}`) && !e.deleted;
   return h("div.chat-msg-actions",
-    typeof text === "string" ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "copy" } }, t("chat.copy")) : null,
+    datei ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "download" } }, t("common.download")) : null,
+    !datei && typeof text === "string" ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "copy" } }, t("chat.copy")) : null,
     mine && !e.deleted ? h("button.btn.btn-sm.btn-danger", { type: "button", dataset: { act: "delete" } }, t("common.delete")) : null);
 }
 
@@ -307,6 +323,14 @@ async function aufNachricht(e) {
   const act = e.target.closest("[data-act]")?.dataset.act;
   const chat = state.chats.get(state.open);
   if (act === "copy") { kopieren(cachedText(chat.id, seq) || ""); selected = null; malen(); return; }
+  const datei = state.files.get(`${chat.id}:${seq}`);
+  if (act === "download") { herunterladen(chat.id, datei); return; }
+  // Auf die Datei selbst: oeffnen — und die Aktionen (Herunterladen, Loeschen) dazu zeigen
+  if (datei && e.target.closest("[data-datei]")) {
+    oeffnen(chat.id, datei);
+    waehle(seq);
+    return;
+  }
   if (act === "delete") {
     if (await frage(t("chat.deleteAsk"), t("common.delete"))) net.send({ t: "del", chat: chat.id, seq });
     selected = null;
@@ -315,7 +339,11 @@ async function aufNachricht(e) {
   }
   // Wer Text markiert, will nicht die Aktionen umschalten.
   if (String(getSelection?.() || "").length) return;
-  selected = selected === seq ? null : seq;
+  waehle(selected === seq ? null : seq);
+}
+
+function waehle(seq) {
+  selected = seq;
   const keep = box.scrollTop;
   malen();
   box.scrollTop = keep;
@@ -326,7 +354,8 @@ function nochmal(ref) {
   const p = state.pending.get(ref);
   if (!p || !state.key) return;
   state.pending.delete(ref);
-  sendText(p.chat, p.text);
+  if (p.file) { vergiss(p.datei.id); sendDatei(p.chat, p.file); }
+  else sendText(p.chat, p.text);
 }
 
 function tippenMalen() {

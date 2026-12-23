@@ -32,7 +32,7 @@
         tauscht die Ordnernavigation sie mit — das versteckte dir-Feld zeigt
         so immer auf den richtigen Ordner. In der Bibliothek (?p=lib:...)
         wird nur gelesen: keine Aktionen. %>
-    <div class="ansicht-aktionen"<%= libMode ? " hidden" : "" %>>
+    <div class="ansicht-aktionen"<%= (libMode || chatMode) ? " hidden" : "" %>>
       <% if (files.some(function(f){ return !f.isOwner && !f.isLib; })) { %>
       <%# Filter nur, wenn es ueberhaupt Freigaben anderer gibt %>
       <div class="form-check form-switch mb-0 me-2">
@@ -75,10 +75,10 @@
     <div class="ordner-kachel<%= f.isLib ? " ordner-lib" : "" %>">
       <img class="ficon" src="<%= base %>/static/img/<%= f.icon %>.svg" alt="" width="28" height="28">
       <span class="ordner-text">
-        <a class="fname" href="<%= f.isLib ? f.href : base + "/?p=" + encodeURIComponent(f.relpath) %>"><%= f.label %></a>
+        <a class="fname" href="<%= f.href || base + "/?p=" + encodeURIComponent(f.relpath) %>"><%= f.label %></a>
         <span class="ordner-meta"><%= f.isLib ? (t("files.library") + (f.libHint ? " · " + f.libHint : "")) : f.size %></span>
       </span>
-      <% if (!f.isLib || locals.mediaAn) { %>
+      <% if (!f.isChat && (!f.isLib || locals.mediaAn)) { %>
       <div class="row-menu">
         <button type="button" class="iconbtn row-menu-btn" aria-haspopup="true"
                 aria-expanded="false" data-tip="<%= t("common.actions") %>" aria-label="<%= t("common.actions") %>">
@@ -106,6 +106,12 @@
   <% if (dateiListe.length) { %><h2 class="liste-abschnitt d-none d-md-block"><%= t("nav.files") %></h2><% } %>
   <% } %>
 
+  <% if (chatMode) { %>
+  <%# Dateien aus dem Chat: der Server hat nur Geheimtext und kennt nicht einmal
+      die Namen. Die Liste zeichnet js/chat/ablage.js, sobald der Chat-Schluessel
+      in diesem Browser offen ist. %>
+  <div class="card ansicht-karte" id="chat-ablage"></div>
+  <% } else { %>
   <%# Ohne Dateien zeigt der Rechner nur die Kacheln — die Karte waere dort leer %>
   <div class="card ansicht-karte<%= (ordnerListe.length && !dateiListe.length) ? " nur-ordner" : "" %>">
   <div class="table-responsive">
@@ -188,7 +194,7 @@
                 <%# alles Uebrige aus der Bibliothek: herunterladen %>
                 <a class="fname" href="<%= f.download %>"><%= stamm %><span class="fext"><%= endung %></span></a>
                 <% } else if (f.isDir) { %>
-                <a class="fname" href="<%= base %>/?p=<%= encodeURIComponent(f.relpath) %>"><%= stamm %><span class="fext"><%= endung %></span></a>
+                <a class="fname" href="<%= f.href || base + "/?p=" + encodeURIComponent(f.relpath) %>"><%= stamm %><span class="fext"><%= endung %></span></a>
                 <% } else if (f.isNote) { %>
                 <button type="button" class="fname note-open" data-owner="<%= f.owner %>"
                         data-rel="<%= f.relpath %>" data-label="<%= f.label %>"
@@ -261,7 +267,7 @@
           <td class="col-date" title="<%= f.modifiedFull || "" %>"><%= f.modified %></td>
           <td class="col-actions">
             <%# Bibliotheksordner haben nur die Media-Zuordnung (und ohne Media gar nichts) %>
-            <% if (!(f.isLib && f.isDir) || locals.mediaAn) { %>
+            <% if (!f.isChat && (!(f.isLib && f.isDir) || locals.mediaAn)) { %>
             <%# alle Aktionen in EINEM Kontextmenue pro Zeile (Kebab-Knopf) %>
             <div class="row-menu">
               <button type="button" class="iconbtn row-menu-btn" aria-haspopup="true"
@@ -321,4 +327,5 @@
     </table>
   </div>
   </div><%# Ende .card %>
+  <% } %>
 </section>

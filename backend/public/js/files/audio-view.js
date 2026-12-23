@@ -52,6 +52,7 @@ function stellen() {
   catch (e) { return {}; }
 }
 function merkeStelle(src, sek) {
+  if (/^blob:/.test(src)) return; // Chat-Dateien: die Adresse gilt nur fuer diese Seite
   try {
     var alle = stellen();
     // Erst loeschen, dann setzen: so steht der Schluessel hinten und die
@@ -99,7 +100,7 @@ export function bindAudioOpen(root) {
       var knoepfe = Array.prototype.slice.call(behaelter.querySelectorAll(".audio-open"));
       if (knoepfe.indexOf(btn) === -1) knoepfe = [btn];   // Sonderfall: allein
       liste = knoepfe.map(function (k) {
-        return { src: k.dataset.src, download: k.dataset.download, label: k.dataset.label };
+        return { src: k.dataset.src, download: k.dataset.download, label: k.dataset.label, name: k.dataset.name };
       }).sort(function (a, b) {
         return a.label.localeCompare(b.label, "de", { numeric: true, sensitivity: "base" });
       });
@@ -129,6 +130,7 @@ function spiele(dlg, index) {
   var stueck = liste[index];
   titel.textContent = stueck.label;
   dl.href = stueck.download;
+  dl.download = stueck.name || ""; // Chat-Dateien: blob:-Adresse ohne Namen
   err.hidden = true;
   audio.hidden = false;
   // Quelle erst jetzt setzen: sonst begaenne die Seite fuer JEDE Tondatei

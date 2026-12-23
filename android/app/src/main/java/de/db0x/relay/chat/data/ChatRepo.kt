@@ -5,12 +5,15 @@ package de.db0x.relay.chat.data
 // (backend/public/js/chat). Der Zustand lebt in EINEM StateFlow; geaendert
 // wird er nur auf einem eigenen Ein-Faden-Dispatcher, die Oberflaeche liest.
 //
-// Klartext gibt es nur im Speicher (texts) — nirgends abgelegt.
+// Klartext gibt es nur im Speicher (texts) — nirgends abgelegt; Ausnahme sind
+// geoeffnete Dateien, siehe Files.kt.
 
 import android.content.Context
+import android.net.Uri
 import de.db0x.relay.chat.R
 import de.db0x.relay.chat.e2e.AccountKey
 import de.db0x.relay.chat.e2e.E2e
+import de.db0x.relay.chat.e2e.Envelope
 import de.db0x.relay.chat.e2e.Recipient
 import de.db0x.relay.chat.net.AppVersion
 import de.db0x.relay.chat.net.LoginResult
@@ -63,6 +66,10 @@ data class ChatState(
     val typing: Map<String, Map<String, Long>> = emptyMap(),
     /** Kein Schluessel auf dem Geraet (oder er passt nicht mehr): Passwort noetig. */
     val locked: Boolean = false,
+    /** "chat:seq" -> die Datei, die diese Nachricht traegt (texts nennt dann nur ihren Namen). */
+    val files: Map<String, ChatFile> = emptyMap(),
+    /** Groesste Datei in MB; 0 = der Server kennt keine Dateien im Chat. */
+    val fileMaxMb: Int = 0,
     val textMax: Int = 4000,
     val groupMax: Int = 32,
     val keepDays: Int = 0,
@@ -73,12 +80,15 @@ data class ChatState(
 ) {
     fun member(h: String?) = h?.let { members[it] }
     fun textOf(chat: String, seq: Long) = texts["$chat:$seq"]
+    fun fileOf(chat: String, seq: Long) = files["$chat:$seq"]
     fun hasText(chat: String, seq: Long) = texts.containsKey("$chat:$seq")
 }
 
 /** Einmalige Ereignisse fuer die Oberflaeche. */
 sealed interface ChatEvent {
     data class Error(val key: String) : ChatEvent
+    /** Ein fertiger Satz. */
+    data class Notice(val text: String) : ChatEvent
     data class Opened(val chat: String) : ChatEvent
     data object SessionLost : ChatEvent
     /** Die neue App ist geladen und kann installiert werden. */
@@ -184,7 +194,8 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
     }
 
     private val updater = Updater(context, api)
-    init { scope.launch(Dispatchers.IO) { updater.cleanUp() } }
+    val files = Files(context, api)
+    init { scope.launch(Dispatchers.IO) { updater.cleanUp(); files.cleanUp() } }
 
     /** Die neue App laden; danach meldet UpdateReady, dass Android installieren kann. */
     fun loadUpdate() = post {
@@ -234,9 +245,10 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
             "deleted" -> {
                 val id = msg.str("chat") ?: return
                 val seq = (msg["seq"] as? JsonPrimitive)?.longOrNull ?: return
+                _state.value.fileOf(id, seq)?.let { files.forget(it.id) }
                 _state.update { s ->
                     val l = s.logs[id] ?: return@update s
-                    s.copy(logs = s.logs + (id to l.copy(entries = l.entries.map { if (it.seq == seq) it.copy(env = null, deleted = true) else it })))
+                    s.copy(files = s.files - "$id:$seq", logs = s.logs + (id to l.copy(entries = l.entries.map { if (it.seq == seq) it.copy(env = null, deleted = true) else it })))
                 }
             }
             "typing" -> {
@@ -278,7 +290,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
                 keepDays = (msg["keepDays"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: s.keepDays,
                 // Nach einem Wiederanlauf koennte etwas gefehlt haben: Verlaeufe neu holen.
                 logs = s.logs.mapValues { it.value.copy(loaded = false) },
-                pending = s.pending.mapValues { (_, p) -> if (p.at < lostAt) p.copy(failed = true) else p })
+                pending = s.pending.mapValues { (_, p) -> if (p.at < lostAt && p.progress == null) p.copy(failed = true) else p })
         }
         setMembers(members)
         store.chats = chats
@@ -286,6 +298,10 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
             // Klappt die Frage nicht, bleibt der letzte Stand stehen
             runCatching { api.newerVersion() }.onSuccess { v -> _state.update { it.copy(update = v) } }
         }
+        // Aelteres circle: keine Dateien, dann auch kein Knopf dafuer
+        if ((msg["files"] as? JsonPrimitive)?.booleanOrNull == true) scope.launch {
+            runCatching { api.fileMaxMb() }.onSuccess { mb -> _state.update { it.copy(fileMaxMb = mb) } }
+        } else _state.update { it.copy(fileMaxMb = 0) }
         if (!foreground) send(obj("presence") { put("idle", true) })
         openChat?.let { if (it in _state.value.chats) send(obj("open") { put("chat", it) }) }
         store.fcmToken?.let { if (fcmAvailable) send(obj("push") { put("fcm", it) }) }
@@ -350,9 +366,17 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         if (_state.value.texts.containsKey(k)) return null
         val env = e.env ?: return null
         val key = key ?: return null
-        val text = E2e.decrypt(key, chat, env)
-        _state.update { s -> s.copy(texts = s.texts + (k to text)) }
+        val (text, file) = read(key, chat, env)
+        _state.update { s -> s.copy(texts = s.texts + (k to text), files = if (file != null) s.files + (k to file) else s.files) }
         return text
+    }
+
+    /** Text einer Nachricht; traegt sie eine Datei, deren Name als Zeile und die Datei selbst. */
+    private fun read(key: AccountKey, chat: String, env: Envelope): Pair<String?, ChatFile?> {
+        val text = E2e.decrypt(key, chat, env)
+        val id = env.f ?: return text to null
+        val file = text?.let { ChatFile.read(it, id) }
+        return file?.line to file
     }
 
     private fun decryptAll(chat: String, entries: List<Entry>) {
@@ -395,8 +419,8 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         val key = key ?: return@post
         val s = _state.value
         val chat = s.chats[id] ?: return@post
-        val recipients = chat.members.mapNotNull { s.members[it] }.filter { it.key != null && it.kem != null }.map { Recipient(it.key!!, it.kem!!) }
-        val ref = ByteArray(12).also { rng.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        val recipients = recipients(s, chat)
+        val ref = randomHex(12)
         _state.update { it.copy(pending = it.pending + (ref to Pending(ref, id, text, System.currentTimeMillis()))) }
         lastTyping = 0
         val env = withContext(Dispatchers.Default) { E2e.encrypt(key, id, text, recipients) }
@@ -404,8 +428,50 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         pendingTexts[ref] = text
         send(obj("send") {
             put("chat", id); put("ref", ref)
-            put("env", json.encodeToJsonElement(de.db0x.relay.chat.e2e.Envelope.serializer(), env))
+            put("env", json.encodeToJsonElement(Envelope.serializer(), env))
         })
+    }
+
+    private fun recipients(s: ChatState, chat: Chat) =
+        chat.members.mapNotNull { s.members[it] }.filter { it.key != null && it.kem != null }.map { Recipient(it.key!!, it.kem!!) }
+    private fun randomHex(n: Int) = ByteArray(n).also { rng.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    /** Eine nach der anderen: verschluesseln, hochladen, dann die Nachricht dazu (sendDatei im Browser). */
+    fun sendFiles(id: String, uris: List<Uri>) = post { for (u in uris) sendFile(id, u) }
+
+    private suspend fun sendFile(id: String, uri: Uri) {
+        if (key == null || id !in _state.value.chats) return
+        val max = _state.value.fileMaxMb
+        val picked = withContext(Dispatchers.IO) { files.describe(uri) }
+        fun tooBig() = _events.tryEmit(ChatEvent.Notice(context.getString(R.string.chat_file_tooBig, picked.name, "$max")))
+        if (picked.size > max * 1024L * 1024L) { tooBig(); return }
+        val ref = randomHex(12)
+        val fileId = randomHex(16)
+        val draft = ChatFile(fileId, picked.name, maxOf(0, picked.size), "")
+        _state.update { it.copy(pending = it.pending + (ref to Pending(ref, id, draft.line, System.currentTimeMillis(), file = draft, uri = uri, progress = 0))) }
+        fun change(f: (Pending) -> Pending) = _state.update { s -> s.pending[ref]?.let { s.copy(pending = s.pending + (ref to f(it))) } ?: s }
+        try {
+            val file = files.upload(id, fileId, uri, picked.name, max) { pct -> change { it.copy(progress = pct) } }
+            // Erst jetzt: wer inzwischen dazukam oder ging, zaehlt richtig
+            val s = _state.value
+            val chat = s.chats[id]
+            val key = key
+            if (chat == null || key == null) { _state.update { it.copy(pending = it.pending - ref) }; return }
+            val env = withContext(Dispatchers.Default) { E2e.encrypt(key, id, file.write(), recipients(s, chat), fileId) }
+            change { it.copy(file = file, progress = null, at = System.currentTimeMillis()) }
+            send(obj("send") {
+                put("chat", id); put("ref", ref)
+                put("env", json.encodeToJsonElement(Envelope.serializer(), env))
+            })
+        } catch (e: E2e.TooBig) {
+            _state.update { it.copy(pending = it.pending - ref) }
+            tooBig()
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            android.util.Log.w("relay-chat", "Datei senden", e)
+            change { it.copy(progress = null, failed = true) }
+            _events.tryEmit(ChatEvent.Notice(context.getString(R.string.chat_file_uploadFailed, picked.name)))
+        }
     }
 
     /** Eigene Texte zwischen Senden und Echo, damit sie nicht erst entschluesselt werden muessen. */
@@ -414,7 +480,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
     fun retry(ref: String) = post {
         val p = _state.value.pending[ref] ?: return@post
         _state.update { it.copy(pending = it.pending - ref) }
-        sendText(p.chat, p.text)
+        if (p.uri != null) { p.file?.let { files.forget(it.id) }; sendFile(p.chat, p.uri) } else sendText(p.chat, p.text)
     }
 
     fun delete(id: String, seq: Long) = post { send(obj("del") { put("chat", id); put("seq", seq) }) }
@@ -491,7 +557,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         store.handle = handle
         withContext(main) {
             this@ChatRepo.key = key
-            _state.update { it.copy(locked = false, texts = emptyMap()) }
+            _state.update { it.copy(locked = false, texts = emptyMap(), files = emptyMap()) }
             for ((id, l) in _state.value.logs) decryptAll(id, l.entries)
             for (c in _state.value.chats.values) c.last?.let { decryptOne(c.id, it) }
         }
@@ -531,6 +597,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         store.clear()
         api.cookies.clear()
         notifier.cancelAll()
+        withContext(Dispatchers.IO) { files.cleanUp() }
         _state.value = ChatState()
     }
 
@@ -555,7 +622,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         if (notifier.shown(chat, seq)) return
         val msg = try { api.pushMsg(chat, seq) } catch (e: SessionLost) { return } ?: return
         val k = key ?: store.loadKey(handle)
-        val text = if (k != null && msg.env != null) E2e.decrypt(k, chat, msg.env) else null
+        val text = if (k != null && msg.env != null) read(k, chat, msg.env).first else null
         val s = _state.value
         val members = if (s.members.isNotEmpty()) s.members else store.members.associateBy { it.handle }
         val c = s.chats[chat] ?: store.chats.find { it.id == chat }

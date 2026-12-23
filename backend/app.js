@@ -10,6 +10,7 @@
 //   routes/mediathek.js — Media-Ansicht: Filme/Serien-Katalog, Wiedergabestand
 //   routes/androidapp.js — circle fuer Android: APK und Versionsabgleich
 //   circle.js        — Messenger hinter /circle/ (Proxy fuer HTTP + WebSocket)
+//   routes/chatfiles.js — Dateien aus dem Chat (verschluesselt, chatfiles.js)
 //   internal.js      — interne Schnittstelle fuer circle (eigener Port)
 //   routes/editor.js — Euro-Office: /edit, signierte /files-Links, /callback
 const crypto = require("crypto");
@@ -100,6 +101,8 @@ app.use(helmet({
       // die hier abgewehrte Klasse von Angriffen ist das nicht der Hebel.
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "blob:", ...dsQuelle],
+      // blob: — Videos und Ton aus dem Chat, im Browser entschluesselt
+      mediaSrc: ["'self'", "blob:"],
       fontSrc: ["'self'", "data:", ...dsQuelle],
       connectSrc: ["'self'", ...dsQuelle],
       // der Editor haengt als iframe darin
@@ -251,6 +254,7 @@ app.use(mount, require("./routes/avatar").router);
 app.use(mount, require("./routes/admin").router);
 app.use(mount, require("./routes/api").router);
 app.use(mount, require("./routes/androidapp").router);
+app.use(mount, require("./routes/chatfiles").router);
 app.use(mount, require("./routes/browse").router);
 app.use(mount, require("./routes/images").router);
 app.use(mount, require("./routes/media").router);
@@ -305,6 +309,7 @@ users.ready.then(() => {
   // einmal beim Hochfahren und danach stuendlich — siehe scratch.js.
   scratch.starteWaechter();
   circleAblageVorbereiten();
+  require("./chatfiles").starteWaechter();
   internal.starten();
   const server = app.listen(5000, "0.0.0.0", () => console.log(`backend listening on :5000 (base "${BASE || "/"}")`));
   // WebSockets laufen an Express vorbei: erst der DocumentServer (nur mit

@@ -90,6 +90,7 @@
   "chat.err.tooMany": "That many do not fit into one group.",
   "chat.err.notGroup": "That only works in groups.",
   "chat.err.notYours": "You can only delete your own messages.",
+  "chat.err.file": "The file did not arrive. Please send it again.",
   "chat.err.badMessage": "The message did not arrive properly encrypted. Reload the page and try again.",
   "sys.created": "{by} created the group",
   "sys.createdNamed": "{by} created the group “{name}”",
