@@ -9,11 +9,13 @@ import { LOC, t } from "../core/i18n.js";
 import { bindImageOpen } from "../files/image-view.js";
 import { bindVideoOpen } from "../files/video-view.js";
 import { bindAudioOpen } from "../files/audio-view.js";
+import { istDokumentName, oeffneArbeitskopie } from "../files/editor-view.js";
+import { istText, oeffneText } from "../files/text-editor.js";
+import { aufgabe } from "../core/status.js";
 import { state, net, emit, empfaenger, zufall } from "./zustand.js";
 import { encrypt, encryptFile, decryptFile } from "./crypto.js";
 import { artVon, dateiSchreiben, dateiZeile, endung, sauber, typVon } from "./dateiformat.js";
 import { $, h, hinweis } from "./bausteine.js";
-import { kannPdf, zeigePdf } from "./pdf.js";
 
 const adresse = (id) => `${BASE_URL}/chatfiles/${id}`;
 const maxMb = () => Number(document.getElementById("chat")?.dataset.maxMb) || 128;
@@ -26,7 +28,7 @@ export function groesse(bytes) {
 }
 
 // --- Speicher fuer Entschluesseltes ---------------------------------------
-// id -> { url, bytes }, zuletzt Benutztes hinten. Wird es zu viel, faellt das
+// id -> { url, blob, bytes }, zuletzt Benutztes hinten. Wird es zu viel, faellt das
 // Aelteste heraus — nie die letzten drei, eines davon ist womoeglich gerade offen.
 const offen = new Map();
 const unterwegs = new Map();   // id -> Promise: dieselbe Datei nur einmal holen
@@ -44,7 +46,7 @@ export function vergiss(id) {
 
 function behalte(id, blob) {
   vergiss(id);
-  offen.set(id, { url: URL.createObjectURL(blob), bytes: blob.size });
+  offen.set(id, { url: URL.createObjectURL(blob), blob, bytes: blob.size });
   let summe = [...offen.values()].reduce((n, o) => n + o.bytes, 0);
   for (const [alt, o] of [...offen].slice(0, -3)) {
     if (summe <= SPEICHER_MAX) break;
@@ -67,6 +69,12 @@ export function holen(chat, d) {
     })().finally(() => unterwegs.delete(d.id)));
   }
   return unterwegs.get(d.id);
+}
+
+/** Dieselbe Datei als Blob. Nicht per fetch(blob:…): das verbietet connect-src. */
+async function blobVon(chat, d) {
+  await holen(chat, d);
+  return offen.get(d.id).blob;
 }
 
 // --- Senden ---------------------------------------------------------------
@@ -144,17 +152,68 @@ export async function herunterladen(chat, d) {
   } catch { hinweis(t("chat.file.gone"), true); }
 }
 
-/** Zeigt oeffnen() die Datei selbst, statt sie herunterzuladen? */
-export const zeigbar = (name) => { const a = artVon(name); return a === "pdf" ? kannPdf() : a !== "datei"; };
+// Entschluesselt an den Server — nur auf Klick des Nutzers (routes/chatfiles.js)
+async function klartextAn(weg, chat, d) {
+  const blob = await blobVon(chat, d);
+  const res = await fetch(`${BASE_URL}/chatfiles/${weg}`, {
+    method: "POST", credentials: "same-origin", body: blob,
+    headers: schreibKopf({ "Content-Type": "application/octet-stream", "X-Datei-Name": encodeURIComponent(d.name) }),
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
 
-/** Bild, Video, Ton im selben Dialog wie in der Dateiliste, PDF im Betrachter des Browsers, alles andere als Download. */
+/** Als normale, unverschluesselte Datei in den eigenen Ordner. {name, url} oder null. */
+export async function kopieren(chat, d) {
+  const vorgang = aufgabe(t("chat.file.copying"));
+  try {
+    const neu = await klartextAn("kopie", chat, d);
+    hinweis(t("chat.file.copied", { name: neu.name }));
+    return neu;
+  } catch (e) {
+    console.warn("Chat-Datei:", e.message);
+    hinweis(t("chat.file.gone"), true);
+    return null;
+  } finally { vorgang.fertig(); }
+}
+
+// Euro-Office laeuft auf dem Server und braucht die Datei lesbar: sie liegt
+// dort, bis der Editor zugeht (scratch.js). In der Nachricht aendert sich nichts.
+async function imEditor(chat, d) {
+  const vorgang = aufgabe(t("chat.file.opening"));
+  try {
+    await oeffneArbeitskopie(d.name, async () => (await klartextAn("ansicht", chat, d)).url, () => kopieren(chat, d));
+  } catch (e) {
+    console.warn("Chat-Datei:", e.message);
+    hinweis(t("chat.file.gone"), true);
+  } finally { vorgang.fertig(); }
+}
+
+// Text bleibt im Browser: Relays Text-Editor, nur zum Lesen
+const TEXT_MAX = 2 * 1024 * 1024;
+const alsText = (d) => (istText(d.name) || endung(d.name) === "md") && d.size <= TEXT_MAX;
+async function imTextEditor(chat, d) {
+  let url, blob;
+  try { url = await holen(chat, d); blob = await blobVon(chat, d); } catch { hinweis(t("chat.file.gone"), true); return; }
+  await oeffneText({ name: d.name, download: url, lies: async () => {
+    let text;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(await blob.arrayBuffer()); } catch { return null; }
+    if (text.includes("\0")) return null;
+    return { text, schreibbar: false, kodierung: "UTF-8", ende: text.includes("\r\n") ? "CRLF" : "LF" };
+  } }, () => herunterladen(chat, d));
+}
+
+/** Zeigt oeffnen() die Datei selbst, statt sie herunterzuladen? */
+export const zeigbar = (d) => d.art !== "datei" || alsText(d) || istDokumentName(d.name);
+
+/** Dort, wo die Dateiart in Relay sonst auch aufgeht; was Relay nicht zeigen kann, wird heruntergeladen. */
 export async function oeffnen(chat, d) {
+  if (d.art === "datei" && alsText(d)) return imTextEditor(chat, d);
+  if (d.art === "datei" && istDokumentName(d.name)) return imEditor(chat, d);
   const [klasse, bind] = { bild: ["image-open", bindImageOpen], video: ["video-open", bindVideoOpen], ton: ["audio-open", bindAudioOpen] }[d.art] || [];
-  const pdf = d.art === "pdf" && kannPdf();
-  if (!klasse && !pdf) return herunterladen(chat, d);
+  if (!klasse) return herunterladen(chat, d);
   let url;
   try { url = await holen(chat, d); } catch { hinweis(t("chat.file.gone"), true); return; }
-  if (pdf) return zeigePdf(url, d.name);
   // Die Dialoge haengen an Knoepfen in einer Liste: einer davon, nur fuer diesen Klick
   const knopf = h("button." + klasse, { dataset: { src: url, download: url, label: d.name, name: d.name } });
   bind(h("div", knopf));

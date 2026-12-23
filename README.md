@@ -332,6 +332,13 @@ is the identity. circle has no accounts, login or account tool of its own.
   browser. They cannot be shared, moved or renamed and are treated like the
   message that carries them: deleting it deletes the file for everyone, and it
   expires with it (`CIRCLE_KEEP_DAYS`). Search does not find them.
+- **Opening documents breaks the encryption for that moment.** Images, video,
+  audio and plain text open in the browser. Euro-Office runs on the server, so
+  clicking a PDF, Word, Excel or PowerPoint file sends it there **decrypted**: as a
+  read-only copy in the scratch area (outside `documents/`, not backed up),
+  removed a minute after the editor closes, by the janitor after 12 hours at the
+  latest. The DocumentServer keeps its own cache for about a day. "Copy to my
+  files" creates an ordinary, unencrypted file that can be edited.
 - **Password rule.** Because the password guards that key, Relay enforces a
   rule everywhere (`backend/passwortregel.js`): at least 12 characters, with
   lower and upper case, a digit and a special character, and not containing

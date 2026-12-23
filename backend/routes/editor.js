@@ -465,7 +465,12 @@ router.get("/lib/edit/*", loginRequired, (req, res) => {
 // Besitzer-plus-Pfad, sondern eine Kennung — und ein Nutzer namens "scratch"
 // waere sonst nicht von ihr zu unterscheiden (dieselbe Ueberlegung wie bei
 // /lib/edit).
-router.get("/scratch/edit/:kennung", loginRequired, async (req, res) => {
+//
+// Zweiter Fall: eine Datei aus dem Chat, zum ANSEHEN (a.ansicht). Wie bei der
+// Bibliothek ohne callbackUrl und ohne Bearbeiten. Die Adresse endet dort auf
+// "datei.<endung>", damit der Browser sie als Dokument erkennt; der echte Name
+// steht nicht darin, sonst landete er in den Protokollen.
+router.get("/scratch/edit/:kennung/:datei?", loginRequired, async (req, res) => {
   const me = req.session.user;
   const a = scratch.lies(me, req.params.kennung);
   // Eine fremde oder abgelaufene Kennung ist schlicht nicht da. 404 statt 403:
@@ -495,19 +500,20 @@ router.get("/scratch/edit/:kennung", loginRequired, async (req, res) => {
       // Der Name, unter dem die Datei beim Nutzer liegt — nicht die Kennung.
       title: a.name,
       url: src,
-      // Immer bearbeitbar: eine Arbeitskopie entsteht nur, WEIL jemand die
-      // Datei bearbeiten will. Ein Nur-Lesen-Fall kaeme hier nie an.
-      permissions: { edit: true, download: true, print: true, comment: true },
+      // Die Kopie von Voltage entsteht, WEIL jemand sie bearbeiten will; die
+      // aus dem Chat gehoert zu einer verschickten Nachricht.
+      permissions: { edit: !a.ansicht, download: true, print: true, comment: !a.ansicht },
     },
     documentType: DOCTYPE[a.ext] || "word",
+    type: willMobil(req) ? "mobile" : "desktop",
     editorConfig: {
-      mode: "edit",
+      mode: a.ansicht ? "view" : "edit",
       lang: req.lang,
       region: res.locals.locale,
-      callbackUrl: `${HOST_INTERNAL}${BASE}/scratch/callback/${a.kennung}?u=${encodeURIComponent(me)}`,
+      ...(a.ansicht ? {} : { callbackUrl: `${HOST_INTERNAL}${BASE}/scratch/callback/${a.kennung}?u=${encodeURIComponent(me)}` }),
       user: { id: me, name: req.session.name, image: avatarUrl(me) },
       customization: {
-        forcesave: true, autosave: true,
+        ...(a.ansicht ? { mobile: { forceView: true } } : { forcesave: true, autosave: true }),
         uiTheme: editorTheme(req),
         features: { tabStyle: "fill" },
         ...dokumentZoom(req),
@@ -516,7 +522,8 @@ router.get("/scratch/edit/:kennung", loginRequired, async (req, res) => {
     },
   };
   config.token = jwt.sign(config, JWT_SECRET, { algorithm: "HS256", noTimestamp: true });
-  activeEditorKey.set(`scratch:${me}/${a.kennung}`, config.document.key);
+  if (a.ansicht) scratch.geoeffnet(a.kennung);
+  else activeEditorKey.set(`scratch:${me}/${a.kennung}`, config.document.key);
 
   const embed = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
   res.render("edit", {
@@ -535,8 +542,17 @@ router.get("/scratch/edit/:kennung", loginRequired, async (req, res) => {
     dsOrigin: dsHerkunft(req),
     zoom: bedienZoom(req),            // js/edit.js vergroessert damit die Bedienelemente
     theme: editorTheme(req),
+    // js/edit.js meldet sich dort ab, wenn die Seite geht
+    abmelden: a.ansicht ? `${BASE}/scratch/verlassen/${a.kennung}` : "",
   });
 });
+
+// Die Editor-Seite einer Ansichtskopie wurde verlassen (sendBeacon in edit.js).
+router.post("/scratch/verlassen/:kennung", loginRequired, (req, res) => {
+  scratch.verlassen(req.session.user, req.params.kennung);
+  res.sendStatus(204);
+});
+
 
 // Forcesave fuer eine Arbeitskopie (Voltage ruft das beim Schliessen).
 function forcesaveScratch(besitzer, kennung) {

@@ -21,7 +21,7 @@ var meta = document.querySelector('meta[name="relay-text"]');
 var ENDUNGEN = new Set(meta ? meta.content.split(" ") : []);
 var NAMEN = new Set(meta ? meta.dataset.namen.split(" ") : []);
 
-function istText(name) {
+export function istText(name) {
   var n = name.toLowerCase(), punkt = n.lastIndexOf(".");
   return punkt === -1 ? NAMEN.has(n) : ENDUNGEN.has(n.slice(punkt + 1));
 }
@@ -132,18 +132,26 @@ function fuelle(text) {
 
 // ziel: aus textZiel(). anders: was stattdessen passieren soll, wenn der
 // Editor die Datei nicht nimmt (zu gross, doch kein Text).
+// ziel.lies statt ziel.url: der Text kommt nicht vom Server, sondern aus dem
+// Browser (entschluesselte Datei aus dem Chat).
 export async function oeffneText(ziel, anders) {
   if (!el) return anders();
   var meine = ++marke;
   var antwort, d;
   try {
-    antwort = await fetch(ziel.url, {
-      headers: { "X-Requested-With": "fetch" }, credentials: "same-origin",
-    });
-    if (meine !== marke) return;
-    if (antwort.status === 413 || antwort.status === 415) return anders();
-    if (!antwort.ok) throw new Error(antwort.status);
-    d = await antwort.json(); // wirft auch, wenn die Anmeldung abgelaufen ist
+    if (ziel.lies) {
+      d = await ziel.lies();
+      if (meine !== marke) return;
+      if (!d) return anders();
+    } else {
+      antwort = await fetch(ziel.url, {
+        headers: { "X-Requested-With": "fetch" }, credentials: "same-origin",
+      });
+      if (meine !== marke) return;
+      if (antwort.status === 413 || antwort.status === 415) return anders();
+      if (!antwort.ok) throw new Error(antwort.status);
+      d = await antwort.json(); // wirft auch, wenn die Anmeldung abgelaufen ist
+    }
   } catch (e) {
     if (meine === marke) showNotice(ziel.name, t("text.err.load"), { danger: true });
     return;
@@ -159,6 +167,7 @@ export async function oeffneText(ziel, anders) {
   var ext = ziel.name.toLowerCase().split(".").pop();
   el.icon.src = BASE_URL + "/fileicon/" + encodeURIComponent(ext);
   el.download.href = ziel.download;
+  el.download.download = ziel.lies ? ziel.name : "";
   el.save.hidden = el.undo.hidden = el.redo.hidden = el.trenner.hidden = !d.schreibbar;
 
   lage.setze();

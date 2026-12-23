@@ -37,6 +37,11 @@
           </svg>
         </button>
       </div>
+      <%# Nur bei Dateien aus dem Chat, die sind hier nur zum Lesen offen %>
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="editor-win-kopie" hidden
+              data-tip="<%= t("chat.file.copy") %>" aria-label="<%= t("chat.file.copy") %>">
+        <span class="btn-ico btn-ico-hochladen" aria-hidden="true"></span><span class="d-none d-sm-inline"><%= t("chat.file.copy") %></span>
+      </button>
       <%# Rueckfall, falls etwas im eingebetteten Editor klemmt — und fuer alle,
           die lieber einen eigenen Tab haben. %>
       <a class="btn btn-outline-secondary btn-sm" id="editor-win-newtab" href="#" target="_blank" rel="noopener">

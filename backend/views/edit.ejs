@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><title><%= appName %> — <%= t("editor.title") %></title>
 <%- include('partials/favicon') %>
 <link rel="stylesheet" href="<%= base %>/static/css/edit.css?v=<%= v %>">
-<div id="editor" data-ds-origin="<%= dsOrigin %>" data-theme="<%= theme %>" data-zoom="<%= locals.zoom || 100 %>"></div>
+<div id="editor" data-ds-origin="<%= dsOrigin %>" data-theme="<%= theme %>" data-zoom="<%= locals.zoom || 100 %>"<% if (locals.abmelden) { %> data-abmelden="<%= abmelden %>" data-csrf="<%= csrf %>"<% } %>></div>
 <!-- api.js vom DocumentServer, dann Config (JWT-signiert, als JSON) und Editor-Start -->
 <script src="<%= ds_api %>"></script>
 <script nonce="<%= nonce %>" type="application/json" id="editor-config"><%- config %></script>

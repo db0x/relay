@@ -252,6 +252,9 @@ circle hält keine Dateien, nur ihre Kennungen (`server/files.js`):
    Nachricht öffnen kann. Erst danach gibt es die Nachricht, sonst `chat.err.file`.
 3. Geholt wird mit `GET <Relay>/chatfiles/<Kennung>` – jeder nur seine Kopie.
 
+Ausnahme von Ende zu Ende: Öffnet jemand in Relay ein Dokument im Editor, schickt sein
+Browser es dafür entschlüsselt an Relay (`POST /chatfiles/ansicht`, siehe README).
+
 Verschwindet die Nachricht (gelöscht, abgelaufen, Chat weg), verschwindet die Datei
 bei allen; wer eine Gruppe verlässt, verliert nur seine Kopien. Was zu entfernen ist,
 steht in `chats.json` unter `gone`, bis Relay es bestätigt hat

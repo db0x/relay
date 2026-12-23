@@ -106,8 +106,7 @@ app.use(helmet({
       fontSrc: ["'self'", "data:", ...dsQuelle],
       connectSrc: ["'self'", ...dsQuelle],
       // der Editor haengt als iframe darin
-      // blob: — PDFs aus dem Chat, im Browser entschluesselt (js/chat/pdf.js)
-      frameSrc: ["'self'", "blob:", ...dsQuelle],
+      frameSrc: ["'self'", ...dsQuelle],
       objectSrc: ["'none'"],
       baseUri: ["'none'"],
       formAction: ["'self'"],

@@ -16,9 +16,8 @@ const ZEIGBAR = {
   mp3: ["ton", "audio/mpeg"], m4a: ["ton", "audio/mp4"], aac: ["ton", "audio/aac"],
   ogg: ["ton", "audio/ogg"], oga: ["ton", "audio/ogg"], opus: ["ton", "audio/ogg"],
   flac: ["ton", "audio/flac"], wav: ["ton", "audio/wav"],
-  pdf: ["pdf", "application/pdf"],
 };
-const ZEICHEN = { bild: "📷", video: "🎬", ton: "🎵", pdf: "📎", datei: "📎" };
+const ZEICHEN = { bild: "📷", video: "🎬", ton: "🎵", datei: "📎" };
 
 export const endung = (name) => (/\.([a-z0-9]{1,10})$/i.exec(name)?.[1] || "").toLowerCase();
 export const artVon = (name) => ZEIGBAR[endung(name)]?.[0] || "datei";

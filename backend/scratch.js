@@ -69,15 +69,17 @@ function ordner(besitzer, kennung) {
 }
 
 // Neue Arbeitskopie anlegen. `name` ist der Name beim Nutzer (nur zur Anzeige
-// und fuer die Endung), `inhalt` ein Buffer.
-function anlegen(besitzer, name, inhalt) {
+// und fuer die Endung), `inhalt` ein Buffer. `ansicht`: nur zum Lesen, eine im
+// Browser entschluesselte Datei aus dem Chat (routes/chatfiles.js) — die gibt
+// es sonst nur als Geheimtext, sie soll so kurz wie moeglich hier liegen.
+function anlegen(besitzer, name, inhalt, { ansicht = false } = {}) {
   const kennung = crypto.randomBytes(16).toString("hex");
   const o = ordner(besitzer, kennung);
   if (!o) return null;
   fs.mkdirSync(o, { recursive: true });
   fs.writeFileSync(path.join(o, "datei"), inhalt);
   fs.writeFileSync(path.join(o, "meta.json"),
-    JSON.stringify({ name: String(name || "dokument"), erstellt: Date.now() }));
+    JSON.stringify({ name: String(name || "dokument"), erstellt: Date.now(), ...(ansicht ? { ansicht } : {}) }));
   return kennung;
 }
 
@@ -97,6 +99,7 @@ function lies(besitzer, kennung) {
     kennung, besitzer, datei, name,
     ext: (name.split(".").pop() || "").toLowerCase(),
     erstellt: meta.erstellt || 0,
+    ansicht: !!meta.ansicht,
   };
 }
 
@@ -115,6 +118,32 @@ function entfernen(besitzer, kennung) {
   if (!o) return false;
   try { fs.rmSync(o, { recursive: true, force: true }); } catch (e) { return false; }
   return true;
+}
+
+// Arbeitskopien zum ANSEHEN gehen mit der letzten Editor-Seite, die sie zeigt.
+// Gezaehlt statt sofort geloescht: neu geladen (anderer Zoom, F5) oder in den
+// eigenen Tab geholt wird dieselbe Kopie gleich noch einmal gebraucht. Geht
+// eine Abmeldung verloren (Absturz, Neustart), bleibt der Waechter unten.
+const KARENZ_MS = 60 * 1000;
+const seiten = new Map();     // kennung -> { offen, uhr }
+
+function geoeffnet(kennung) {
+  const s = seiten.get(kennung) || { offen: 0, uhr: null };
+  clearTimeout(s.uhr);
+  s.offen += 1;
+  seiten.set(kennung, s);
+}
+
+function verlassen(besitzer, kennung) {
+  const a = lies(besitzer, kennung);
+  if (!a || !a.ansicht) return;
+  const s = seiten.get(kennung) || { offen: 0, uhr: null };
+  s.offen = Math.max(0, s.offen - 1);
+  seiten.set(kennung, s);
+  if (s.offen) return;
+  clearTimeout(s.uhr);
+  s.uhr = setTimeout(() => { seiten.delete(kennung); entfernen(besitzer, kennung); }, KARENZ_MS);
+  if (s.uhr.unref) s.uhr.unref();
 }
 
 // Liegengebliebenes wegraeumen. Gemessen wird an meta.json (erstellt), nicht
@@ -164,5 +193,5 @@ function starteWaechter() {
 }
 
 module.exports = {
-  anlegen, lies, schreiben, entfernen, kehren, starteWaechter, TTL_MS, KENNUNG_RE,
+  anlegen, lies, schreiben, entfernen, kehren, starteWaechter, geoeffnet, verlassen, TTL_MS, KENNUNG_RE,
 };

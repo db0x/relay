@@ -45,6 +45,8 @@ function zerlege(href) {
   // Bibliothek und Notiz-als-PDF: nur Ansicht, es gibt nichts zu speichern.
   // notepdf MUSS vor der allgemeinen Form stehen, sonst hiesse der Besitzer "notepdf".
   if (pfad.indexOf("/lib/edit/") === 0) return { owner: null, rel: null, lib: true };
+  // Datei aus dem Chat, nur zum Lesen (oeffneArbeitskopie)
+  if (pfad.indexOf("/scratch/edit/") === 0) return { owner: null, rel: null, lib: true };
   if (pfad.indexOf("/edit/notepdf/") === 0) return { owner: null, rel: null, lib: true };
   var m = /^\/edit\/([^/]+)\/(.+)$/.exec(pfad);
   if (!m) return null;
@@ -69,6 +71,7 @@ function zerlege(href) {
 // Hier steht nur, was ueberhaupt zur Auswahl steht; fuer alles andere (Bilder,
 // Notizen, Videos) wird gar nicht erst gefragt.
 var DOKUMENT_ENDUNGEN = /\.(pdf|docx?|odt|rtf|txt|xlsx?|ods|csv|pptx?|odp)$/i;
+export function istDokumentName(name) { return DOKUMENT_ENDUNGEN.test(name); }
 function istDokument(href) {
   var pfad;
   try { pfad = new URL(href, location.href).pathname; } catch (e) { return false; }
@@ -173,19 +176,22 @@ function zoomSchritt(richtung) {
   neuLadenBald();
 }
 
-function oeffne(href, beschriftung) {
+// kopie: Knopf "In meine Dateien kopieren" (nur Dateien aus dem Chat)
+function oeffne(href, beschriftung, kopie) {
   var ziel = zerlege(href);
   if (!ziel || !win) return false;
 
   // Ein anderes Dokument war offen -> erst sauber schliessen (speichern!),
   // dann das neue laden. Bis es mehrere Dokumente gibt, teilen sie sich eine Ansicht.
   if (offen && el.frame.src && el.frame.src.indexOf("about:blank") !== 0) {
-    schliesse(function () { oeffne(href, beschriftung); });
+    schliesse(function () { oeffne(href, beschriftung, kopie); });
     return true;
   }
 
   offen = ziel;
   offen.href = href;
+  offen.kopie = kopie || null;
+  if (el.kopie) el.kopie.hidden = !kopie;
   schliesstGerade = false;
   // Zoom nur fuer echte Editoren — die Dateiansicht (zip & Co.) hat keine Leisten
   if (el.wurzel) el.wurzel.classList.toggle("ohne-zoom", !istDokument(href));
@@ -313,12 +319,12 @@ function oeffneDokument(url, name) {
   oeffneOhneText(url, name);
 }
 
-function oeffneOhneText(url, name) {
+function oeffneOhneText(url, name, kopie) {
   // Bibliotheksdateien ohne Euro-Office-Format: die Adresse ist ihr Download
   if (!zerlege(url)) { location.assign(url); return; }
   if (imVoltage() && istDokument(url)) {
     oeffneEigenesFenster(url).then(function (gestartet) {
-      if (!gestartet) oeffne(url, name);
+      if (!gestartet) oeffne(url, name, kopie);
     });
     return;
   }
@@ -330,7 +336,7 @@ function oeffneOhneText(url, name) {
       return;
     }
   }
-  oeffne(url, name);
+  oeffne(url, name, kopie);
 }
 
 // ?open=<owner>/<relpath> aus der Adresse auswerten und wieder entfernen.
@@ -363,6 +369,22 @@ export function oeffneImEditor(url, name) {
   oeffneDokument(url, name);
 }
 
+// Eine Datei aus dem Chat zeigen. `hole` liefert ihre Adresse erst nach dem
+// Entschluesseln und Hochladen — zu spaet fuer window.open, das nur im Klick
+// selbst erlaubt ist. Ein gewuenschter neuer Tab wird darum vorher geoeffnet.
+export async function oeffneArbeitskopie(name, hole, kopie) {
+  var tab = inNeuemTab() && !imVoltage() ? window.open("", "_blank") : null;
+  var url;
+  try { url = await hole(); } catch (e) { if (tab) tab.close(); throw e; }
+  if (tab && !tab.closed) {
+    tab.location.replace(new URL(adresse(url), location.href).href);
+    try { tab.opener = null; } catch (e) { /* egal */ }
+    return;
+  }
+  if (inNeuemTab() && !imVoltage()) { oeffne(url, name, kopie); return; }
+  oeffneOhneText(url, name, kopie);
+}
+
 // config: { win } — die Ansicht aus core/ansichten.js (index.js).
 export function initEditorView(config) {
   var wurzel = document.getElementById("editor-win");
@@ -374,6 +396,7 @@ export function initEditorView(config) {
     titel: document.getElementById("editor-win-title"),
     newtab: document.getElementById("editor-win-newtab"),
     busy: document.getElementById("editor-win-busy"),
+    kopie: document.getElementById("editor-win-kopie"),
     toggle: document.getElementById("editor-toggle"),
     zoomWert: document.getElementById("editor-zoom-wert"),
     zoomKleiner: document.getElementById("editor-zoom-kleiner"),
@@ -420,6 +443,15 @@ export function initEditorView(config) {
 
   document.getElementById("editor-win-close")
     .addEventListener("click", function () { schliesse(); });
+
+  // Bearbeiten laesst sich nur die Kopie: anlegen und gleich darin weiter
+  el.kopie.addEventListener("click", async function () {
+    if (!offen || !offen.kopie) return;
+    el.kopie.disabled = true;
+    var neu = await offen.kopie();
+    el.kopie.disabled = false;
+    if (neu) oeffneDokument(neu.url, neu.name);
+  });
 
   // "Eigener Tab": der Browser oeffnet den Tab selbst (Standardverhalten des
   // Links — ein window.open NACH einem await waere ohne Nutzergeste und wuerde

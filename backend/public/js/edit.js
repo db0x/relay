@@ -82,6 +82,13 @@
   // Origin) koennen wir den Speicher vor jedem Start ueberschreiben; laeuft der
   // DS auf eigener Origin (Port-Setup), bleibt uiTheme der Startwert.
   var ed = document.getElementById("editor");
+  // Datei aus dem Chat: der Server hat nur fuer diese Ansicht eine lesbare
+  // Kopie. Abmelden, sobald die Seite geht — auch im iframe und beim Neuladen
+  // (scratch.js zaehlt mit und raeumt erst nach kurzer Karenz).
+  if (ed.dataset.abmelden) {
+    var abmelden = ed.dataset.abmelden, nachweis = new URLSearchParams({ _csrf: ed.dataset.csrf });
+    window.addEventListener("pagehide", function () { navigator.sendBeacon(abmelden, nachweis); }, { once: true });
+  }
   if (ed.dataset.dsOrigin === location.origin) {
     // NUR schreiben, wenn sich der Wert wirklich aendert. Das ist fremder
     // Speicher (der des DocumentServers) und wir fassen ihn unmittelbar vor

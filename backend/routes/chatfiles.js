@@ -4,6 +4,12 @@
 //   GET /chatfiles/:id   die eigene Kopie — wer keine hat, bekommt 404
 //   GET /chatfiles       die Groessengrenze {maxMb} (Android-App)
 //
+//   POST /chatfiles/ansicht  ENTSCHLUESSELT herauf, damit Euro-Office die Datei
+//                        zeigen kann: Arbeitskopie zum Lesen (scratch.js), weg
+//                        mit dem Schliessen. Nur auf Klick, nur Dokumente.
+//   POST /chatfiles/kopie    ENTSCHLUESSELT herauf als normale Datei des Nutzers
+//                        ("In meine Dateien kopieren")
+//
 // Antworten sind immer JSON oder Bytes, nie eine Umleitung zur Anmeldung:
 // hier fragen nur Skript und App.
 const crypto = require("crypto");
@@ -13,8 +19,10 @@ const { pipeline } = require("stream/promises");
 const express = require("express");
 
 const chatfiles = require("../chatfiles");
+const scratch = require("../scratch");
+const { pathFor, secureFilename, encPath } = require("../storage");
 const circle = require("../circle");
-const { MAX_UPLOAD_MB } = require("../config");
+const { MAX_UPLOAD_MB, DOCTYPE, BASE } = require("../config");
 const { vollAngemeldet } = require("./auth");
 
 const router = express.Router();
@@ -78,6 +86,54 @@ router.get("/chatfiles/:id", darf, (req, res) => {
   }, (e) => {
     if (e && !res.headersSent) res.status(404).set("Cache-Control", "no-store").json({ error: "not found" });
   });
+});
+
+// --- Klartext, auf ausdruecklichen Klick ------------------------------------
+// Der Name kommt in einer Kopfzeile: in der Adresse stuende er in den
+// Protokollen des Proxys.
+function klartext(req, res, next) {
+  const row = vollAngemeldet(req);
+  if (!row) return res.status(401).json({ error: "session" });
+  if (!circle.AN || row.is_admin) return res.status(404).json({ error: "not found" });
+  req.chatUser = row.username;
+  try { req.dateiName = decodeURIComponent(req.get("X-Datei-Name") || ""); } catch { req.dateiName = ""; }
+  next();
+}
+const roh = express.raw({ type: () => true, limit: `${MAX_UPLOAD_MB}mb` });
+const inhalt = (req) => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+
+router.post("/chatfiles/ansicht", klartext, roh, (req, res) => {
+  const name = req.dateiName.replace(/[/\\]/g, "_").slice(0, 255);
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  if (!Object.hasOwn(DOCTYPE, ext)) return res.status(415).json({ error: "type" });
+  const kennung = scratch.anlegen(req.chatUser, name, inhalt(req), { ansicht: true });
+  if (!kennung) return res.status(500).json({ error: "failed" });
+  res.status(201).json({ url: `${BASE}/scratch/edit/${kennung}/datei.${ext}` });
+});
+
+router.post("/chatfiles/kopie", klartext, roh, (req, res) => {
+  const sauber = secureFilename(req.dateiName) || "datei";
+  const punkt = sauber.lastIndexOf(".");
+  const [stamm, endung] = punkt > 0 ? [sauber.slice(0, punkt), sauber.slice(punkt)] : [sauber, ""];
+  // Nie etwas ueberschreiben: "Angebot.pdf", "Angebot-2.pdf", ...
+  for (let n = 1; n < 1000; n++) {
+    const name = n === 1 ? sauber : secureFilename(`${stamm.slice(0, 180)}-${n}${endung}`);
+    try {
+      fs.writeFileSync(pathFor(req.chatUser, name), inhalt(req), { flag: "wx" });
+    } catch (e) {
+      if (e.code === "EEXIST") continue;
+      console.error("Chat-Datei nicht kopiert:", e.message);
+      break;
+    }
+    return res.status(201).json({ name, url: `${BASE}/edit/${encodeURIComponent(req.chatUser)}/${encPath(name)}` });
+  }
+  res.status(500).json({ error: "failed" });
+});
+
+// Zu gross: JSON statt der allgemeinen Fehlerseite
+router.use("/chatfiles", (e, req, res, next) => {
+  if (e.type !== "entity.too.large") return next(e);
+  res.status(413).json({ error: "too big" });
 });
 
 module.exports = { router };

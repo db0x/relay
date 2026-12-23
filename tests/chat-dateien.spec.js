@@ -54,14 +54,14 @@ test("Dateien im Chat: senden, ansehen, Ordner, loeschen", async ({ browser, pag
   await A.locator("#dlg-chat .chat-pick-row", { hasText: ben.display }).click();
   await A.click("#dlg-chat button[type=submit]");
   await expect(A.locator("#chat-title-name")).toHaveText(ben.display);
-  await senden(A, { ...datei("Foto.png", ""), buffer: BILD }, datei("Vertrag.docx", "STRENG-GEHEIM"));
+  await senden(A, { ...datei("Foto.png", ""), buffer: BILD }, datei("Vertrag.zip", "STRENG-GEHEIM"));
   await expect(A.locator(".chat-msg-mine")).toHaveCount(2);
 
   // Ben sieht das Bild und laedt das andere herunter, Byte fuer Byte
   await B.locator(".chat-row").first().click();
   await expect(B.locator(".chat-msg-theirs .chat-bild img")).toBeVisible();
   const [download] = await Promise.all([B.waitForEvent("download"), B.locator(".chat-datei").click()]);
-  expect(download.suggestedFilename()).toBe("Vertrag.docx");
+  expect(download.suggestedFilename()).toBe("Vertrag.zip");
   expect(fs.readFileSync(await download.path(), "utf8")).toBe("STRENG-GEHEIM");
 
   // Auf der Platte: je eine Kopie, kein Klartext, kein Name
@@ -108,33 +108,49 @@ test("Dateien im Chat: senden, ansehen, Ordner, loeschen", async ({ browser, pag
   for (const p of [A, B, C, A2]) await p.context().close();
 });
 
-test("PDF: im Betrachter des Browsers, ohne einen als Download", async ({ browser, page }) => {
+// Euro-Office gibt es in dieser Suite nicht; geprueft wird, was uns gehoert:
+// Ansicht, Rechte, Wegraeumen beim Server und die Kopie.
+test("Dokumente gehen im Editor auf, nur zum Lesen, Text im Text-Editor", async ({ browser, page }) => {
   await loginAsAdmin(page);
   const [anna, ben] = [await createUser(page), await createUser(page)];
   await logout(page);
-  const A = await kontext(browser, anna);
+  const A = await kontext(browser, anna), B = await kontext(browser, ben);
   await A.click("#chat-new");
   await A.locator("#dlg-chat .chat-pick-row", { hasText: ben.display }).click();
   await A.click("#dlg-chat button[type=submit]");
   await expect(A.locator("#chat-title-name")).toHaveText(ben.display);
-  await senden(A, datei("Vertrag.pdf", "%PDF-1.4 egal"));
-  await expect(A.locator(".chat-msg-mine .chat-datei")).toHaveCount(1);
+  await senden(A, datei("Mein Angebot.pdf", "%PDF-1.4 egal"), datei("werte.json", '{"a": "GEHEIM"}'));
+  await expect(A.locator(".chat-msg-mine .chat-datei")).toHaveCount(2);
 
-  // Ob der Testbrowser einen Betrachter hat, haengt von seiner Bauart ab — hier geht es um unsere Weiche
-  const betrachter = (an) => A.evaluate((v) => Object.defineProperty(navigator, "pdfViewerEnabled", { value: v, configurable: true }), an);
-  await betrachter(false);
-  const [download] = await Promise.all([A.waitForEvent("download"), A.locator(".chat-datei").click()]);
-  expect(download.suggestedFilename()).toBe("Vertrag.pdf");
-  await expect(A.locator("#dlg-pdf")).toBeHidden();
+  await A.locator(".chat-datei", { hasText: "Angebot" }).click();
+  await expect(A.locator("#editor-win")).toBeVisible();
+  const src = await A.locator("#editor-win-frame").getAttribute("src");
+  expect(src).toMatch(/\/scratch\/edit\/[0-9a-f]{32}\/datei\.pdf/);
+  const seite = await A.request.get(src);
+  const config = JSON.parse(/id="editor-config">(.*?)<\/script>/s.exec(await seite.text())[1]);
+  expect(config.document.title).toBe("Mein Angebot.pdf");
+  expect(config.document.permissions.edit).toBe(false);
+  expect(config.editorConfig.mode).toBe("view");
+  expect(config.editorConfig.callbackUrl).toBeUndefined();
+  expect((await B.request.get(src)).status()).toBe(404);
 
-  await betrachter(true);
-  await A.locator(".chat-datei").click();
-  await expect(A.locator("#dlg-pdf")).toBeVisible();
-  await expect(A.locator("#dlg-pdf-title")).toHaveText("Vertrag.pdf");
-  await expect(A.locator("#dlg-pdf iframe")).toHaveAttribute("src", /^blob:/);
-  await A.locator("#dlg-pdf .dialog-x").click();
-  await expect(A.locator("#dlg-pdf iframe")).toHaveCount(0);
-  await A.context().close();
+  // Die Kopie ist eine gewoehnliche Datei; eine zweite ueberschreibt sie nicht
+  await A.click("#editor-win-kopie");
+  await expect(A.locator("#editor-win-frame")).toHaveAttribute("src", new RegExp(`/edit/${anna.username}/Mein_Angebot\\.pdf`));
+  await expect(A.locator("#editor-win-kopie")).toBeHidden();
+  await zeigeAnsicht(A, "page");
+  await A.goto("/?p=chat:");
+  const zeile = A.locator("#chat-ablage tbody tr", { hasText: "Angebot" });
+  await zeile.locator(".row-menu-btn").click();
+  await zeile.locator(".menu-item", { hasText: "In meine Dateien kopieren" }).click();
+  await expect(A.locator("#chat-toast")).toContainText("Mein_Angebot-2.pdf");
+
+  // Text verlaesst den Browser nicht
+  await A.locator("#chat-ablage .fname", { hasText: "werte" }).click();
+  await expect(A.locator("#dlg-text")).toBeVisible();
+  await expect(A.locator("#dlg-text")).toContainText("GEHEIM");
+  await expect(A.locator("#text-save")).toBeHidden();
+  await A.context().close(); await B.context().close();
 });
 
 test("Zu grosse Dateien gehen nicht hinaus, ein Upload ohne Nachricht erscheint nirgends", async ({ browser, page }) => {
