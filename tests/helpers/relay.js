@@ -61,7 +61,11 @@ async function desktopAufraeumen(page) {
 async function zeigeAnsicht(page, id) {
   await waitAppReady(page);
   const knopf = page.locator(`.relay-nav [data-ansicht="${id}"]`);
-  if ((await knopf.getAttribute("aria-current")) !== "page") await knopf.click();
+  if ((await knopf.getAttribute("aria-current")) !== "page") {
+    // unter 992px liegen die Knoepfe im Seitenmenue hinter dem Relay-Icon
+    if (!(await knopf.isVisible())) await page.click("a.navbar-brand");
+    await knopf.click();
+  }
   await expect(page.locator(`#${id}`)).toBeVisible();
 }
 

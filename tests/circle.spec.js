@@ -16,7 +16,7 @@
 const http = require("http");
 const { test, expect } = require("@playwright/test");
 const {
-  loginAsAdmin, login, logout, createUser, waitAppReady, desktopAufraeumen,
+  loginAsAdmin, login, logout, createUser, waitAppReady, desktopAufraeumen, zeigeAnsicht,
 } = require("./helpers/relay");
 const { BASE_URL, EXTERNAL } = require("./test-env");
 
@@ -53,7 +53,7 @@ async function zweiNutzer(page) {
 
 // In die Ansicht "Chat" wechseln (Relay startet immer in den Dateien)
 async function chatAuf(page) {
-  if (!(await page.locator("#chat").isVisible())) await page.click("#chat-toggle");
+  if (!(await page.locator("#chat").isVisible())) await zeigeAnsicht(page, "chat");
   await expect(page.locator("#chat")).toBeVisible();
 }
 

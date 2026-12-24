@@ -94,6 +94,67 @@ test.describe("„+ Neu“", () => {
   });
 });
 
+// Unter 992px (Bootstrap lg) bleiben oben nur Icon, Suche und Avatar; Ansichten
+// und "Neu" liegen im Seitenmenue hinter dem Icon (js/core/seitenmenue.js).
+test.describe("Seitenmenue", () => {
+  const MENUE = "#seitenmenue";
+  const ICON = "a.navbar-brand";
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await loginAsAdmin(page);
+    await waitAppReady(page);
+  });
+
+  test("oben stehen Icon, Suche und Avatar, der Name erst ab 768px", async ({ page }) => {
+    for (const sel of [ICON, "#app-search", "#notif-btn"]) await expect(page.locator(sel)).toBeVisible();
+    for (const sel of [MENUE, "#page-toggle", "#board-toggle", BTN]) await expect(page.locator(sel)).toBeHidden();
+    await expect(page.locator(`${ICON} span`)).toBeHidden();
+
+    await page.setViewportSize({ width: 800, height: 780 });
+    await expect(page.locator(`${ICON} span`)).toBeVisible();
+    for (const sel of [MENUE, "#page-toggle", BTN]) await expect(page.locator(sel)).toBeHidden();
+
+    // breit genug: alles wieder in der Leiste, das Icon ist wieder ein Link
+    await page.setViewportSize({ width: 1100, height: 780 });
+    for (const sel of ["#page-toggle", "#board-toggle", BTN]) await expect(page.locator(sel)).toBeVisible();
+    await expect(page.locator(ICON)).not.toHaveAttribute("role", "button");
+    await page.click(BTN);
+    await expect(page.locator(PANEL)).toBeVisible();
+  });
+
+  test("das Icon oeffnet es, eine Wahl schaltet um und schliesst es", async ({ page }) => {
+    await page.click(ICON);
+    await expect(page.locator(MENUE)).toBeVisible();
+    await expect(page.locator(ICON)).toHaveAttribute("aria-expanded", "true");
+    await page.click(`${MENUE} .relay-seitenmenue-titel`); // daneben getippt: bleibt offen
+    await expect(page.locator(PANEL)).toBeVisible();
+    await page.click("#board-toggle");
+    await expect(page.locator("#board")).toBeVisible();
+    await expect(page.locator(MENUE)).toBeHidden();
+
+    await page.click(ICON);
+    await page.click(`${MENUE} .note-new`);
+    await expect(page.locator("#dlg-note")).toBeVisible();
+    await expect(page.locator(MENUE)).toBeHidden();
+  });
+
+  test("Escape, Klick daneben und das Kreuz schliessen es", async ({ page }) => {
+    const wege = [
+      () => page.keyboard.press("Escape"),
+      () => page.mouse.click(375, 500),
+      () => page.click("#seitenmenue-zu"),
+    ];
+    for (const schliessen of wege) {
+      await page.click(ICON);
+      await expect(page.locator(MENUE)).toBeVisible();
+      await schliessen();
+      await expect(page.locator(MENUE)).toBeHidden();
+      await expect(page.locator(ICON)).toBeFocused();
+    }
+  });
+});
+
 test.describe("Darstellung (Profilmenue)", () => {
   test.beforeEach(async ({ page }) => {
     await loginAsAdmin(page);

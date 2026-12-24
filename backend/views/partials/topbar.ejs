@@ -4,6 +4,9 @@
     behalten ihre alten ids (page-toggle, board-toggle, ...), an denen andere
     Module haengen (Zaehler am Chat-Knopf, Dokument-Knopf des Editors).
 
+    Unter 992px wandern Ansichten und "Neu" in das Seitenmenue (#seitenmenue),
+    das ein Klick auf das Icon oeffnet (js/core/seitenmenue.js).
+
     Menues sind Relays eigene (.menu/.menu-btn/.menu-panel, js/core/dialogs.js):
     Oeffnen, Escape und Klick daneben ohne Zusatzcode. Sie tragen Bootstraps
     dropdown-menu-Anmutung (css/index.css). %>
@@ -12,9 +15,19 @@
     <a class="navbar-brand d-flex align-items-center gap-2 me-2" href="<%= base %>/"
        data-tip="<%= t("nav.home") %>" aria-label="<%= appName %> – <%= t("nav.home") %>">
       <img src="<%= base %>/static/img/relay.svg" alt="" width="28" height="28">
-      <span class="d-none d-sm-inline"><%= appName %></span>
+      <span class="d-none d-md-inline relay-kopf-name"><%= appName %></span>
+      <i class="relay-kopf-punkt" aria-hidden="true"></i>
     </a>
 
+    <%# Breit ist diese Huelle unsichtbar (display:contents), schmal die
+        Schublade links. "Neu" (#neu-menue) haengt seitenmenue.js dann hier an. %>
+    <div class="relay-seitenmenue-grund" id="seitenmenue-grund"></div>
+    <div class="relay-seitenmenue" id="seitenmenue">
+    <button type="button" class="relay-seitenmenue-marke" id="seitenmenue-zu" aria-label="<%= t("nav.menuClose") %>">
+      <img src="<%= base %>/static/img/relay.svg" alt="" width="28" height="28">
+      <span class="relay-kopf-name"><%= appName %></span>
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
+    </button>
     <nav class="navbar-nav relay-nav" aria-label="<%= t("nav.views") %>">
       <button type="button" class="nav-link" id="page-toggle" data-ansicht="page" aria-current="page">
         <img src="<%= base %>/static/img/file-manager.svg" alt="" width="20" height="20">
@@ -45,6 +58,7 @@
         <span class="relay-nav-text" id="editor-toggle-text"><%= t("nav.document") %></span>
       </button>
     </nav>
+    </div>
 
     <div class="relay-kopf-ende ms-auto d-flex align-items-center gap-2">
       <%# Suche ueber alle sichtbaren Dokumente (eigene + freigegebene), js/search.js.
@@ -65,12 +79,12 @@
       <%# "Neu": dieselben Haken wie frueher im Anwendungs-Menue (data-create
           bzw. .note-new) — js/files/create-file.js und js/notes/note-dialog.js
           binden sie ohne Zusatzcode. %>
-      <div class="menu">
+      <div class="menu" id="neu-menue">
+        <div class="relay-seitenmenue-titel" aria-hidden="true"><%= t("new.button") %></div>
         <button type="button" class="btn btn-primary btn-sm menu-btn d-flex align-items-center gap-1"
                 id="app-menu-btn" aria-haspopup="true" aria-expanded="false">
           <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>
-          <span class="d-none d-md-inline"><%= t("new.button") %></span>
-          <span class="visually-hidden d-md-none"><%= t("new.label") %></span>
+          <span><%= t("new.button") %></span>
         </button>
         <div class="menu-panel" id="app-panel" hidden>
           <h6 class="dropdown-header">Euro-Office</h6>

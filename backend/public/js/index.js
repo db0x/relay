@@ -3,6 +3,7 @@
 // Parsen des DOM und nur einmal ausgewertet.
 import { BASE_URL } from "./core/base.js";
 import { initAnsichten, ansicht } from "./core/ansichten.js";
+import { initSeitenmenue } from "./core/seitenmenue.js";
 import { initStatus } from "./core/status.js";
 import { initDialogCore } from "./core/dialogs.js";
 import { initTooltips } from "./core/tooltips.js";
@@ -72,6 +73,7 @@ initAudioView();
 initMedia();
 initMediaZuordnen();
 initAnsichten();
+initSeitenmenue();
 initStatus();
 
 // notes-Modul MUSS vor der Ordnernavigation initialisiert sein: die

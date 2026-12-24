@@ -1,0 +1,92 @@
+// Seitenmenue: unter Bootstraps "lg" (992px) passen Ansichten und "Neu" nicht
+// mehr in die Kopfleiste. Sie liegen dann in einer Schublade am linken Rand,
+// die das Relay-Icon oeffnet; oben bleiben Icon (ab md mit Namen), Suche und
+// Avatar. Darueber ist das Icon wieder der Link zur Uebersicht.
+//
+// Es gibt die Knoepfe nur EINMAL: die Navigation wird allein vom CSS umgestellt
+// (#seitenmenue ist breit display:contents), "Neu" wandert als Knoten hinein
+// und zurueck. Zaehler, aktive Ansicht, Alt+Ziffer und die Handler von
+// create-file.js/note-dialog.js laufen darum unveraendert weiter.
+//
+// Die Grenze steht zweimal: hier und im Abschnitt "Seitenmenue" in index.css.
+import { t } from "./i18n.js";
+
+var mq = window.matchMedia("(max-width: 991.98px)");
+
+export function initSeitenmenue() {
+  var menue = document.getElementById("seitenmenue");
+  var grund = document.getElementById("seitenmenue-grund");
+  var marke = document.querySelector(".relay-kopf a.navbar-brand");
+  var neu = document.getElementById("neu-menue");
+  if (!menue || !grund || !marke || !neu) return;
+  var platz = document.createComment("neu"); // hierhin kehrt "Neu" zurueck
+  neu.before(platz);
+  var breit = { tip: marke.dataset.tip, label: marke.getAttribute("aria-label") };
+
+  function istAuf() { return menue.classList.contains("auf"); }
+
+  function auf() {
+    menue.classList.add("auf");
+    grund.classList.add("auf");
+    marke.setAttribute("aria-expanded", "true");
+    var ziel = menue.querySelector(".relay-nav .active") || menue.querySelector("button");
+    ziel.focus({ preventScroll: true });
+  }
+
+  // zurueck: den Fokus wieder auf das Icon legen (Abbruch ohne Auswahl)
+  function zu(zurueck) {
+    if (!istAuf()) return;
+    menue.classList.remove("auf");
+    grund.classList.remove("auf");
+    if (mq.matches) marke.setAttribute("aria-expanded", "false");
+    if (zurueck) marke.focus({ preventScroll: true });
+  }
+
+  function stellen() {
+    zu(false);
+    if (mq.matches) {
+      menue.appendChild(neu);
+      marke.setAttribute("role", "button");
+      marke.setAttribute("aria-expanded", "false");
+      marke.setAttribute("aria-controls", "seitenmenue");
+      marke.setAttribute("aria-label", t("nav.menuOpen"));
+      marke.dataset.tip = t("nav.menuOpen");
+    } else {
+      platz.after(neu);
+      ["role", "aria-expanded", "aria-controls"].forEach(function (a) { marke.removeAttribute(a); });
+      marke.setAttribute("aria-label", breit.label);
+      marke.dataset.tip = breit.tip;
+    }
+  }
+
+  marke.addEventListener("click", function (e) {
+    // Strg/Mitte-Klick bleibt ein Link (neuer Tab)
+    if (!mq.matches || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (istAuf()) zu(true); else auf();
+  });
+  // role="button" verspricht auch die Leertaste
+  marke.addEventListener("keydown", function (e) {
+    if (e.key === " " && mq.matches) { e.preventDefault(); marke.click(); }
+  });
+  document.getElementById("seitenmenue-zu").addEventListener("click", function () { zu(true); });
+  grund.addEventListener("click", function () { zu(true); });
+  // Auswahl getroffen: zuerst zu, dann laeuft der Handler des Knopfs (capture)
+  menue.addEventListener("click", function (e) {
+    // nicht [data-ansicht]: die Marke traegt auch <body>
+    if (e.target.closest(".nav-link, .menu-item")) zu(false);
+  }, true);
+  // Mit Tab hinaus: die Seite dahinter ist verdeckt, also schliessen
+  menue.addEventListener("focusout", function (e) {
+    if (e.relatedTarget && !menue.contains(e.relatedTarget)) zu(false);
+  });
+  // capture + stopPropagation: Escape gilt nur dem Menue, nicht einem Dialog
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || !istAuf()) return;
+    e.stopPropagation();
+    zu(true);
+  }, true);
+
+  mq.addEventListener("change", stellen);
+  stellen();
+}

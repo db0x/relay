@@ -90,6 +90,74 @@
   box-shadow:0 0 0 2px var(--bs-body-bg);pointer-events:none;
 }
 .view-badge[hidden]{display:none}
+.relay-kopf-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Seitenmenue: unter Bootstraps lg liegen Ansichten und "Neu" in einer
+   Schublade links, geoeffnet ueber das Relay-Icon (js/core/seitenmenue.js —
+   dort steht dieselbe Grenze). Breit ist die Huelle gar nicht da. */
+.relay-seitenmenue{display:contents}
+.relay-seitenmenue-grund,.relay-seitenmenue-marke,.relay-seitenmenue-titel,.relay-kopf-punkt{display:none}
+@media (max-width:991.98px){
+  .relay-kopf .navbar-brand{position:relative;min-width:0;max-width:45vw}
+  /* Ungelesenes im Chat: der Zaehler steckt im Menue, ein Punkt sagt es oben */
+  .relay-kopf:has(#chat-toggle .view-badge:not([hidden])) .relay-kopf-punkt{
+    display:block;position:absolute;left:20px;top:.3rem;width:11px;height:11px;border-radius:50%;
+    background:var(--bs-danger);box-shadow:0 0 0 2px var(--bs-body-bg);
+  }
+  .relay-kopf:has(.relay-seitenmenue.auf){z-index:45}
+
+  .relay-seitenmenue-grund{
+    position:fixed;inset:0;z-index:1100;background:rgba(16,24,40,.45);opacity:0; /* ueber Suche und Avatar */
+    transition:opacity .18s ease,display .18s allow-discrete;
+  }
+  .relay-seitenmenue-grund.auf{display:block;opacity:1}
+  .relay-seitenmenue{
+    display:none;position:fixed;inset:0 auto 0 0;z-index:1101;width:min(17.5rem,84vw);
+    flex-direction:column;overflow-y:auto;overscroll-behavior:contain;
+    padding:calc(.35rem + env(safe-area-inset-top)) .6rem calc(.75rem + env(safe-area-inset-bottom)) calc(.6rem + env(safe-area-inset-left));
+    background:var(--bs-body-bg);box-shadow:var(--bs-box-shadow-lg);
+    translate:-100%;transition:translate .18s ease,display .18s allow-discrete;
+  }
+  .relay-seitenmenue.auf{display:flex;translate:none}
+  @starting-style{
+    .relay-seitenmenue-grund.auf{opacity:0}
+    .relay-seitenmenue.auf{translate:-100%}
+  }
+
+  .relay-seitenmenue-marke{
+    display:flex;align-items:center;gap:.5rem;flex:0 0 auto;min-height:44px;margin-bottom:.4rem;
+    padding:.25rem .4rem;border:0;background:none;color:var(--ink);
+    font-weight:600;font-size:1.1rem;text-align:left;
+  }
+  .relay-seitenmenue-marke svg{margin-left:auto;flex:0 0 auto;color:var(--muted)}
+  .relay-seitenmenue .relay-nav{flex-direction:column;flex:0 0 auto}
+  .relay-seitenmenue .nav-link{gap:.75rem;min-height:44px;padding:.4rem .6rem;text-align:left}
+  .relay-seitenmenue .nav-link img{width:22px;height:22px}
+  .relay-seitenmenue #editor-toggle .relay-nav-text{max-width:none;min-width:0}
+  .relay-seitenmenue .view-badge{position:static;margin-left:auto;box-shadow:none}
+
+  /* "Neu": die Eintraege stehen offen da, ohne Knopf und Ausklapp-Kasten */
+  .relay-seitenmenue-titel{
+    display:block;padding:.2rem .6rem .3rem;color:var(--muted);font-size:.8rem;font-weight:600;
+  }
+  .relay-seitenmenue #neu-menue{
+    flex:0 0 auto;margin-top:.6rem;padding-top:.6rem;border-top:1px solid var(--line);
+  }
+  .relay-seitenmenue #app-menu-btn,
+  .relay-seitenmenue #app-panel .dropdown-header,
+  .relay-seitenmenue #app-panel .menu-sep{display:none !important}
+  /* !important: closeMenus() setzt hidden, und Bootstraps [hidden] traegt es auch */
+  .relay-seitenmenue #app-panel{
+    display:flex !important;position:static;min-width:0;padding:0;border:0;box-shadow:none;background:none;
+  }
+  .relay-seitenmenue #app-panel .menu-item{gap:.75rem;min-height:44px;padding:.4rem .6rem;font-size:1rem}
+  .relay-seitenmenue #app-panel img{width:22px;height:22px}
+  /* bis das Skript "Neu" umgehaengt hat, soll es oben nicht aufblitzen */
+  .relay-kopf-ende > #neu-menue{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .relay-seitenmenue,.relay-seitenmenue-grund{transition:none}
+}
 .relay-kopf-ende .menu-btn{flex:0 0 auto}
 .relay-kopf-ende .profil-menu{margin-left:.15rem}
 
@@ -2375,26 +2443,12 @@ body > .chat-toast{position:fixed;z-index:1080}
    Hier wird nur verdichtet. */
 @media (max-width:767.98px){
   /* --- Kopfleiste ------------------------------------------------------
-     Die Navigation behaelt nur ihre Icons; der Name steht im title. 44px
-     sind das Mindestmass fuer den Finger (Apple und Google nennen beide
-     diese Zahl). Der App-Name weicht, das Logo bleibt als Link nach Hause. */
+     Icon, Suche, Avatar — der Rest steckt im Seitenmenue (siehe dort). Der
+     Name weicht, die Suche bekommt den ganzen Platz dazwischen. */
   .relay-kopf{padding-inline:.25rem}
-  .relay-kopf .navbar-brand{margin-right:.25rem}
-  .relay-nav-text{display:none}
-  .relay-nav .nav-link{min-width:44px;min-height:40px;justify-content:center}
-  /* Das Dokument behaelt seinen Namen nicht: auf 390px fehlte er sonst
-     den anderen Knoepfen. Das Icon sagt "es ist ein Dokument offen". */
-  #editor-toggle .relay-nav-text{display:none}
-  .relay-kopf-ende{gap:.3rem !important}
-  /* Die Suche schrumpft auf ein Feld, das beim Fokus waechst — ueber die
-     Breite der ganzen Leiste, damit die Treffer lesbar sind. */
-  .relay-suche{width:2.4rem;transition:width .15s ease}
-  /* Beim Tippen nimmt die Suche den Platz der Navigation ein — so bleiben
-     "Neu", Avatar und Menue an ihrem Ort und nichts ragt aus dem Schirm */
-  .relay-kopf:has(.relay-suche:focus-within) .relay-nav{display:none}
-  .relay-kopf-ende:has(.relay-suche:focus-within){flex:1 1 auto;min-width:0}
-  .relay-suche:focus-within{flex:1 1 auto;width:auto;min-width:0}
-  .relay-suche .form-control::placeholder{color:transparent}
+  .relay-kopf .navbar-brand{margin-right:0 !important}
+  .relay-kopf-ende{flex:1 1 auto;min-width:0}
+  .relay-suche{flex:1 1 auto;width:auto;min-width:0}
   .relay-suche-treffer{position:fixed;left:.5rem;right:.5rem;top:3.2rem;width:auto}
 
   /* --- Ansichten -------------------------------------------------------- */
