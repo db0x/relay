@@ -2728,7 +2728,7 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
 .relay-ansichten:has(> .ansicht-media:not([hidden])){overflow:hidden}
 .ansicht-media:not([hidden]){height:100%;overflow-y:auto;overflow-x:hidden}
 .os-scrollbar.os-theme-media{ /* doppelte Klasse: das Bibliotheks-CSS kommt NACH index.css */
-  --os-size:12px;--os-padding-perpendicular:3px;--os-padding-axis:3px;
+  --os-size:12px;--os-padding-perpendicular:3px;--os-padding-axis:24px; /* oben und unten Luft */
   --os-track-border-radius:10px;--os-handle-border-radius:10px;--os-handle-interactive-area-offset:4px;
   --os-handle-bg:rgba(255,255,255,.28);--os-handle-bg-hover:rgba(255,255,255,.5);--os-handle-bg-active:rgba(255,255,255,.62);
   --os-handle-perpendicular-size:60%;--os-handle-perpendicular-size-hover:100%;--os-handle-perpendicular-size-active:100%;
