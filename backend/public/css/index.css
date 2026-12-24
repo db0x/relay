@@ -2734,6 +2734,8 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
   --os-handle-perpendicular-size:60%;--os-handle-perpendicular-size-hover:100%;--os-handle-perpendicular-size-active:100%;
   --os-handle-min-size:44px;box-sizing:border-box;z-index:7;
 }
+/* erst unter der Kopfzeile anfangen (Hoehe misst js/media/media.js) */
+#media > .os-scrollbar-vertical{top:var(--mt-kopf-hoehe,0px)}
 .mt-raus{
   flex:0 0 auto;display:grid;place-items:center;position:relative;width:40px;height:40px;
   padding:0;border:1px solid rgba(255,255,255,.14);border-radius:50%;

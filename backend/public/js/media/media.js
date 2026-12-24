@@ -497,6 +497,12 @@ function leisteAnbringen(sec) {
     overflow: { x: "hidden" },
     scrollbars: { theme: "os-theme-media", autoHide: "move", autoHideDelay: 900, clickScroll: true },
   });
+  // Die Leiste beginnt unter der Kopfzeile (index.css). Deren Hoehe haengt an
+  // Breite und Kamera-Aussparung, darum gemessen statt fest eingetragen.
+  var kopf = sec.querySelector(".mt-kopf");
+  new ResizeObserver(function () {
+    if (kopf.offsetHeight) sec.style.setProperty("--mt-kopf-hoehe", kopf.offsetHeight + "px");
+  }).observe(kopf);
 }
 
 function rolleNachOben() {
