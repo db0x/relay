@@ -73,7 +73,7 @@
   <div class="ordner-kacheln d-none d-md-grid">
     <% ordnerListe.forEach(function(f){ %>
     <div class="ordner-kachel<%= f.isLib ? " ordner-lib" : "" %>">
-      <img class="ficon" src="<%= base %>/static/img/<%= f.icon %>.svg" alt="" width="28" height="28">
+      <%- include("ordner-icon", { f: f }) %>
       <span class="ordner-text">
         <a class="fname" href="<%= f.href || base + "/?p=" + encodeURIComponent(f.relpath) %>"><%= f.label %></a>
         <span class="ordner-meta"><%= f.isLib ? (t("files.library") + (f.libHint ? " · " + f.libHint : "")) : f.size %></span>
@@ -151,6 +151,8 @@
               <svg class="ficon note-ico<%= f.noteColor ? " note-colored" : "" %><%= f.noteDark ? " note-dark" : "" %>"
                    width="28" height="28" aria-hidden="true" focusable="false"
                    <% if (f.noteColor) { %>style="--note-color:<%= f.noteColor %>"<% } %>><use href="#note-ico"/></svg>
+              <% } else if (f.isDir) { %>
+              <%- include("ordner-icon", { f: f }) %>
               <% } else if (f.isImage && !f.isLib) { %>
               <%# echtes Vorschaubild statt Einheits-Icon (serverseitig
                   verkleinert, siehe routes/images.js). Schlaegt das Laden fehl

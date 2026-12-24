@@ -35,6 +35,21 @@ function neuMalen(panel, src, folder, kind) {
   alte.forEach(function (a) { a.remove(); });
 }
 
+// Das Emblem am Ordnersymbol (partials/ordner-icon.ejs) mitziehen
+function emblem(panel, kind) {
+  var zeile = panel.closest("tr, .ordner-kachel");
+  var icon = zeile && zeile.querySelector(".ordner-icon");
+  if (!icon) return;
+  var alt = icon.querySelector(".ordner-emblem");
+  if (!kind) { if (alt) alt.remove(); return; }
+  if (alt) return;
+  var img = document.createElement("img");
+  img.className = "ordner-emblem";
+  img.src = BASE_URL + "/static/img/media.svg";
+  img.alt = "";
+  icon.append(img);
+}
+
 export function initMediaZuordnen() {
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest(".media-zuordnen");
@@ -46,7 +61,7 @@ export function initMediaZuordnen() {
     zuordnen(src, folder, kind).then(function () {
       document.querySelectorAll(".row-menu-panel").forEach(function (p) {
         var m = p.querySelector(".media-zuordnen");
-        if (m && m.dataset.src === src && m.dataset.folder === folder) neuMalen(p, src, folder, kind);
+        if (m && m.dataset.src === src && m.dataset.folder === folder) { neuMalen(p, src, folder, kind); emblem(p, kind); }
       });
     }).catch(function () { /* nichts geaendert -> Menue bleibt, wie es war */ });
   // Capture: das Menue-Panel haelt Klicks per stopPropagation bei sich

@@ -291,7 +291,7 @@ router.get("/", loginRequired, (req, res) => {
   const chatStand = chatfiles.stand(me);
   const chatOrdner = (cur === "" && !inLib && !inChat && chatDabei(row) && chatStand.anzahl) ? [{
     name: req.t("chat.files.folder"), label: req.t("chat.files.folder"), relpath: "", isDir: true, isChat: true,
-    href: `${BASE}/?p=${CHAT_P}`, icon: "chat", sizeBytes: -1, size: req.t("files.items", { n: chatStand.anzahl }),
+    href: `${BASE}/?p=${CHAT_P}`, icon: "folder", sizeBytes: -1, size: req.t("files.items", { n: chatStand.anzahl }),
     ...(() => {
       const zeit = fs.statSync(chatfiles.ordner(me)).mtimeMs;
       return { mtime: zeit, modified: formatRelative(zeit, req.lang), modifiedFull: formatDate(zeit, req.lang) };

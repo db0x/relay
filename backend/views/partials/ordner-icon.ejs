@@ -1,0 +1,5 @@
+<%# Symbol eines Ordners, unten rechts ein Emblem: Dateien aus Chats bzw. als
+    Filme/Serien in Media genutzt. Eingebunden in Ordnerkachel UND Ordnerzeile;
+    die Media-Zuordnung setzt js/media/zuordnen.js ohne Neuladen um. %>
+<% var emblem = f.isChat ? "chat" : (locals.mediaAn && f.mediaKind) ? "media" : ""; %>
+<span class="ficon ordner-icon"><img src="<%= base %>/static/img/<%= f.icon %>.svg" alt=""><% if (emblem) { %><img class="ordner-emblem" src="<%= base %>/static/img/<%= emblem %>.svg" alt=""><% } %></span>
