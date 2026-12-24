@@ -155,6 +155,52 @@ test.describe("Seitenmenue", () => {
   });
 });
 
+// Das Profil ist schmal das Gegenstueck: dieselbe Schublade, von rechts.
+test.describe("Profil als Schublade", () => {
+  const PROFIL = "#notif-panel";
+  const AVATAR = "#notif-btn";
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await loginAsAdmin(page);
+    await waitAppReady(page);
+  });
+
+  test("schmal fuellt es die Hoehe am rechten Rand, breit klappt es unter dem Avatar auf", async ({ page }) => {
+    await page.click(AVATAR);
+    await expect.poll(async () => {
+      const b = await page.locator(PROFIL).boundingBox();
+      return b && [Math.round(b.y), Math.round(b.height), Math.round(b.x + b.width)];
+    }).toEqual([0, 780, 390]);
+
+    await page.setViewportSize({ width: 1100, height: 780 });
+    await expect(page.locator(PROFIL)).toBeHidden();
+    await page.click(AVATAR);
+    await expect(page.locator(PROFIL)).toBeVisible();
+    await expect(page.locator("#profil-zu")).toBeHidden();
+    expect((await page.locator(PROFIL).boundingBox()).y).toBeGreaterThan(30);
+  });
+
+  test("Escape, Klick daneben und das Kreuz schliessen es, ein Eintrag auch", async ({ page }) => {
+    const wege = [
+      () => page.keyboard.press("Escape"),
+      () => page.mouse.click(15, 500),
+      () => page.click("#profil-zu"),
+    ];
+    for (const schliessen of wege) {
+      await page.click(AVATAR);
+      await expect(page.locator(PROFIL)).toBeVisible();
+      await schliessen();
+      await expect(page.locator(PROFIL)).toBeHidden();
+      await expect(page.locator(AVATAR)).toBeFocused();
+    }
+    await page.click(AVATAR);
+    await page.click('[data-dialog="dlg-account"]');
+    await expect(page.locator("#dlg-account")).toBeVisible();
+    await expect(page.locator(PROFIL)).toBeHidden();
+  });
+});
+
 test.describe("Darstellung (Profilmenue)", () => {
   test.beforeEach(async ({ page }) => {
     await loginAsAdmin(page);

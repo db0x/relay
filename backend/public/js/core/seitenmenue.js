@@ -10,10 +10,40 @@
 //
 // Die Grenze steht zweimal: hier und im Abschnitt "Seitenmenue" in index.css.
 import { t } from "./i18n.js";
+import { closeMenus } from "./dialogs.js";
 
 var mq = window.matchMedia("(max-width: 991.98px)");
 
+// Das Profil rechts bleibt ein normales Menue (.menu-panel, core/dialogs.js
+// oeffnet und schliesst es); schmal zeichnet es das CSS als Schublade. Hier nur,
+// was eine Schublade mehr braucht: Kreuz, Fokus hinein und wieder zurueck.
+function initProfilSchublade() {
+  var knopf = document.getElementById("notif-btn");
+  var panel = document.getElementById("notif-panel");
+  var kreuz = document.getElementById("profil-zu");
+  if (!knopf || !panel || !kreuz) return;
+  function offen() { return mq.matches && !panel.hidden; }
+  function zu() { closeMenus(); knopf.focus({ preventScroll: true }); }
+
+  // laeuft nach dem Handler aus bindMenuButtons (frueher gebunden)
+  knopf.addEventListener("click", function () {
+    if (offen()) kreuz.focus({ preventScroll: true });
+  });
+  kreuz.addEventListener("click", zu);
+  document.getElementById("profil-grund").addEventListener("click", zu);
+  panel.addEventListener("focusout", function (e) {
+    if (offen() && e.relatedTarget && !panel.contains(e.relatedTarget)) closeMenus();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || !offen()) return;
+    e.stopPropagation();
+    zu();
+  }, true);
+  mq.addEventListener("change", closeMenus);
+}
+
 export function initSeitenmenue() {
+  initProfilSchublade();
   var menue = document.getElementById("seitenmenue");
   var grund = document.getElementById("seitenmenue-grund");
   var marke = document.querySelector(".relay-kopf a.navbar-brand");

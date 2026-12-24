@@ -132,6 +132,9 @@
           </span>
         </button>
 
+        <%# Unter 992px kommt das Profil als Schublade von rechts, das Gegenstueck
+            zum Seitenmenue links (index.css, js/core/seitenmenue.js) %>
+        <div class="relay-seitenmenue-grund" id="profil-grund"></div>
         <div class="menu-panel profil-panel notif-panel" id="notif-panel" hidden>
           <div class="profil-kopf">
             <span class="chat-av" aria-hidden="true">
@@ -164,6 +167,9 @@
               </span>
               <% } %>
             </span>
+            <button type="button" class="profil-zu" id="profil-zu" aria-label="<%= t("nav.menuClose") %>">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
+            </button>
           </div>
           <% if (locals.circleAn) { %>
           <%# Status von Hand, fuer das ganze Konto (alle Geraete) — gesetzt

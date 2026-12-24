@@ -96,7 +96,7 @@
    Schublade links, geoeffnet ueber das Relay-Icon (js/core/seitenmenue.js —
    dort steht dieselbe Grenze). Breit ist die Huelle gar nicht da. */
 .relay-seitenmenue{display:contents}
-.relay-seitenmenue-grund,.relay-seitenmenue-marke,.relay-seitenmenue-titel,.relay-kopf-punkt{display:none}
+.relay-seitenmenue-grund,.relay-seitenmenue-marke,.relay-seitenmenue-titel,.relay-kopf-punkt,.profil-zu{display:none}
 @media (max-width:991.98px){
   .relay-kopf .navbar-brand{position:relative;min-width:0;max-width:45vw}
   /* Ungelesenes im Chat: der Zaehler steckt im Menue, ein Punkt sagt es oben */
@@ -104,13 +104,14 @@
     display:block;position:absolute;left:20px;top:.3rem;width:11px;height:11px;border-radius:50%;
     background:var(--bs-danger);box-shadow:0 0 0 2px var(--bs-body-bg);
   }
-  .relay-kopf:has(.relay-seitenmenue.auf){z-index:45}
+  .relay-kopf:has(.relay-seitenmenue.auf,.profil-panel:not([hidden])){z-index:45}
 
   .relay-seitenmenue-grund{
     position:fixed;inset:0;z-index:1100;background:rgba(16,24,40,.45);opacity:0; /* ueber Suche und Avatar */
     transition:opacity .18s ease,display .18s allow-discrete;
   }
-  .relay-seitenmenue-grund.auf{display:block;opacity:1}
+  .relay-seitenmenue-grund.auf,
+  .relay-seitenmenue-grund:has(+ .profil-panel:not([hidden])){display:block;opacity:1}
   .relay-seitenmenue{
     display:none;position:fixed;inset:0 auto 0 0;z-index:1101;width:min(17.5rem,84vw);
     flex-direction:column;overflow-y:auto;overscroll-behavior:contain;
@@ -120,7 +121,8 @@
   }
   .relay-seitenmenue.auf{display:flex;translate:none}
   @starting-style{
-    .relay-seitenmenue-grund.auf{opacity:0}
+    .relay-seitenmenue-grund.auf,
+    .relay-seitenmenue-grund:has(+ .profil-panel:not([hidden])){opacity:0}
     .relay-seitenmenue.auf{translate:-100%}
   }
 
@@ -152,11 +154,33 @@
   }
   .relay-seitenmenue #app-panel .menu-item{gap:.75rem;min-height:44px;padding:.4rem .6rem;font-size:1rem}
   .relay-seitenmenue #app-panel img{width:22px;height:22px}
+
+  /* Profil: dasselbe Menue wie breit (Mechanik in js/core/dialogs.js), nur als
+     Schublade am rechten Rand */
+  .profil-menu .profil-panel{
+    position:fixed;inset:0 0 0 auto;z-index:1101;width:min(20rem,88vw);max-height:none;
+    overscroll-behavior:contain;border:0;border-radius:0;box-shadow:var(--bs-box-shadow-lg);
+    padding:calc(.35rem + env(safe-area-inset-top)) calc(.6rem + env(safe-area-inset-right)) calc(.75rem + env(safe-area-inset-bottom)) .6rem;
+    transition:translate .18s ease,display .18s allow-discrete;
+  }
+  .profil-menu .profil-panel[hidden]{translate:100%}
+  @starting-style{.profil-menu .profil-panel:not([hidden]){translate:100%}}
+  .profil-panel .menu-item{min-height:44px;font-size:1rem}
+  .profil-panel button.menu-item:not(.notif-item),.profil-panel a.menu-item{align-content:center}
+  .profil-kopf{padding-inline:.4rem .2rem}
+  .profil-zu{
+    display:grid;place-items:center;flex:0 0 auto;align-self:flex-start;width:44px;height:44px;
+    margin:-.35rem -.2rem 0 auto;border:0;background:none;color:var(--muted);
+  }
+  .profil-zu,.relay-seitenmenue-marke{border-radius:var(--bs-border-radius)}
+  .profil-zu:focus-visible,.relay-seitenmenue-marke:focus-visible,.relay-kopf .navbar-brand:focus-visible{
+    outline:none;border-radius:var(--bs-border-radius);box-shadow:0 0 0 .2rem rgba(var(--bs-primary-rgb),.25);
+  }
   /* bis das Skript "Neu" umgehaengt hat, soll es oben nicht aufblitzen */
   .relay-kopf-ende > #neu-menue{display:none}
 }
 @media (prefers-reduced-motion:reduce){
-  .relay-seitenmenue,.relay-seitenmenue-grund{transition:none}
+  .relay-seitenmenue,.relay-seitenmenue-grund,.profil-menu .profil-panel{transition:none}
 }
 .relay-kopf-ende .menu-btn{flex:0 0 auto}
 .relay-kopf-ende .profil-menu{margin-left:.15rem}
