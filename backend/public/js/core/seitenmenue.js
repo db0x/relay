@@ -55,10 +55,18 @@ export function initSeitenmenue() {
 
   function istAuf() { return menue.classList.contains("auf"); }
 
-  function auf() {
+  // In Media ist die Kopfleiste weg; dort uebernimmt das Icon im Media-Kopf
+  var raus = document.querySelector("#media .mt-raus"); // nur mit Media-Recht da
+  var ausloeser = marke; // wer geoeffnet hat, bekommt den Fokus zurueck
+
+  function auf(von) {
+    ausloeser = von;
+    // Media ist immer dunkel, egal welches Thema Relay traegt
+    if (von === raus) menue.dataset.bsTheme = "dark";
+    else delete menue.dataset.bsTheme;
     menue.classList.add("auf");
     grund.classList.add("auf");
-    marke.setAttribute("aria-expanded", "true");
+    ausloeser.setAttribute("aria-expanded", "true");
     var ziel = menue.querySelector(".relay-nav .active") || menue.querySelector("button");
     ziel.focus({ preventScroll: true });
   }
@@ -68,8 +76,21 @@ export function initSeitenmenue() {
     if (!istAuf()) return;
     menue.classList.remove("auf");
     grund.classList.remove("auf");
-    if (mq.matches) marke.setAttribute("aria-expanded", "false");
-    if (zurueck) marke.focus({ preventScroll: true });
+    if (mq.matches) ausloeser.setAttribute("aria-expanded", "false");
+    if (zurueck) ausloeser.focus({ preventScroll: true });
+  }
+
+  function alsMenueknopf(k) {
+    k.setAttribute("aria-expanded", "false");
+    k.setAttribute("aria-controls", "seitenmenue");
+    k.setAttribute("aria-label", t("nav.menuOpen"));
+    k.dataset.tip = t("nav.menuOpen");
+  }
+  function alsLink(k, text) {
+    k.removeAttribute("aria-expanded");
+    k.removeAttribute("aria-controls");
+    k.setAttribute("aria-label", text.label);
+    k.dataset.tip = text.tip;
   }
 
   function stellen() {
@@ -77,15 +98,13 @@ export function initSeitenmenue() {
     if (mq.matches) {
       menue.appendChild(neu);
       marke.setAttribute("role", "button");
-      marke.setAttribute("aria-expanded", "false");
-      marke.setAttribute("aria-controls", "seitenmenue");
-      marke.setAttribute("aria-label", t("nav.menuOpen"));
-      marke.dataset.tip = t("nav.menuOpen");
+      alsMenueknopf(marke);
+      if (raus) alsMenueknopf(raus);
     } else {
       platz.after(neu);
-      ["role", "aria-expanded", "aria-controls"].forEach(function (a) { marke.removeAttribute(a); });
-      marke.setAttribute("aria-label", breit.label);
-      marke.dataset.tip = breit.tip;
+      marke.removeAttribute("role");
+      alsLink(marke, breit);
+      if (raus) alsLink(raus, { tip: t("nav.home"), label: t("nav.home") });
     }
   }
 
@@ -93,8 +112,15 @@ export function initSeitenmenue() {
     // Strg/Mitte-Klick bleibt ein Link (neuer Tab)
     if (!mq.matches || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    if (istAuf()) zu(true); else auf();
+    if (istAuf()) zu(true); else auf(marke);
   });
+  // capture: vor dem Umschalten auf die Dateien (data-ansicht, core/ansichten.js)
+  if (raus) raus.addEventListener("click", function (e) {
+    if (!mq.matches) return;
+    e.stopImmediatePropagation();
+    closeMenus();
+    auf(raus);
+  }, true);
   // role="button" verspricht auch die Leertaste
   marke.addEventListener("keydown", function (e) {
     if (e.key === " " && mq.matches) { e.preventDefault(); marke.click(); }

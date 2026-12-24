@@ -2700,10 +2700,29 @@ body > .chat-toast{position:fixed;z-index:1080}
   backdrop-filter:blur(10px);
 }
 /* Media ist eine eigene Welt: Relays Kopf- und Fusszeile sind weg, solange
-   sie offen ist; zurueck geht es ueber .mt-raus links im Media-Kopf */
+   sie offen ist; zurueck geht es ueber das Relay-Icon (.mt-raus) im Media-Kopf */
 body[data-ansicht="media"] > .relay-kopf,
 body[data-ansicht="media"] > .relay-fuss{display:none}
 body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
+/* Schmal oeffnet das Icon im Media-Kopf das Seitenmenue. Das liegt IN der
+   Kopfleiste — die gibt darum nur ihre Flaeche auf, statt zu verschwinden. */
+@media (max-width:991.98px){
+  body[data-ansicht="media"] > .relay-kopf,
+  body[data-ansicht="media"] > .relay-kopf > .container-fluid{display:contents}
+  body[data-ansicht="media"] > .relay-kopf .navbar-brand,
+  body[data-ansicht="media"] > .relay-kopf .relay-kopf-ende{display:none !important}
+  body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
+    display:block;position:absolute;top:1px;right:1px;width:11px;height:11px;border-radius:50%;
+    background:var(--bs-danger);box-shadow:0 0 0 2px #0f171e;
+  }
+  /* Aus Media geoeffnet ist es immer dunkel (data-bs-theme setzt
+     seitenmenue.js). --ink & Co. sind am :root schon aufgeloest, darum hier neu */
+  .relay-seitenmenue[data-bs-theme=dark]{
+    --bs-body-bg:#17212b;--bs-secondary-bg:#22303c;--bs-tertiary-bg:#22303c;--bs-border-color:#2c3b48;
+    --ink:var(--bs-body-color);--muted:var(--bs-secondary-color);--line:var(--bs-border-color);
+    color:var(--bs-body-color);
+  }
+}
 /* Media rollt in sich selbst (mit OverlayScrollbars, js/media/media.js),
    <main> steht still — so gehoert die Leiste zur dunklen Flaeche */
 .relay-ansichten:has(> .ansicht-media:not([hidden])){overflow:hidden}
@@ -2716,8 +2735,8 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
   --os-handle-min-size:44px;box-sizing:border-box;z-index:7;
 }
 .mt-raus{
-  flex:0 0 auto;display:inline-flex;align-items:center;gap:.35rem;
-  padding:.3rem .65rem .3rem .45rem;border:1px solid rgba(255,255,255,.14);border-radius:999px;
+  flex:0 0 auto;display:grid;place-items:center;position:relative;width:40px;height:40px;
+  padding:0;border:1px solid rgba(255,255,255,.14);border-radius:50%;
   background:rgba(255,255,255,.06);color:#d3dbe0;transition:background-color .15s,color .15s;
 }
 .mt-raus:hover{background:rgba(255,255,255,.14);color:#fff}

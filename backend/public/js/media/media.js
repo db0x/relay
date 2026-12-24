@@ -992,6 +992,7 @@ function zurueck() {
 function ansichtTasten(e) {
   if (document.body.dataset.ansicht !== "media" || spielt) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (document.querySelector("#seitenmenue.auf")) return; // liegt davor
   var ziel0 = e.target;
   var tippt = ziel0 && (ziel0.tagName === "INPUT" || ziel0.tagName === "TEXTAREA");
   if (ZURUECK.indexOf(e.key) !== -1) {

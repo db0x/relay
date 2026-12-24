@@ -118,7 +118,34 @@ test.describe("Media-Ansicht", () => {
     await expect(page.locator("#media")).toHaveAttribute("data-bs-theme", "dark");
   });
 
-  test("Media blendet Relays Kopf- und Fusszeile aus, der Zurueck-Knopf holt sie wieder", async ({ page }) => {
+  // Schmal gibt es keine Kopfleiste, wohl aber ihr Seitenmenue — dunkel wie Media
+  test("schmal oeffnet das Relay-Icon das Seitenmenue in Dunkel", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    // erst wenn die Leiste umgestellt ist, weiss zeigeAnsicht vom Seitenmenue
+    await expect(page.locator("#page-toggle")).toBeHidden();
+    await zeigeAnsicht(page, "media");
+    const menue = page.locator("#seitenmenue"), icon = page.locator("#media .mt-raus");
+    await expect(page.locator("a.navbar-brand")).toBeHidden();
+    await expect(page.locator("#notif-btn")).toBeHidden();
+    await icon.click();
+    await expect(menue).toBeVisible();
+    await expect(page.locator("#media")).toBeVisible();
+    await expect(menue).toHaveAttribute("data-bs-theme", "dark");
+    await page.keyboard.press("Escape");
+    await expect(menue).toBeHidden();
+    await expect(icon).toBeFocused();
+
+    await icon.click();
+    await page.click("#board-toggle");
+    await expect(page.locator("#board")).toBeVisible();
+    await expect(menue).toBeHidden();
+    // ausserhalb von Media wieder im Thema des Kontos
+    await page.click("a.navbar-brand");
+    await expect(menue).toBeVisible();
+    await expect(menue).not.toHaveAttribute("data-bs-theme", "dark");
+  });
+
+  test("Media blendet Relays Kopf- und Fusszeile aus, das Relay-Icon holt sie wieder", async ({ page }) => {
     await zeigeAnsicht(page, "media");
     await expect(page.locator(".relay-kopf")).toBeHidden();
     await expect(page.locator(".relay-fuss")).toBeHidden();
