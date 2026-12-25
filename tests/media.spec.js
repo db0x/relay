@@ -74,7 +74,7 @@ test.describe("Media-Schalter in der Nutzerverwaltung", () => {
     await logout(page);
     await login(page, user.username, user.password);
     await waitAppReady(page);
-    await expect(page.locator('.relay-nav [data-ansicht="media"]')).toBeVisible();
+    await expect(page.locator('.relay-nav [data-ansicht="media"]')).toHaveCount(1);
     await logout(page);
 
     await loginAsAdmin(page);
@@ -112,17 +112,14 @@ test.describe("Media-Ansicht", () => {
   });
 
   test("Kopfleiste hat den Media-Knopf, ohne Ordner zeigt die Ansicht den Hinweis", async ({ page }) => {
-    await expect(page.locator('.relay-nav [data-ansicht="media"]')).toBeVisible();
+    await expect(page.locator('.relay-nav [data-ansicht="media"]')).toHaveCount(1);
     await zeigeAnsicht(page, "media");
     await expect(page.locator("#media .mt-leer")).toContainText("Noch nichts in Media");
     await expect(page.locator("#media")).toHaveAttribute("data-bs-theme", "dark");
   });
 
-  // Schmal gibt es keine Kopfleiste, wohl aber ihr Seitenmenue — dunkel wie Media
-  test("schmal oeffnet das Relay-Icon das Seitenmenue in Dunkel", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 780 });
-    // erst wenn die Leiste umgestellt ist, weiss zeigeAnsicht vom Seitenmenue
-    await expect(page.locator("#page-toggle")).toBeHidden();
+  // Media hat keine Kopfleiste, wohl aber ihr Seitenmenue — dunkel wie Media
+  test("das Relay-Icon oeffnet das Seitenmenue in Dunkel, Pfeile und Zurueck bedienen es", async ({ page }) => {
     await zeigeAnsicht(page, "media");
     const menue = page.locator("#seitenmenue"), icon = page.locator("#media .mt-raus");
     await expect(page.locator("a.navbar-brand")).toBeHidden();
@@ -135,6 +132,15 @@ test.describe("Media-Ansicht", () => {
     await expect(menue).toBeHidden();
     await expect(icon).toBeFocused();
 
+    // Fernbedienung: OK oeffnet auf der aktiven Ansicht, Pfeile wandern
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#media-toggle")).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#board-toggle")).toBeFocused();
+    await page.keyboard.press("Backspace");
+    await expect(menue).toBeHidden();
+    await expect(page.locator("#media")).toBeVisible();
+
     await icon.click();
     await page.click("#board-toggle");
     await expect(page.locator("#board")).toBeVisible();
@@ -145,12 +151,11 @@ test.describe("Media-Ansicht", () => {
     await expect(menue).not.toHaveAttribute("data-bs-theme", "dark");
   });
 
-  test("Media blendet Relays Kopf- und Fusszeile aus, das Relay-Icon holt sie wieder", async ({ page }) => {
+  test("Media blendet Relays Kopf- und Fusszeile aus, die Dateien holen sie wieder", async ({ page }) => {
     await zeigeAnsicht(page, "media");
     await expect(page.locator(".relay-kopf")).toBeHidden();
     await expect(page.locator(".relay-fuss")).toBeHidden();
-    await page.click("#media .mt-raus");
-    await expect(page.locator("#page")).toBeVisible();
+    await zeigeAnsicht(page, "page");
     await expect(page.locator(".relay-kopf")).toBeVisible();
     await expect(page.locator(".relay-fuss")).toBeVisible();
   });

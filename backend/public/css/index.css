@@ -52,14 +52,14 @@
 .relay-kopf{padding-block:.35rem;z-index:30}
 .relay-kopf .navbar-brand{font-weight:600;font-size:1.1rem}
 .relay-kopf .navbar-brand img{display:block}
-.relay-nav{flex-direction:row;gap:.15rem;min-width:0}
+.relay-seitenmenue .relay-nav{flex-direction:column;flex:0 0 auto;gap:.15rem}
 .relay-nav .nav-link{
-  display:flex;align-items:center;gap:.45rem;position:relative;
-  padding:.4rem .7rem;border:0;border-radius:var(--bs-border-radius);
-  background:none;color:var(--bs-secondary-color);font-weight:500;
+  display:flex;align-items:center;gap:.75rem;min-height:44px;
+  padding:.4rem .6rem;border:0;border-radius:var(--bs-border-radius);
+  background:none;color:var(--bs-secondary-color);font-weight:500;text-align:left;
   white-space:nowrap;transition:background .12s,color .12s;
 }
-.relay-nav .nav-link img{display:block;flex:0 0 auto}
+.relay-nav .nav-link img{display:block;flex:0 0 auto;width:22px;height:22px}
 .relay-nav .nav-link:hover{background:var(--bs-secondary-bg);color:var(--bs-body-color)}
 .relay-nav .nav-link.active{background:var(--bs-primary-bg-subtle);color:var(--bs-primary-text-emphasis)}
 .relay-nav .nav-link[hidden]{display:none}
@@ -81,103 +81,78 @@
   background:var(--bs-primary-bg-subtle);color:var(--bs-primary-text-emphasis);
 }
 /* Der Dokument-Knopf traegt den Dateinamen — lang wird gekuerzt */
-#editor-toggle .relay-nav-text{max-width:14rem;overflow:hidden;text-overflow:ellipsis}
+#editor-toggle .relay-nav-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* Ungelesen-Zaehler am Chat-Knopf (js/chat/hinweise.js) */
 .view-badge{
-  position:absolute;top:2px;right:2px;min-width:17px;height:17px;padding:0 4px;
+  margin-left:auto;min-width:17px;height:17px;padding:0 4px;
   border-radius:9px;background:var(--bs-danger);color:#fff;
-  font-size:.62rem;font-weight:700;line-height:17px;text-align:center;
-  box-shadow:0 0 0 2px var(--bs-body-bg);pointer-events:none;
+  font-size:.62rem;font-weight:700;line-height:17px;text-align:center;pointer-events:none;
 }
 .view-badge[hidden]{display:none}
 .relay-kopf-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* Seitenmenue: unter Bootstraps lg liegen Ansichten und "Neu" in einer
-   Schublade links, geoeffnet ueber das Relay-Icon (js/core/seitenmenue.js —
-   dort steht dieselbe Grenze). Breit ist die Huelle gar nicht da. */
-.relay-seitenmenue{display:contents}
-.relay-seitenmenue-grund,.relay-seitenmenue-marke,.relay-seitenmenue-titel,.relay-kopf-punkt,.profil-zu{display:none}
-@media (max-width:991.98px){
-  .relay-kopf .navbar-brand{position:relative;min-width:0;max-width:45vw}
-  /* Ungelesenes im Chat: der Zaehler steckt im Menue, ein Punkt sagt es oben */
-  .relay-kopf:has(#chat-toggle .view-badge:not([hidden])) .relay-kopf-punkt{
-    display:block;position:absolute;left:20px;top:.3rem;width:11px;height:11px;border-radius:50%;
-    background:var(--bs-danger);box-shadow:0 0 0 2px var(--bs-body-bg);
-  }
-  .relay-kopf:has(.relay-seitenmenue.auf,.profil-panel:not([hidden])){z-index:45}
+/* Seitenmenues, auf jeder Breite (js/core/seitenmenue.js): links hinter dem
+   Relay-Icon die Ansichten und "Neu", rechts hinter dem Avatar das Profil */
+.relay-kopf-punkt{display:none}
+.relay-kopf .navbar-brand{position:relative;min-width:0;max-width:45vw}
+/* Ungelesenes im Chat: der Zaehler steckt im Menue, ein Punkt sagt es oben */
+.relay-kopf:has(#chat-toggle .view-badge:not([hidden])) .relay-kopf-punkt{
+  display:block;position:absolute;left:20px;top:.3rem;width:11px;height:11px;border-radius:50%;
+  background:var(--bs-danger);box-shadow:0 0 0 2px var(--bs-body-bg);
+}
+.relay-kopf:has(.relay-seitenmenue.auf,.profil-panel:not([hidden])){z-index:45}
 
-  .relay-seitenmenue-grund{
-    position:fixed;inset:0;z-index:1100;background:rgba(16,24,40,.45);opacity:0; /* ueber Suche und Avatar */
-    transition:opacity .18s ease,display .18s allow-discrete;
-  }
+.relay-seitenmenue-grund{
+  display:none;position:fixed;inset:0;z-index:1100;background:rgba(16,24,40,.45);opacity:0; /* ueber Suche und Avatar */
+  transition:opacity .18s ease,display .18s allow-discrete;
+}
+.relay-seitenmenue-grund.auf,
+.relay-seitenmenue-grund:has(+ .profil-panel:not([hidden])){display:block;opacity:1}
+.relay-seitenmenue{
+  display:none;position:fixed;inset:0 auto 0 0;z-index:1101;width:min(17.5rem,84vw);
+  flex-direction:column;overflow-y:auto;overscroll-behavior:contain;
+  padding:calc(.35rem + env(safe-area-inset-top)) .6rem calc(.75rem + env(safe-area-inset-bottom)) calc(.6rem + env(safe-area-inset-left));
+  background:var(--bs-body-bg);box-shadow:var(--bs-box-shadow-lg);
+  translate:-100%;transition:translate .18s ease,display .18s allow-discrete;
+}
+.relay-seitenmenue.auf{display:flex;translate:none}
+@starting-style{
   .relay-seitenmenue-grund.auf,
-  .relay-seitenmenue-grund:has(+ .profil-panel:not([hidden])){display:block;opacity:1}
-  .relay-seitenmenue{
-    display:none;position:fixed;inset:0 auto 0 0;z-index:1101;width:min(17.5rem,84vw);
-    flex-direction:column;overflow-y:auto;overscroll-behavior:contain;
-    padding:calc(.35rem + env(safe-area-inset-top)) .6rem calc(.75rem + env(safe-area-inset-bottom)) calc(.6rem + env(safe-area-inset-left));
-    background:var(--bs-body-bg);box-shadow:var(--bs-box-shadow-lg);
-    translate:-100%;transition:translate .18s ease,display .18s allow-discrete;
-  }
-  .relay-seitenmenue.auf{display:flex;translate:none}
-  @starting-style{
-    .relay-seitenmenue-grund.auf,
-    .relay-seitenmenue-grund:has(+ .profil-panel:not([hidden])){opacity:0}
-    .relay-seitenmenue.auf{translate:-100%}
-  }
+  .relay-seitenmenue-grund:has(+ .profil-panel:not([hidden])){opacity:0}
+  .relay-seitenmenue.auf{translate:-100%}
+}
 
-  .relay-seitenmenue-marke{
-    display:flex;align-items:center;gap:.5rem;flex:0 0 auto;min-height:44px;margin-bottom:.4rem;
-    padding:.25rem .4rem;border:0;background:none;color:var(--ink);
-    font-weight:600;font-size:1.1rem;text-align:left;
-  }
-  .relay-seitenmenue-marke svg{margin-left:auto;flex:0 0 auto;color:var(--muted)}
-  .relay-seitenmenue .relay-nav{flex-direction:column;flex:0 0 auto}
-  .relay-seitenmenue .nav-link{gap:.75rem;min-height:44px;padding:.4rem .6rem;text-align:left}
-  .relay-seitenmenue .nav-link img{width:22px;height:22px}
-  .relay-seitenmenue #editor-toggle .relay-nav-text{max-width:none;min-width:0}
-  .relay-seitenmenue .view-badge{position:static;margin-left:auto;box-shadow:none}
+.relay-seitenmenue-marke{
+  display:flex;align-items:center;gap:.5rem;flex:0 0 auto;min-height:44px;margin-bottom:.4rem;
+  padding:.25rem .4rem;border:0;background:none;color:var(--ink);
+  font-weight:600;font-size:1.1rem;text-align:left;
+}
+.relay-seitenmenue-marke svg{margin-left:auto;flex:0 0 auto;color:var(--muted)}
+/* "Neu": die Eintraege stehen offen da */
+.relay-seitenmenue-titel{padding:.2rem .6rem .3rem;color:var(--muted);font-size:.8rem;font-weight:600}
+.relay-seitenmenue-neu{flex:0 0 auto;margin-top:.6rem;padding-top:.6rem;border-top:1px solid var(--line)}
+.relay-seitenmenue-neu .menu-item.menu-item-ico{gap:.75rem;min-height:44px;padding:.4rem .6rem;font-size:1rem}
+.relay-seitenmenue-neu img{width:22px;height:22px}
 
-  /* "Neu": die Eintraege stehen offen da, ohne Knopf und Ausklapp-Kasten */
-  .relay-seitenmenue-titel{
-    display:block;padding:.2rem .6rem .3rem;color:var(--muted);font-size:.8rem;font-weight:600;
-  }
-  .relay-seitenmenue #neu-menue{
-    flex:0 0 auto;margin-top:.6rem;padding-top:.6rem;border-top:1px solid var(--line);
-  }
-  .relay-seitenmenue #app-menu-btn,
-  .relay-seitenmenue #app-panel .dropdown-header,
-  .relay-seitenmenue #app-panel .menu-sep{display:none !important}
-  /* !important: closeMenus() setzt hidden, und Bootstraps [hidden] traegt es auch */
-  .relay-seitenmenue #app-panel{
-    display:flex !important;position:static;min-width:0;padding:0;border:0;box-shadow:none;background:none;
-  }
-  .relay-seitenmenue #app-panel .menu-item{gap:.75rem;min-height:44px;padding:.4rem .6rem;font-size:1rem}
-  .relay-seitenmenue #app-panel img{width:22px;height:22px}
-
-  /* Profil: dasselbe Menue wie breit (Mechanik in js/core/dialogs.js), nur als
-     Schublade am rechten Rand */
-  .profil-menu .profil-panel{
-    position:fixed;inset:0 0 0 auto;z-index:1101;width:min(20rem,88vw);max-height:none;
-    overscroll-behavior:contain;border:0;border-radius:0;box-shadow:var(--bs-box-shadow-lg);
-    padding:calc(.35rem + env(safe-area-inset-top)) calc(.6rem + env(safe-area-inset-right)) calc(.75rem + env(safe-area-inset-bottom)) .6rem;
-    transition:translate .18s ease,display .18s allow-discrete;
-  }
-  .profil-menu .profil-panel[hidden]{translate:100%}
-  @starting-style{.profil-menu .profil-panel:not([hidden]){translate:100%}}
-  .profil-panel .menu-item{min-height:44px;font-size:1rem}
-  .profil-panel button.menu-item:not(.notif-item),.profil-panel a.menu-item{align-content:center}
-  .profil-kopf{padding-inline:.4rem .2rem}
-  .profil-zu{
-    display:grid;place-items:center;flex:0 0 auto;align-self:flex-start;width:44px;height:44px;
-    margin:-.35rem -.2rem 0 auto;border:0;background:none;color:var(--muted);
-  }
-  .profil-zu,.relay-seitenmenue-marke{border-radius:var(--bs-border-radius)}
-  .profil-zu:focus-visible,.relay-seitenmenue-marke:focus-visible,.relay-kopf .navbar-brand:focus-visible{
-    outline:none;border-radius:var(--bs-border-radius);box-shadow:0 0 0 .2rem rgba(var(--bs-primary-rgb),.25);
-  }
-  /* bis das Skript "Neu" umgehaengt hat, soll es oben nicht aufblitzen */
-  .relay-kopf-ende > #neu-menue{display:none}
+/* Profil: ein Menue (Mechanik in js/core/dialogs.js), gezeichnet als Schublade
+   am rechten Rand */
+.profil-menu .profil-panel{
+  overflow-y:auto;position:fixed;inset:0 0 0 auto;z-index:1101;width:min(20rem,88vw);max-height:none;
+  overscroll-behavior:contain;border:0;border-radius:0;box-shadow:var(--bs-box-shadow-lg);
+  padding:calc(.35rem + env(safe-area-inset-top)) calc(.6rem + env(safe-area-inset-right)) calc(.75rem + env(safe-area-inset-bottom)) .6rem;
+  transition:translate .18s ease,display .18s allow-discrete;
+}
+.profil-menu .profil-panel[hidden]{translate:100%}
+@starting-style{.profil-menu .profil-panel:not([hidden]){translate:100%}}
+.profil-panel .menu-item{min-height:44px;font-size:1rem}
+.profil-panel button.menu-item:not(.notif-item),.profil-panel a.menu-item{align-content:center}
+.profil-zu{
+  display:grid;place-items:center;flex:0 0 auto;align-self:flex-start;width:44px;height:44px;
+  margin:-.35rem -.2rem 0 auto;border:0;background:none;color:var(--muted);
+}
+.profil-zu,.relay-seitenmenue-marke{border-radius:var(--bs-border-radius)}
+.profil-zu:focus-visible,.relay-seitenmenue-marke:focus-visible,.relay-kopf .navbar-brand:focus-visible{
+  outline:none;border-radius:var(--bs-border-radius);box-shadow:0 0 0 .2rem rgba(var(--bs-primary-rgb),.25);
 }
 @media (prefers-reduced-motion:reduce){
   .relay-seitenmenue,.relay-seitenmenue-grund,.profil-menu .profil-panel{transition:none}
@@ -228,14 +203,6 @@
 .avatar{border-radius:50%;object-fit:cover;display:block}
 .notif-badge{position:absolute;right:-5px;bottom:-3px;font-size:.6rem;pointer-events:none}
 
-/* Darf so lang werden, wie der Bildschirm unter der Kopfleiste hergibt
-   (Kopf ~3.1rem + Abstand + unten etwas Luft). Gerollt wird erst, wenn das
-   Fenster wirklich zu niedrig ist — frueher schon ab 560px. dvh: auf dem
-   Telefon ohne die Adressleiste. */
-.profil-panel{
-  width:min(92vw,340px);overflow-y:auto;
-  max-height:calc(100vh - 4.5rem);max-height:calc(100dvh - 4.5rem);
-}
 .profil-kopf{display:flex;align-items:center;gap:.75rem;padding:.5rem .65rem .6rem}
 .profil-kopf .chat-av{--av:44px;--av-bg:var(--bs-body-bg);margin:4px}
 .profil-wer{min-width:0;display:flex;flex-direction:column;line-height:1.25}
@@ -428,7 +395,6 @@
   display:flex;flex-direction:column;gap:1px;
 }
 .menu-panel[hidden]{display:none}
-.menu-panel .dropdown-header{padding:.3rem .65rem .35rem;font-size:.78rem}
 .menu-item{
   display:block;width:100%;text-align:left;padding:.4rem .65rem;border:0;background:none;
   color:var(--ink);font:inherit;font-size:.92rem;border-radius:var(--bs-border-radius-sm);
@@ -2467,8 +2433,7 @@ body > .chat-toast{position:fixed;z-index:1080}
    Hier wird nur verdichtet. */
 @media (max-width:767.98px){
   /* --- Kopfleiste ------------------------------------------------------
-     Icon, Suche, Avatar — der Rest steckt im Seitenmenue (siehe dort). Der
-     Name weicht, die Suche bekommt den ganzen Platz dazwischen. */
+     Der Name der Instanz weicht, die Suche bekommt den ganzen Platz dazwischen. */
   .relay-kopf{padding-inline:.25rem}
   .relay-kopf .navbar-brand{margin-right:0 !important}
   .relay-kopf-ende{flex:1 1 auto;min-width:0}
@@ -2701,27 +2666,24 @@ body > .chat-toast{position:fixed;z-index:1080}
 }
 /* Media ist eine eigene Welt: Relays Kopf- und Fusszeile sind weg, solange
    sie offen ist; zurueck geht es ueber das Relay-Icon (.mt-raus) im Media-Kopf */
-body[data-ansicht="media"] > .relay-kopf,
 body[data-ansicht="media"] > .relay-fuss{display:none}
 body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
-/* Schmal oeffnet das Icon im Media-Kopf das Seitenmenue. Das liegt IN der
-   Kopfleiste — die gibt darum nur ihre Flaeche auf, statt zu verschwinden. */
-@media (max-width:991.98px){
-  body[data-ansicht="media"] > .relay-kopf,
-  body[data-ansicht="media"] > .relay-kopf > .container-fluid{display:contents}
-  body[data-ansicht="media"] > .relay-kopf .navbar-brand,
-  body[data-ansicht="media"] > .relay-kopf .relay-kopf-ende{display:none !important}
-  body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
-    display:block;position:absolute;top:1px;right:1px;width:11px;height:11px;border-radius:50%;
-    background:var(--bs-danger);box-shadow:0 0 0 2px #0f171e;
-  }
-  /* Aus Media geoeffnet ist es immer dunkel (data-bs-theme setzt
-     seitenmenue.js). --ink & Co. sind am :root schon aufgeloest, darum hier neu */
-  .relay-seitenmenue[data-bs-theme=dark]{
-    --bs-body-bg:#17212b;--bs-secondary-bg:#22303c;--bs-tertiary-bg:#22303c;--bs-border-color:#2c3b48;
-    --ink:var(--bs-body-color);--muted:var(--bs-secondary-color);--line:var(--bs-border-color);
-    color:var(--bs-body-color);
-  }
+/* Das Icon im Media-Kopf oeffnet das Seitenmenue. Das liegt IN der Kopfleiste
+   — die gibt darum nur ihre Flaeche auf, statt zu verschwinden. */
+body[data-ansicht="media"] > .relay-kopf,
+body[data-ansicht="media"] > .relay-kopf > .container-fluid{display:contents}
+body[data-ansicht="media"] > .relay-kopf .navbar-brand,
+body[data-ansicht="media"] > .relay-kopf .relay-kopf-ende{display:none !important}
+body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
+  display:block;position:absolute;top:1px;right:1px;width:11px;height:11px;border-radius:50%;
+  background:var(--bs-danger);box-shadow:0 0 0 2px #0f171e;
+}
+/* Aus Media geoeffnet ist es immer dunkel (data-bs-theme setzt
+   seitenmenue.js). --ink & Co. sind am :root schon aufgeloest, darum hier neu */
+.relay-seitenmenue[data-bs-theme=dark]{
+  --bs-body-bg:#17212b;--bs-secondary-bg:#22303c;--bs-tertiary-bg:#22303c;--bs-border-color:#2c3b48;
+  --ink:var(--bs-body-color);--muted:var(--bs-secondary-color);--line:var(--bs-border-color);
+  color:var(--bs-body-color);
 }
 /* Media rollt in sich selbst (mit OverlayScrollbars, js/media/media.js),
    <main> steht still — so gehoert die Leiste zur dunklen Flaeche */
@@ -3256,7 +3218,6 @@ body[data-ansicht="media"].relay-seite{grid-template-rows:minmax(0,1fr)}
 .relay-kopf{padding-top:calc(.35rem + env(safe-area-inset-top))}
 .mt-kopf{padding-top:calc(.55rem + env(safe-area-inset-top))}
 .mt-player-kopf{padding-top:calc(1rem + env(safe-area-inset-top))}
-.profil-panel{max-height:calc(100dvh - 4.5rem - env(safe-area-inset-top))}
 @media (max-width:767.98px){
   .relay-suche-treffer{top:calc(3.2rem + env(safe-area-inset-top))}
   /* Formatfuellende Dialoge (die Blaetter kommen von unten und reichen nicht hin) */

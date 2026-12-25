@@ -11,7 +11,7 @@
 const { test, expect } = require("@playwright/test");
 const {
   loginAsAdmin, login, logout, createUser, uniqueName,
-  createNote, shareFile, waitAppReady, deleteFile,
+  createNote, shareFile, waitAppReady, deleteFile, oeffneMenue,
 } = require("./helpers/relay");
 
 const netz = (page) => page.locator("#note-netz");
@@ -22,7 +22,7 @@ const raus = (page) => page.locator(".netz-raus:not(.netz-tot) .netz-label");
 // Notiz anlegen, die per @ auf die genannten Titel verweist.
 async function notizMitVerweisen(page, titel, ziele = []) {
   await waitAppReady(page);
-  await page.click("#app-menu-btn");
+  await oeffneMenue(page);
   await page.click("#app-panel .note-new");
   await expect(page.locator("#dlg-note")).toBeVisible();
   await page.click(".CodeMirror");

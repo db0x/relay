@@ -8,7 +8,7 @@
 const { test, expect } = require("@playwright/test");
 const {
   loginAsAdmin, login, logout, createUser, uniqueName,
-  createNote, uploadFile, shareFile, waitAppReady, expectStatus,
+  createNote, uploadFile, shareFile, waitAppReady, expectStatus, oeffneMenue,
 } = require("./helpers/relay");
 
 // CodeMirror ersetzt die Textarea -> Inhalt ueber die Editor-Instanz lesen
@@ -18,7 +18,7 @@ const editorText = (page) => page.evaluate(
 // Neue Notiz im Editor oeffnen (ohne zu speichern) und den Rumpf tippen.
 async function neueNotizTippen(page, text) {
   await waitAppReady(page);
-  await page.click("#app-menu-btn");
+  await oeffneMenue(page);
   await page.click("#app-panel .note-new");
   await expect(page.locator("#dlg-note")).toBeVisible();
   await page.click(".CodeMirror");
@@ -148,7 +148,7 @@ test.describe("Hover-Kaertchen an einem Verweis", () => {
   // Notiz anlegen, die per @ auf `suchwort` verweist, und sie lesend oeffnen.
   async function notizMitVerweis(page, titel, suchwort) {
     await waitAppReady(page);
-    await page.click("#app-menu-btn");
+    await oeffneMenue(page);
     await page.click("#app-panel .note-new");
     await expect(page.locator("#dlg-note")).toBeVisible();
     await page.click(".CodeMirror");

@@ -15,7 +15,7 @@
 const { test, expect } = require("@playwright/test");
 const {
   ADMIN, login, logout, loginAsAdmin, createUser, uniqueName, waitAppReady, uploadFile, fileRow,
-  openMenuDialog, createNote, openNote,
+  openMenuDialog, createNote, openNote, oeffneMenue, zeigeAnsicht,
 } = require("./helpers/relay");
 const { BASE_URL } = require("./test-env");
 
@@ -64,7 +64,7 @@ test.describe("PDFs in der Voltage-Runtime", () => {
     ]);
     // ... und die Dokument-Ansicht ist NICHT aufgegangen
     await expect(page.locator("#editor-win")).toBeHidden();
-    await expect(page.locator("#editor-toggle")).toBeHidden();
+    await expect(page.locator("#editor-toggle")).toHaveAttribute("hidden", "");
     expect(page.url()).not.toContain("/edit/");
   });
 
@@ -195,7 +195,7 @@ test.describe("Dokument-Ansicht", () => {
       // Ohne Dokument ist die Ansicht nicht zu sehen und ihr Knopf weg —
       // es gaebe nichts zurueckzuholen.
       await expect(page.locator("#editor-win")).toBeHidden();
-      await expect(page.locator("#editor-toggle")).toBeHidden();
+      await expect(page.locator("#editor-toggle")).toHaveAttribute("hidden", "");
 
       const vorher = page.url();
       await fileRow(page, name).locator("a.fname").click();
@@ -208,7 +208,7 @@ test.describe("Dokument-Ansicht", () => {
       await expect(page.locator("#page")).toBeHidden();
       await expect(page.locator("#editor-win-title")).toHaveText(name);
       // Jetzt gibt es etwas zurueckzuholen
-      await expect(page.locator("#editor-toggle")).toBeVisible();
+      await expect(page.locator("#editor-toggle")).not.toHaveAttribute("hidden");
       // Der iframe zeigt auf die unveraenderte Editor-Seite
       await expect(page.locator("#editor-win-frame"))
         .toHaveAttribute("src", new RegExp(`/edit/${ADMIN.username}/${name}$`));
@@ -237,7 +237,7 @@ test.describe("Dokument-Ansicht", () => {
     await expect(page.locator("#editor-toggle")).toHaveAttribute("title", name);
     await expect(page.locator("#editor-toggle-text")).toHaveText(name);
     // ... und es laedt auch wirklich
-    expect(await symbol.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect.poll(() => symbol.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
 
     // nach dem Schliessen zurueck auf neutral, damit beim naechsten Oeffnen
     // nicht kurz das Symbol des VORIGEN Dokuments steht
@@ -265,7 +265,7 @@ test.describe("Dokument-Ansicht", () => {
     // about:blank statt der Editor-Adresse: sonst liefe die Sitzung weiter
     await expect(page.locator("#editor-win-frame")).toHaveAttribute("src", "about:blank");
     // und der Umschalter verschwindet wieder
-    await expect(page.locator("#editor-toggle")).toBeHidden();
+    await expect(page.locator("#editor-toggle")).toHaveAttribute("hidden", "");
   });
 
   test("eine andere Ansicht laesst das Dokument OFFEN, der Knopf holt es zurueck",
@@ -278,16 +278,16 @@ test.describe("Dokument-Ansicht", () => {
 
       const gerufen = [];
       page.on("request", (r) => { if (r.url().includes("/forcesave/")) gerufen.push(r.method()); });
-      await page.click("#page-toggle");
+      await zeigeAnsicht(page, "page");
 
       await expect(page.locator("#editor-win")).toBeHidden();
       await expect(page.locator("#page")).toBeVisible();
       expect(gerufen).toEqual([]);            // NICHT gespeichert — nichts endet
-      await expect(page.locator("#editor-toggle")).toBeVisible();
+      await expect(page.locator("#editor-toggle")).not.toHaveAttribute("hidden");
       await expect(page.locator("#editor-win-frame"))
         .toHaveAttribute("src", new RegExp(`/edit/${ADMIN.username}/${name}$`));
 
-      await page.click("#editor-toggle");
+      await zeigeAnsicht(page, "editor-win");
       await expect(page.locator("#editor-win")).toBeVisible();
     });
 
@@ -306,7 +306,7 @@ test.describe("Dokument-Ansicht", () => {
     ]);
     await expect(page.locator("#editor-win")).toBeHidden();
     await expect(page.locator("#page")).toBeVisible();
-    await expect(page.locator("#editor-toggle")).toBeHidden();
+    await expect(page.locator("#editor-toggle")).toHaveAttribute("hidden", "");
     await expect(page.locator("#editor-win-frame")).toHaveAttribute("src", "about:blank");
     expect(gerufen).toContain("POST");
     await tab.waitForLoadState("domcontentloaded").catch(() => {});
@@ -368,7 +368,7 @@ test.describe("Dokument-Ansicht", () => {
     await loginAsAdmin(page);
     await waitAppReady(page);
     const name = uniqueName("neu");
-    await page.click("#app-menu-btn");
+    await oeffneMenue(page);
     await page.click('#app-panel [data-create="docx"]');
     await expect(page.locator("#dlg-create")).toBeVisible();
     await page.fill("#dlg-create input[name=name]", name);
@@ -417,7 +417,7 @@ test.describe("Dokument-Ansicht", () => {
       await waitAppReady(page);
 
       const name = uniqueName("frischdoc");
-      await page.click("#app-menu-btn");
+      await oeffneMenue(page);
       await page.click('#app-panel [data-create="docx"]');
       await page.fill("#dlg-create input[name=name]", name);
       await Promise.all([page.waitForNavigation(), page.click("#dlg-create .dialog-submit")]);
@@ -440,7 +440,7 @@ test.describe("Dokument-Ansicht", () => {
     await loginAsAdmin(page);
     await waitAppReady(page);
     const name = uniqueName("normal");
-    await page.click("#app-menu-btn");
+    await oeffneMenue(page);
     await page.click('#app-panel [data-create="docx"]');
     await expect(page.locator("#dlg-create-ganzseitig")).toHaveValue("");
     await page.fill("#dlg-create input[name=name]", name);
@@ -620,7 +620,7 @@ test.describe("Dokumente in neuem Tab (Konto-Einstellung)", () => {
     // Relay bleibt, wo es war — keine eingebettete Ansicht daneben
     expect(page.url()).toBe(vorher);
     await expect(page.locator("#editor-win")).toBeHidden();
-    await expect(page.locator("#editor-toggle")).toBeHidden();
+    await expect(page.locator("#editor-toggle")).toHaveAttribute("hidden", "");
     await tab.close();
   });
 
@@ -628,7 +628,7 @@ test.describe("Dokumente in neuem Tab (Konto-Einstellung)", () => {
     const u = await eigenerNutzer(page);
     await neuerTab(page, true);
     const name = uniqueName("frisch");
-    await page.click("#app-menu-btn");
+    await oeffneMenue(page);
     await page.click('#app-panel [data-create="docx"]');
     await expect(page.locator("#dlg-create")).toBeVisible();
     await page.fill("#dlg-create-name", name);

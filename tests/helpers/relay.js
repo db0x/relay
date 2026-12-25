@@ -56,14 +56,20 @@ async function desktopAufraeumen(page) {
   await zeigeAnsicht(page, "page");
 }
 
-// Eine Ansicht ueber die Kopfleiste zeigen: "page" (Dateien), "board",
+// Das Seitenmenue links oeffnen: Ansichten und "Neu" (js/core/seitenmenue.js).
+// In Media sitzt das Relay-Icon im Kopf der Ansicht statt in der Kopfleiste.
+async function oeffneMenue(page) {
+  await page.locator("a.navbar-brand:visible, #media .mt-raus:visible").click();
+  await expect(page.locator("#seitenmenue")).toBeVisible();
+}
+
+// Eine Ansicht ueber das Seitenmenue zeigen: "page" (Dateien), "board",
 // "chat" oder "editor-win" (Dokument, nur solange eines offen ist).
 async function zeigeAnsicht(page, id) {
   await waitAppReady(page);
   const knopf = page.locator(`.relay-nav [data-ansicht="${id}"]`);
   if ((await knopf.getAttribute("aria-current")) !== "page") {
-    // unter 992px liegen die Knoepfe im Seitenmenue hinter dem Relay-Icon
-    if (!(await knopf.isVisible())) await page.click("a.navbar-brand");
+    await oeffneMenue(page);
     await knopf.click();
   }
   await expect(page.locator(`#${id}`)).toBeVisible();
@@ -117,8 +123,7 @@ async function uploadFile(page, filename, content = "Relay E2E") {
 // openApp(page, '[data-create="docx"]') bzw. openApp(page, ".note-new").
 async function openApp(page, itemSelector) {
   await waitAppReady(page);
-  await page.click("#app-menu-btn");
-  await expect(page.locator("#app-panel")).toBeVisible();
+  await oeffneMenue(page);
   await page.click(`#app-panel ${itemSelector}`);
 }
 
@@ -286,7 +291,7 @@ module.exports = {
   login,
   loginAsAdmin,
   desktopAufraeumen,
-  zeigeAnsicht,
+  zeigeAnsicht, oeffneMenue,
   logout,
   openMenuDialog,
   openApp,

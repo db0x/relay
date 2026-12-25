@@ -4,7 +4,7 @@ const { test, expect } = require("@playwright/test");
 const {
   loginAsAdmin, login, logout, createUser, uniqueName, uploadFile,
   fileRow, shareFile, unshareFile, deleteFile, waitAppReady, expectFlash,
-  csrfToken,
+  csrfToken, zeigeAnsicht,
 } = require("./helpers/relay");
 const { BASE_URL } = require("./test-env");
 
@@ -112,7 +112,7 @@ test.describe("Benachrichtigungen", () => {
     await shareTo(page, filename, recipient.username);
     const { ctx, page: rec } = await asRecipient(browser);
 
-    await rec.click("#board-toggle");
+    await zeigeAnsicht(rec, "board");
     await expect(rec.locator("#page")).toBeHidden();
 
     await rec.click("#notif-btn");

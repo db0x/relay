@@ -7,10 +7,11 @@
 <section class="ansicht ansicht-media" id="media" data-ansicht-name="<%= t("nav.media") %>" data-bs-theme="dark" hidden>
   <div class="mt-kopf">
     <%# Solange Media offen ist, sind Relays Kopf- und Fusszeile weg — das
-        Relay-Icon sitzt darum auch hier: breit fuehrt es zu den Dateien,
-        unter 992px oeffnet es das Seitenmenue (js/core/seitenmenue.js). Fuer
-        den spaeteren Kiosk-Betrieb entfaellt es (data-kiosk am <html>). %>
-    <button type="button" class="mt-raus" data-ansicht="page" data-tip="<%= t("nav.home") %>" aria-label="<%= t("nav.home") %>">
+        Relay-Icon sitzt darum auch hier: es oeffnet dasselbe
+        Seitenmenue (js/core/seitenmenue.js). Fuer den spaeteren Kiosk-Betrieb
+        entfaellt es (data-kiosk am <html>). %>
+    <button type="button" class="mt-raus" aria-expanded="false" aria-controls="seitenmenue"
+            data-tip="<%= t("nav.menuOpen") %>" aria-label="<%= t("nav.menuOpen") %>">
       <img src="<%= base %>/static/img/relay.svg" alt="" width="24" height="24">
       <i class="relay-kopf-punkt" aria-hidden="true"></i>
     </button>

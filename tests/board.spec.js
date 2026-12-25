@@ -51,7 +51,7 @@ test.describe("Notiz-Board", () => {
     await expect(page.locator(BOARD)).toBeHidden();
     await expect(page.locator("#page")).toBeVisible();
 
-    await page.click(TOGGLE);
+    await zeigeAnsicht(page, "board");
     await expect(page.locator(BOARD)).toBeVisible();
     await expect(page.locator("#page")).toBeHidden();
     await expect(page.locator(TOGGLE)).toHaveAttribute("aria-current", "page");
@@ -59,7 +59,7 @@ test.describe("Notiz-Board", () => {
     await expect(page.locator(".board-col")).toHaveCount(3);
     await expect(page.locator(".board-col-title")).toHaveText(["Offen", "In Arbeit", "Erledigt"]);
 
-    await page.click("#page-toggle");
+    await zeigeAnsicht(page, "page");
     await expect(page.locator(BOARD)).toBeHidden();
     await expect(page.locator(TOGGLE)).not.toHaveAttribute("aria-current", "page");
   });

@@ -1,14 +1,13 @@
-// Kopfleiste: Logo, Ansichten (Dateien | Board | Chat | Dokument), Suche,
-// "+ Neu" und das Profilmenue.
+// Kopfleiste: Relay-Icon mit Namen, Suche, Avatar. Hinter dem Icon liegt links
+// das Seitenmenue mit den Ansichten (Dateien | Board | Media | Chat | Dokument)
+// und "Neu", hinter dem Avatar rechts das Profil (js/core/seitenmenue.js).
 //
-// Relay hat keine Fenster mehr. Zwischen Kopf- und Fusszeile ist immer genau
-// EINE Ansicht zu sehen (js/core/ansichten.js); gestartet wird immer in den
-// Dateien. "+ Neu" traegt dieselben Haken wie frueher das Anwendungs-Menue
-// (data-create bzw. .note-new) und laeuft ueber deren Handler.
+// Zwischen Kopf- und Fusszeile ist immer genau EINE Ansicht zu sehen
+// (js/core/ansichten.js); gestartet wird immer in den Dateien. "Neu" traegt
+// dieselben Haken wie frueher das Anwendungs-Menue (data-create bzw. .note-new).
 const { test, expect } = require("@playwright/test");
-const { loginAsAdmin, waitAppReady, uniqueName, createUser, logout, login } = require("./helpers/relay");
+const { loginAsAdmin, waitAppReady, zeigeAnsicht, oeffneMenue, uniqueName, createUser, logout, login } = require("./helpers/relay");
 
-const BTN = "#app-menu-btn";
 const PANEL = "#app-panel";
 
 test.describe("Kopfleiste", () => {
@@ -17,7 +16,8 @@ test.describe("Kopfleiste", () => {
     await waitAppReady(page);
   });
 
-  test("Logo und Name fuehren zur Uebersicht", async ({ page }) => {
+  test("das Icon ist der Menueknopf, als Link (Strg-Klick) fuehrt es zur Uebersicht", async ({ page }) => {
+    await expect(page.locator("a.navbar-brand")).toHaveAttribute("role", "button");
     await expect(page.locator("a.navbar-brand")).toHaveAttribute("href", /\/$/);
     await expect(page.locator("a.navbar-brand img")).toHaveCount(1);
   });
@@ -28,12 +28,11 @@ test.describe("Kopfleiste", () => {
     const sichtbar = await page.locator("#ansichten > .ansicht:visible").count();
     expect(sichtbar).toBe(1);
     // ohne offenes Dokument gibt es keinen Dokument-Knopf
-    await expect(page.locator("#editor-toggle")).toBeHidden();
+    await expect(page.locator("#editor-toggle")).toHaveAttribute("hidden", "");
   });
 
   test("die Knoepfe schalten die Ansicht, Alt+Ziffer ebenso", async ({ page }) => {
-    await page.click("#board-toggle");
-    await expect(page.locator("#board")).toBeVisible();
+    await zeigeAnsicht(page, "board");
     await expect(page.locator("#page")).toBeHidden();
     await expect(page.locator("body")).toHaveAttribute("data-ansicht", "board");
 
@@ -53,9 +52,8 @@ test.describe("„+ Neu“", () => {
 
   test("es bietet die drei Dokumentarten, Notiz und Textdatei an", async ({ page }) => {
     await expect(page.locator(PANEL)).toBeHidden();
-    await page.click(BTN);
+    await oeffneMenue(page);
     await expect(page.locator(PANEL)).toBeVisible();
-    await expect(page.locator(BTN)).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator(`${PANEL} .menu-item`))
       .toHaveText(["Textdokument", "Tabelle", "Präsentation", "Notiz", "Textdatei"]);
     // jedes mit Icon, und die Icons laden wirklich
@@ -64,20 +62,8 @@ test.describe("„+ Neu“", () => {
     expect(kaputt).toBe(0);
   });
 
-  test("es schliesst wie die uebrigen Menues", async ({ page }) => {
-    await page.click(BTN);
-    await expect(page.locator(PANEL)).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.locator(PANEL)).toBeHidden();
-
-    await page.click(BTN);
-    await expect(page.locator(PANEL)).toBeVisible();
-    await page.mouse.click(640, 640); // irgendwo daneben
-    await expect(page.locator(PANEL)).toBeHidden();
-  });
-
   test("„Tabelle“ oeffnet den Anlegen-Dialog und schliesst das Menue", async ({ page }) => {
-    await page.click(BTN);
+    await oeffneMenue(page);
     await page.click(`${PANEL} [data-create="xlsx"]`);
     await expect(page.locator("#dlg-create")).toBeVisible();
     await expect(page.locator("#dlg-create-title")).toHaveText("Neue Tabelle");
@@ -86,7 +72,7 @@ test.describe("„+ Neu“", () => {
   });
 
   test("„Notiz“ oeffnet den Notiz-Dialog und schliesst das Menue", async ({ page }) => {
-    await page.click(BTN);
+    await oeffneMenue(page);
     await page.click(`${PANEL} .note-new`);
     await expect(page.locator("#dlg-note")).toBeVisible();
     await expect(page.locator("#dlg-note-title")).toHaveText("Neue Notiz");
@@ -94,112 +80,75 @@ test.describe("„+ Neu“", () => {
   });
 });
 
-// Unter 992px (Bootstrap lg) bleiben oben nur Icon, Suche und Avatar; Ansichten
-// und "Neu" liegen im Seitenmenue hinter dem Icon (js/core/seitenmenue.js).
-test.describe("Seitenmenue", () => {
-  const MENUE = "#seitenmenue";
-  const ICON = "a.navbar-brand";
+// Beide Schubladen gibt es auf jeder Breite — Telefon wie Rechner
+for (const [name, width, height] of [["Telefon", 390, 780], ["Rechner", 1280, 720]]) {
+  test.describe(`Seitenmenues (${name})`, () => {
+    const MENUE = "#seitenmenue", ICON = "a.navbar-brand";
+    const PROFIL = "#notif-panel", AVATAR = "#notif-btn";
 
-  test.beforeEach(async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 780 });
-    await loginAsAdmin(page);
-    await waitAppReady(page);
-  });
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await loginAsAdmin(page);
+      await waitAppReady(page);
+    });
 
-  test("oben stehen Icon, Suche und Avatar, der Name erst ab 768px", async ({ page }) => {
-    for (const sel of [ICON, "#app-search", "#notif-btn"]) await expect(page.locator(sel)).toBeVisible();
-    for (const sel of [MENUE, "#page-toggle", "#board-toggle", BTN]) await expect(page.locator(sel)).toBeHidden();
-    await expect(page.locator(`${ICON} span`)).toBeHidden();
+    // [Aussenkante, oben, Hoehe] der ruhenden Schublade
+    const lage = (page, sel, rechts) => expect.poll(async () => {
+      const b = await page.locator(sel).boundingBox();
+      return b && [Math.round(rechts ? b.x + b.width : b.x), Math.round(b.y), Math.round(b.height)];
+    });
 
-    await page.setViewportSize({ width: 800, height: 780 });
-    await expect(page.locator(`${ICON} span`)).toBeVisible();
-    for (const sel of [MENUE, "#page-toggle", BTN]) await expect(page.locator(sel)).toBeHidden();
+    test("oben stehen nur Icon, Suche und Avatar", async ({ page }) => {
+      for (const sel of [ICON, "#app-search", AVATAR]) await expect(page.locator(sel)).toBeVisible();
+      for (const sel of [MENUE, PROFIL, "#page-toggle", PANEL]) await expect(page.locator(sel)).toBeHidden();
+      await expect(page.locator(`${ICON} span`)).toBeVisible({ visible: width >= 768 });
+    });
 
-    // breit genug: alles wieder in der Leiste, das Icon ist wieder ein Link
-    await page.setViewportSize({ width: 1100, height: 780 });
-    for (const sel of ["#page-toggle", "#board-toggle", BTN]) await expect(page.locator(sel)).toBeVisible();
-    await expect(page.locator(ICON)).not.toHaveAttribute("role", "button");
-    await page.click(BTN);
-    await expect(page.locator(PANEL)).toBeVisible();
-  });
-
-  test("das Icon oeffnet es, eine Wahl schaltet um und schliesst es", async ({ page }) => {
-    await page.click(ICON);
-    await expect(page.locator(MENUE)).toBeVisible();
-    await expect(page.locator(ICON)).toHaveAttribute("aria-expanded", "true");
-    await page.click(`${MENUE} .relay-seitenmenue-titel`); // daneben getippt: bleibt offen
-    await expect(page.locator(PANEL)).toBeVisible();
-    await page.click("#board-toggle");
-    await expect(page.locator("#board")).toBeVisible();
-    await expect(page.locator(MENUE)).toBeHidden();
-
-    await page.click(ICON);
-    await page.click(`${MENUE} .note-new`);
-    await expect(page.locator("#dlg-note")).toBeVisible();
-    await expect(page.locator(MENUE)).toBeHidden();
-  });
-
-  test("Escape, Klick daneben und das Kreuz schliessen es", async ({ page }) => {
-    const wege = [
-      () => page.keyboard.press("Escape"),
-      () => page.mouse.click(375, 500),
-      () => page.click("#seitenmenue-zu"),
-    ];
-    for (const schliessen of wege) {
+    test("links: das Icon oeffnet es, eine Wahl schaltet um und schliesst es", async ({ page }) => {
       await page.click(ICON);
+      await lage(page, MENUE).toEqual([0, 0, height]);
+      await expect(page.locator(ICON)).toHaveAttribute("aria-expanded", "true");
+      await page.click(`${MENUE} .relay-seitenmenue-titel`); // daneben getippt: bleibt offen
       await expect(page.locator(MENUE)).toBeVisible();
-      await schliessen();
+      await page.click("#board-toggle");
+      await expect(page.locator("#board")).toBeVisible();
       await expect(page.locator(MENUE)).toBeHidden();
-      await expect(page.locator(ICON)).toBeFocused();
-    }
-  });
-});
 
-// Das Profil ist schmal das Gegenstueck: dieselbe Schublade, von rechts.
-test.describe("Profil als Schublade", () => {
-  const PROFIL = "#notif-panel";
-  const AVATAR = "#notif-btn";
+      await page.click(ICON);
+      await page.click(`${MENUE} .note-new`);
+      await expect(page.locator("#dlg-note")).toBeVisible();
+      await expect(page.locator(MENUE)).toBeHidden();
+    });
 
-  test.beforeEach(async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 780 });
-    await loginAsAdmin(page);
-    await waitAppReady(page);
-  });
-
-  test("schmal fuellt es die Hoehe am rechten Rand, breit klappt es unter dem Avatar auf", async ({ page }) => {
-    await page.click(AVATAR);
-    await expect.poll(async () => {
-      const b = await page.locator(PROFIL).boundingBox();
-      return b && [Math.round(b.y), Math.round(b.height), Math.round(b.x + b.width)];
-    }).toEqual([0, 780, 390]);
-
-    await page.setViewportSize({ width: 1100, height: 780 });
-    await expect(page.locator(PROFIL)).toBeHidden();
-    await page.click(AVATAR);
-    await expect(page.locator(PROFIL)).toBeVisible();
-    await expect(page.locator("#profil-zu")).toBeHidden();
-    expect((await page.locator(PROFIL).boundingBox()).y).toBeGreaterThan(30);
-  });
-
-  test("Escape, Klick daneben und das Kreuz schliessen es, ein Eintrag auch", async ({ page }) => {
-    const wege = [
-      () => page.keyboard.press("Escape"),
-      () => page.mouse.click(15, 500),
-      () => page.click("#profil-zu"),
-    ];
-    for (const schliessen of wege) {
+    test("rechts: der Avatar oeffnet das Profil, ein Eintrag schliesst es", async ({ page }) => {
       await page.click(AVATAR);
-      await expect(page.locator(PROFIL)).toBeVisible();
-      await schliessen();
+      await lage(page, PROFIL, true).toEqual([width, 0, height]);
+      await page.click('[data-dialog="dlg-account"]');
+      await expect(page.locator("#dlg-account")).toBeVisible();
       await expect(page.locator(PROFIL)).toBeHidden();
-      await expect(page.locator(AVATAR)).toBeFocused();
+    });
+
+    for (const [seite, sel, knopf, kreuz, daneben] of [
+      ["links", MENUE, ICON, "#seitenmenue-zu", width - 15],
+      ["rechts", PROFIL, AVATAR, "#profil-zu", 15],
+    ]) {
+      test(`${seite}: Escape, Klick daneben und das Kreuz schliessen`, async ({ page }) => {
+        const wege = [
+          () => page.keyboard.press("Escape"),
+          () => page.mouse.click(daneben, 500),
+          () => page.click(kreuz),
+        ];
+        for (const schliessen of wege) {
+          await page.click(knopf);
+          await expect(page.locator(sel)).toBeVisible();
+          await schliessen();
+          await expect(page.locator(sel)).toBeHidden();
+          await expect(page.locator(knopf)).toBeFocused();
+        }
+      });
     }
-    await page.click(AVATAR);
-    await page.click('[data-dialog="dlg-account"]');
-    await expect(page.locator("#dlg-account")).toBeVisible();
-    await expect(page.locator(PROFIL)).toBeHidden();
   });
-});
+}
 
 test.describe("Darstellung (Profilmenue)", () => {
   test.beforeEach(async ({ page }) => {

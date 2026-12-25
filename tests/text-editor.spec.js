@@ -7,7 +7,7 @@ const fs = require("fs");
 const { test, expect } = require("@playwright/test");
 const {
   login, logout, loginAsAdmin, createUser, uniqueName, waitAppReady, uploadFile, fileRow,
-  shareFile, createNote,
+  shareFile, createNote, oeffneMenue,
 } = require("./helpers/relay");
 const { BASE_URL } = require("./test-env");
 
@@ -180,7 +180,7 @@ test.describe("Text-Editor", () => {
     for (const [eingabe, name] of [["config.json", "config.json"], ["merkzettel", "merkzettel.txt"]]) {
       await page.goto("/");
       await waitAppReady(page);
-      await page.click("#app-menu-btn");
+      await oeffneMenue(page);
       await page.click('#app-panel [data-create="txt"]');
       await expect(page.locator("#dlg-create-lang")).toBeHidden();
       await page.fill("#dlg-create-name", eingabe);

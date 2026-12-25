@@ -1,26 +1,21 @@
-<%# Die Kopfleiste: Navigation in Relay. Links Marke und die Ansichten
-    (Dateien | Board | Media | Chat | Dokument), rechts Suche, "Neu" und das Profil
-    (Avatar + Menue). Die Ansichten schaltet js/core/ansichten.js um — die Knoepfe
-    behalten ihre alten ids (page-toggle, board-toggle, ...), an denen andere
-    Module haengen (Zaehler am Chat-Knopf, Dokument-Knopf des Editors).
+<%# Die Kopfleiste: Relay-Icon mit Namen, Suche, Avatar. Alles andere liegt in
+    zwei Seitenmenues (js/core/seitenmenue.js): links hinter dem Icon die
+    Ansichten (Dateien | Board | Media | Chat | Dokument) und "Neu", rechts
+    hinter dem Avatar das Profil.
 
-    Unter 992px wandern Ansichten und "Neu" in das Seitenmenue (#seitenmenue),
-    das ein Klick auf das Icon oeffnet (js/core/seitenmenue.js).
-
-    Menues sind Relays eigene (.menu/.menu-btn/.menu-panel, js/core/dialogs.js):
-    Oeffnen, Escape und Klick daneben ohne Zusatzcode. Sie tragen Bootstraps
-    dropdown-menu-Anmutung (css/index.css). %>
+    Die Ansichten schaltet js/core/ansichten.js um — die Knoepfe behalten ihre
+    alten ids (page-toggle, board-toggle, ...), an denen andere Module haengen
+    (Zaehler am Chat-Knopf, Dokument-Knopf des Editors). %>
 <header class="relay-kopf navbar navbar-expand bg-body border-bottom">
   <div class="container-fluid gap-2 flex-nowrap">
     <a class="navbar-brand d-flex align-items-center gap-2 me-2" href="<%= base %>/"
-       data-tip="<%= t("nav.home") %>" aria-label="<%= appName %> – <%= t("nav.home") %>">
+       role="button" aria-expanded="false" aria-controls="seitenmenue"
+       data-tip="<%= t("nav.menuOpen") %>" aria-label="<%= t("nav.menuOpen") %>">
       <img src="<%= base %>/static/img/relay.svg" alt="" width="28" height="28">
       <span class="d-none d-md-inline relay-kopf-name"><%= appName %></span>
       <i class="relay-kopf-punkt" aria-hidden="true"></i>
     </a>
 
-    <%# Breit ist diese Huelle unsichtbar (display:contents), schmal die
-        Schublade links. "Neu" (#neu-menue) haengt seitenmenue.js dann hier an. %>
     <div class="relay-seitenmenue-grund" id="seitenmenue-grund"></div>
     <div class="relay-seitenmenue" id="seitenmenue">
     <button type="button" class="relay-seitenmenue-marke" id="seitenmenue-zu" aria-label="<%= t("nav.menuClose") %>">
@@ -58,6 +53,28 @@
         <span class="relay-nav-text" id="editor-toggle-text"><%= t("nav.document") %></span>
       </button>
     </nav>
+
+      <%# "Neu": dieselben Haken wie frueher im Anwendungs-Menue (data-create
+          bzw. .note-new) — js/files/create-file.js und js/notes/note-dialog.js
+          binden sie ohne Zusatzcode. %>
+      <div class="relay-seitenmenue-neu" id="app-panel" role="group" aria-labelledby="app-panel-titel">
+        <div class="relay-seitenmenue-titel" id="app-panel-titel"><%= t("new.button") %></div>
+        <button type="button" class="menu-item menu-item-ico" data-create="docx">
+          <img src="<%= base %>/static/img/docx.svg" alt="" width="20" height="20"><%= t("new.docx") %>
+        </button>
+        <button type="button" class="menu-item menu-item-ico" data-create="xlsx">
+          <img src="<%= base %>/static/img/xlsx.svg" alt="" width="20" height="20"><%= t("new.xlsx") %>
+        </button>
+        <button type="button" class="menu-item menu-item-ico" data-create="pptx">
+          <img src="<%= base %>/static/img/pptx.svg" alt="" width="20" height="20"><%= t("new.pptx") %>
+        </button>
+        <button type="button" class="menu-item menu-item-ico note-new">
+          <img src="<%= base %>/static/img/note.svg" alt="" width="20" height="20"><%= t("new.note") %>
+        </button>
+        <button type="button" class="menu-item menu-item-ico" data-create="txt">
+          <img src="<%= base %>/static/img/mimetypes/text-x-generic.svg" alt="" width="20" height="20"><%= t("new.txt") %>
+        </button>
+      </div>
     </div>
 
     <div class="relay-kopf-ende ms-auto d-flex align-items-center gap-2">
@@ -73,37 +90,6 @@
         <div class="relay-suche-treffer dropdown-menu show" id="app-search-out" hidden>
           <ul class="app-search-results" id="app-search-results" role="listbox" hidden></ul>
           <p class="app-search-empty" id="app-search-empty" hidden><%= t("search.empty") %></p>
-        </div>
-      </div>
-
-      <%# "Neu": dieselben Haken wie frueher im Anwendungs-Menue (data-create
-          bzw. .note-new) — js/files/create-file.js und js/notes/note-dialog.js
-          binden sie ohne Zusatzcode. %>
-      <div class="menu" id="neu-menue">
-        <div class="relay-seitenmenue-titel" aria-hidden="true"><%= t("new.button") %></div>
-        <button type="button" class="btn btn-primary btn-sm menu-btn d-flex align-items-center gap-1"
-                id="app-menu-btn" aria-haspopup="true" aria-expanded="false">
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>
-          <span><%= t("new.button") %></span>
-        </button>
-        <div class="menu-panel" id="app-panel" hidden>
-          <h6 class="dropdown-header">Euro-Office</h6>
-          <button type="button" class="menu-item menu-item-ico" data-create="docx">
-            <img src="<%= base %>/static/img/docx.svg" alt="" width="20" height="20"><%= t("new.docx") %>
-          </button>
-          <button type="button" class="menu-item menu-item-ico" data-create="xlsx">
-            <img src="<%= base %>/static/img/xlsx.svg" alt="" width="20" height="20"><%= t("new.xlsx") %>
-          </button>
-          <button type="button" class="menu-item menu-item-ico" data-create="pptx">
-            <img src="<%= base %>/static/img/pptx.svg" alt="" width="20" height="20"><%= t("new.pptx") %>
-          </button>
-          <div class="menu-sep" role="separator"></div>
-          <button type="button" class="menu-item menu-item-ico note-new">
-            <img src="<%= base %>/static/img/note.svg" alt="" width="20" height="20"><%= t("new.note") %>
-          </button>
-          <button type="button" class="menu-item menu-item-ico" data-create="txt">
-            <img src="<%= base %>/static/img/mimetypes/text-x-generic.svg" alt="" width="20" height="20"><%= t("new.txt") %>
-          </button>
         </div>
       </div>
 
@@ -132,8 +118,6 @@
           </span>
         </button>
 
-        <%# Unter 992px kommt das Profil als Schublade von rechts, das Gegenstueck
-            zum Seitenmenue links (index.css, js/core/seitenmenue.js) %>
         <div class="relay-seitenmenue-grund" id="profil-grund"></div>
         <div class="menu-panel profil-panel notif-panel" id="notif-panel" hidden>
           <div class="profil-kopf">

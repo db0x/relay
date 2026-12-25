@@ -67,7 +67,6 @@
   "maint.title": "Backup running",
   "maint.heading": "Backup in progress …",
   "maint.text": "An admin is backing up documents and the database. This usually only takes a moment — this page reloads automatically.",
-  "nav.home": "Go to overview",
   "nav.views": "Views",
   "nav.files": "Files",
   "nav.board": "Board",

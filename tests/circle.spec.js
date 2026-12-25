@@ -152,7 +152,7 @@ test.describe("circle: Chat-Ansicht", () => {
       await expect(A.page.locator(".chat-msg-mine .chat-haken-read")).toHaveCount(1);
 
       // Anna wechselt in die Dateien; Bens Antwort darf NICHT als gelesen gelten
-      await A.page.click("#page-toggle");
+      await zeigeAnsicht(A.page, "page");
       await expect(A.page.locator("#chat")).toBeHidden();
       await schreiben(B.page, "Hallo Anna");
       await expect(zaehler(A.page)).toHaveText("1");
@@ -163,9 +163,9 @@ test.describe("circle: Chat-Ansicht", () => {
       await expect(B.page.locator(".chat-msg-mine .chat-haken-read")).toHaveCount(0);
 
       // zurueck in den Chat = hinsehen
-      await A.page.click("#chat-toggle");
+      await zeigeAnsicht(A.page, "chat");
       await expect(A.page.locator(".chat-msg-theirs .chat-text").last()).toHaveText("Hallo Anna");
-      await expect(zaehler(A.page)).toBeHidden();
+      await expect(zaehler(A.page)).toHaveAttribute("hidden", "");
       await expect(B.page.locator(".chat-msg-mine .chat-haken-read")).toHaveCount(1);
 
       // Beide sehen denselben Sicherheitscode
