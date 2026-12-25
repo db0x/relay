@@ -4,6 +4,7 @@
 import { BASE_URL } from "./core/base.js";
 import { initAnsichten, ansicht } from "./core/ansichten.js";
 import { initSeitenmenue } from "./core/seitenmenue.js";
+import { initRollleiste } from "./core/rollleiste.js";
 import { initStatus } from "./core/status.js";
 import { initDialogCore } from "./core/dialogs.js";
 import { initTooltips } from "./core/tooltips.js";
@@ -72,6 +73,7 @@ initAudioView();
 // startet immer in den Dateien.
 initMedia();
 initMediaZuordnen();
+initRollleiste();
 initAnsichten();
 initSeitenmenue();
 initStatus();

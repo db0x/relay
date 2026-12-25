@@ -43,6 +43,7 @@
   grid-template-columns:minmax(0,1fr); /* nichts darf die Seite verbreitern */
   background:var(--bs-tertiary-bg);
 }
+.relay-mitte{position:relative;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
 .relay-ansichten{
   min-height:0;overflow:auto;overscroll-behavior:contain;
   padding:1rem clamp(.75rem,2.5vw,2rem);
@@ -2689,12 +2690,20 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
    <main> steht still — so gehoert die Leiste zur dunklen Flaeche */
 .relay-ansichten:has(> .ansicht-media:not([hidden])){overflow:hidden}
 .ansicht-media:not([hidden]){height:100%;overflow-y:auto;overflow-x:hidden}
-.os-scrollbar.os-theme-media{ /* doppelte Klasse: das Bibliotheks-CSS kommt NACH index.css */
+/* Bildlaufleiste (js/core/rollleiste.js): os-theme-relay fuer Dateien und
+   Board, os-theme-media hell auf dunkel. Doppelte Klasse, weil das CSS der
+   Bibliothek NACH index.css kommt. */
+.os-scrollbar.os-theme-relay,.os-scrollbar.os-theme-media{
   --os-size:12px;--os-padding-perpendicular:3px;--os-padding-axis:24px; /* oben und unten Luft */
   --os-track-border-radius:10px;--os-handle-border-radius:10px;--os-handle-interactive-area-offset:4px;
-  --os-handle-bg:rgba(255,255,255,.28);--os-handle-bg-hover:rgba(255,255,255,.5);--os-handle-bg-active:rgba(255,255,255,.62);
   --os-handle-perpendicular-size:60%;--os-handle-perpendicular-size-hover:100%;--os-handle-perpendicular-size-active:100%;
   --os-handle-min-size:44px;box-sizing:border-box;z-index:7;
+}
+.os-scrollbar.os-theme-relay{
+  --os-handle-bg:rgba(var(--bs-body-color-rgb),.28);--os-handle-bg-hover:rgba(var(--bs-body-color-rgb),.5);--os-handle-bg-active:rgba(var(--bs-body-color-rgb),.62);
+}
+.os-scrollbar.os-theme-media{
+  --os-handle-bg:rgba(255,255,255,.28);--os-handle-bg-hover:rgba(255,255,255,.5);--os-handle-bg-active:rgba(255,255,255,.62);
 }
 /* erst unter der Kopfzeile anfangen (Hoehe misst js/media/media.js) */
 #media > .os-scrollbar-vertical{top:var(--mt-kopf-hoehe,0px)}

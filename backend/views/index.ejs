@@ -5,6 +5,8 @@
 <body class="relay-seite">
 <%- include('partials/note-icon-symbol') %>
 <%- include('partials/topbar') %>
+<%# Huelle: traegt die Bildlaufleiste von <main> (js/core/rollleiste.js) %>
+<div class="relay-mitte">
 <main class="relay-ansichten" id="ansichten">
 <%- include('partials/file-list') %>
 <%- include('partials/board') %>
@@ -12,6 +14,7 @@
 <% if (locals.circleAn) { %><%- include('partials/chat') %><% } %>
 <%- include('partials/editor-window') %>
 </main>
+</div>
 <%- include('partials/statusbar') %>
 <%- include('partials/flash-tray') %>
 <%- include('partials/row-dialogs') %>

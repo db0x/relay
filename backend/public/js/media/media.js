@@ -20,6 +20,7 @@
 import { BASE_URL, schreibKopf } from "../core/base.js";
 import { zeige } from "../core/ansichten.js";
 import { closeMenus } from "../core/dialogs.js";
+import { rollleiste } from "../core/rollleiste.js";
 import { t, LOC } from "../core/i18n.js";
 
 var daten = null;          // Antwort von /mediathek/katalog
@@ -491,12 +492,8 @@ function rollbereich() {
 }
 
 function leisteAnbringen(sec) {
-  var g = window.OverlayScrollbarsGlobal;
-  if (!g) return;   // ohne Bibliothek bleibt die native Leiste — funktioniert trotzdem
-  leiste = g.OverlayScrollbars(sec, {
-    overflow: { x: "hidden" },
-    scrollbars: { theme: "os-theme-media", autoHide: "move", autoHideDelay: 900, clickScroll: true },
-  });
+  leiste = rollleiste(sec, "os-theme-media");
+  if (!leiste) return;
   // Die Leiste beginnt unter der Kopfzeile (index.css). Deren Hoehe haengt an
   // Breite und Kamera-Aussparung, darum gemessen statt fest eingetragen.
   var kopf = sec.querySelector(".mt-kopf");
