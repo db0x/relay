@@ -23,7 +23,6 @@ import * as fcm from './fcm.js';
 
 /** At most this many devices per account; the oldest goes first. */
 export const MAX_DEVICES = 10;
-const TTL = 24 * 3600;          // the push service keeps a note this long for a device that is off
 const TIMEOUT_MS = 10_000;
 
 // The server only ever sends to the push services of the browsers - never to
@@ -218,7 +217,10 @@ async function notifyApp(key, user, note) {
   await Promise.all(list.map(async (d) => {
     if (d.stamp !== stamp) { gone.push(d.token); return; }
     const collapse = note.c ? crypto.createHash('sha256').update(String(note.c)).digest('base64url').slice(0, 32) : undefined;
-    if (await fcm.send(d.token, { c: note.c, s: note.s, h: note.h }, { collapse }) === 'gone') gone.push(d.token);
+    const result = await fcm.send(d.token, { c: note.c, s: note.s, h: note.h }, { collapse });
+    // Whether Google took it: the only trace if a note does not show up on a phone.
+    console.log(`FCM: ${key}, chat ${String(note.c).slice(0, 4)} #${note.s}: ${result}`);
+    if (result === 'gone') gone.push(d.token);
   }));
   for (const t of gone) unsubscribeFcm(key, t);
 }
@@ -238,7 +240,7 @@ async function notifyWeb(key, user, note) {
           authorization: authorization(s.endpoint),
           'content-encoding': 'aes128gcm',
           'content-type': 'application/octet-stream',
-          ttl: String(TTL),
+          ttl: String(fcm.TTL),
           urgency: 'high',
           // One note per chat waits at the push service - a newer one replaces it.
           ...(note.c ? { topic: crypto.createHash('sha256').update(String(note.c)).digest('base64url').slice(0, 32) } : {})
@@ -269,17 +271,27 @@ let fetched = () => {};
 export function onFetched(fn) { fetched = fn; }
 
 /**
+ * GET api/push/unread - everything unread, for the app: only the newest note
+ * of a chat waits at Google while a phone is offline, so the app asks for
+ * all of it. Fetching counts as delivered here too.
+ *
  * GET api/push/msg?c=<chat>&s=<seq> - the one message a note points to, for
  * the service worker and the app (no WebSocket then): still the encrypted
  * envelope, only for members, with the session's cookie like every other
  * request. Fetching it counts as delivered.
  */
 export function handlePushApi(req, res, urlPath) {
-  if (urlPath !== '/api/push/msg') return false;
+  if (urlPath !== '/api/push/msg' && urlPath !== '/api/push/unread') return false;
   const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
   const s = identify(req);
   if (!s) { json(401, { error: 'session' }); return true; }
   if (req.method !== 'GET') { json(405, { error: 'method' }); return true; }
+  if (urlPath === '/api/push/unread') {
+    const list = getUser(s.user)?.dnd ? [] : chats.unreadEntries(s.user);
+    json(200, { messages: list.map(({ chat, entry: e }) => ({ chat, seq: e.seq, at: e.at, from: getUser(e.from)?.handle || null, env: e.env })) });
+    for (const { chat, entry } of list) { try { fetched(s.user, chat, entry.seq); } catch (x) { console.error(x.message); } }
+    return true;
+  }
   const url = new URL(req.url, 'http://x');
   const seq = Number(url.searchParams.get('s'));
   try {

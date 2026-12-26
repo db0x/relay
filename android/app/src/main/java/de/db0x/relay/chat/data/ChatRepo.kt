@@ -20,6 +20,8 @@ import de.db0x.relay.chat.net.AppVersion
 import de.db0x.relay.chat.net.LoginResult
 import de.db0x.relay.chat.net.RelayApi
 import de.db0x.relay.chat.net.SessionLost
+import de.db0x.relay.chat.push.CatchUp
+import de.db0x.relay.chat.push.News
 import de.db0x.relay.chat.push.Notifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +35,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -52,6 +57,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.io.IOException
 import java.security.SecureRandom
 
 data class ChatState(
@@ -330,6 +336,8 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         }
         setMembers(members)
         store.chats = chats
+        // Wer die App vor sich hat, sieht in der Liste, was es Neues gibt
+        if (foreground) for (c in chats) c.last?.let { store.report(c.id, it.seq) }
         scope.launch {
             // Klappt die Frage nicht, bleibt der letzte Stand stehen
             runCatching { api.newerVersion() }.onSuccess { v -> _state.update { it.copy(update = v) } }
@@ -392,6 +400,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
             // Hinten und FCM da: die Benachrichtigung kommt ueber FCM (doppelte faengt der Notifier ab).
             val visible = foreground && openChat == id
             if (!visible) showNotification(id, entry, text)
+            store.report(id, entry.seq)
         }
     }
 
@@ -695,33 +704,50 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         val chat = s.chats[id] ?: return
         val from = s.member(e.from)
         notifier.show(
-            chat = id, seq = e.seq, at = e.at,
+            chat = id,
             title = chatTitle(context, chat, s.me?.handle, s.members),
             group = chat.isGroup,
-            senderHandle = e.from ?: "", senderName = from?.name ?: context.getString(R.string.chat_formerMember),
-            text = text, preview = store.preview,
+            news = listOf(News(e.seq, e.at, e.from ?: "", from?.name ?: context.getString(R.string.chat_formerMember), text)),
+            preview = store.preview,
         )
     }
 
-    /** Eine FCM-Nachricht: Nachricht holen, oeffnen, zeigen — auch wenn die App nicht laeuft. */
-    suspend fun handlePush(chat: String, seq: Long, handle: String) {
-        if (!store.signedIn || store.handle != handle) return
-        if (foreground && openChat == chat) return
-        if (notifier.shown(chat, seq)) return
-        val msg = try { api.pushMsg(chat, seq) } catch (e: SessionLost) { return } ?: return
+    private val catching = Mutex()
+
+    /** Eine FCM-Nachricht: holen, oeffnen, zeigen — auch wenn die App nicht laeuft. Klappt es nicht, spaeter noch einmal. */
+    suspend fun handlePush(handle: String) {
+        if (store.handle == handle && !catchUp()) CatchUp.later(context)
+    }
+
+    /**
+     * Meldet alles Ungelesene, das hier noch nicht gemeldet wurde: war das
+     * Geraet offline, kommt je Chat nur die neueste FCM-Nachricht an.
+     * false = nicht erreichbar, noch einmal versuchen.
+     */
+    suspend fun catchUp(): Boolean = catching.withLock {
+        val handle = store.handle
+        if (!store.signedIn || handle == null) return@withLock true
+        val unread = try { api.unread() } catch (e: SessionLost) { return@withLock true }
+            catch (e: IOException) { return@withLock false }
+            catch (e: SerializationException) { return@withLock false }   // z.B. die Anmeldeseite eines Hotel-WLANs
         val k = key ?: store.loadKey(handle)
-        val text = if (k != null && msg.env != null) read(k, chat, msg.env).text else null
         val s = _state.value
         val members = if (s.members.isNotEmpty()) s.members else store.members.associateBy { it.handle }
-        val c = s.chats[chat] ?: store.chats.find { it.id == chat }
-        val sender = members[msg.from]
-        notifier.show(
-            chat = chat, seq = seq, at = msg.at,
-            title = c?.let { chatTitle(context, it, handle, members) } ?: sender?.name ?: context.getString(R.string.chat_newMessage),
-            group = c?.isGroup == true,
-            senderHandle = msg.from ?: "", senderName = sender?.name ?: context.getString(R.string.chat_formerMember),
-            text = text, preview = store.preview,
-        )
+        for ((chat, all) in unread.groupBy { it.chat }) {
+            val fresh = all.filter { it.seq > store.reported(chat) }.sortedBy { it.seq }
+            if (fresh.isEmpty()) continue
+            val c = s.chats[chat] ?: store.chats.find { it.id == chat }
+            if (!(foreground && openChat == chat)) notifier.show(
+                chat = chat,
+                title = c?.let { chatTitle(context, it, handle, members) } ?: members[fresh.last().from]?.name ?: context.getString(R.string.chat_newMessage),
+                group = c?.isGroup == true,
+                news = fresh.map { m -> News(m.seq, m.at, m.from ?: "", members[m.from]?.name ?: context.getString(R.string.chat_formerMember),
+                    if (k != null && m.env != null) read(k, chat, m.env).text else null) },
+                preview = store.preview,
+            )
+            store.report(chat, fresh.last().seq)
+        }
+        true
     }
 }
 

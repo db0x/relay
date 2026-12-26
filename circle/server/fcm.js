@@ -18,6 +18,8 @@ import { dataDir } from './userstore.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const TIMEOUT_MS = 10_000;
+/** How long a push service keeps a note for a device that is off - Web Push too (push.js). */
+export const TTL = 7 * 24 * 3600;
 
 let account;            // the parsed service account, null if there is none
 let accountFile = null;
@@ -84,7 +86,7 @@ export async function send(deviceToken, data, { collapse } = {}) {
     const message = {
       token: deviceToken,
       data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? '')])),
-      android: { priority: 'high', ttl: '86400s', ...(collapse ? { collapse_key: collapse } : {}) }
+      android: { priority: 'high', ttl: `${TTL}s`, ...(collapse ? { collapse_key: collapse } : {}) }
     };
     const res = await fetch(`${process.env.CIRCLE_FCM_BASE || 'https://fcm.googleapis.com'}/v1/projects/${encodeURIComponent(a.project_id)}/messages:send`, {
       method: 'POST',

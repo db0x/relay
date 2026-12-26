@@ -81,7 +81,10 @@ sealed interface LoginResult {
 data class KeyInfo(val handle: String? = null, val e2e: SavedKey? = null)
 
 @Serializable
-data class PushMsg(val seq: Long, val at: Long, val from: String? = null, val env: Envelope? = null)
+data class UnreadMsg(val chat: String, val seq: Long, val at: Long, val from: String? = null, val env: Envelope? = null)
+
+@Serializable
+data class Unread(val messages: List<UnreadMsg> = emptyList())
 
 @Serializable
 data class FileLimit(val maxMb: Int)
@@ -104,6 +107,8 @@ class RelayApi(private val store: Store) {
 
     /** Fuer die Anmeldung: Umleitungen selbst auswerten, sie sagen, wie es weitergeht. */
     private val noRedirect = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
+    private val hurried = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
 
     val base: String get() = store.server ?: error("kein Server")
 
@@ -175,8 +180,8 @@ class RelayApi(private val store: Store) {
 
     private fun circle(path: String) = "$base/circle/$path"
 
-    private suspend inline fun <T> getJson(url: String, parse: (String) -> T): T =
-        call(http, Request.Builder().url(url).header("Accept", "application/json").build()).use { r ->
+    private suspend inline fun <T> getJson(url: String, client: OkHttpClient = http, parse: (String) -> T): T =
+        call(client, Request.Builder().url(url).header("Accept", "application/json").build()).use { r ->
             if (r.code == 401) throw SessionLost()
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             parse(r.body.string())
@@ -209,12 +214,12 @@ class RelayApi(private val store: Store) {
         }
     }
 
-    /** Die Nachricht hinter einer Benachrichtigung (zaehlt beim Server als zugestellt). */
-    suspend fun pushMsg(chat: String, seq: Long): PushMsg? = try {
-        getJson(circle("api/push/msg?c=$chat&s=$seq")) { json.decodeFromString(PushMsg.serializer(), it) }
-    } catch (e: IOException) {
-        if (e is SessionLost) throw e
-        null
+    /**
+     * Alles Ungelesene aus allen Chats (zaehlt beim Server als zugestellt).
+     * Knapp befristet: nach einer FCM-Nachricht bleiben der App nur Sekunden.
+     */
+    suspend fun unread(): List<UnreadMsg> = getJson(circle("api/push/unread"), hurried) {
+        json.decodeFromString(Unread.serializer(), it).messages
     }
 
     /** So gross darf eine Datei im Chat sein, in MB (backend/routes/chatfiles.js). */

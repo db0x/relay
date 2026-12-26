@@ -3,7 +3,8 @@ package de.db0x.relay.chat.push
 // Firebase Cloud Messaging: circle meldet nur Chat, Nummer und Empfaenger
 // (circle/server/fcm.js) — die Nachricht selbst holt und entschluesselt die
 // App. Laeuft auch, wenn die App geschlossen ist; FCM gibt dafuer einige
-// Sekunden.
+// Sekunden. Reicht das nicht (Netz nach einem Funkloch noch wacklig), holt
+// CatchUp sie nach.
 //
 // Firebase wird ohne google-services-Plugin eingerichtet: die Werte kommen
 // aus firebase.properties (BuildConfig). Fehlen sie, gibt es keinen Push.
@@ -17,7 +18,6 @@ import com.google.firebase.messaging.RemoteMessage
 import de.db0x.relay.chat.BuildConfig
 import de.db0x.relay.chat.RelayApp
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 
 object Fcm {
     val configured get() = BuildConfig.FCM_APP_ID.isNotEmpty() && BuildConfig.FCM_PROJECT_ID.isNotEmpty()
@@ -45,12 +45,7 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val d = message.data
-        val chat = d["c"] ?: return
-        val seq = d["s"]?.toLongOrNull() ?: return
-        val handle = d["h"] ?: return
-        runBlocking {
-            withTimeoutOrNull(9_000) { RelayApp.repo(this@PushService).handlePush(chat, seq, handle) }
-        }
+        val handle = message.data["h"] ?: return
+        runBlocking { RelayApp.repo(this@PushService).handlePush(handle) }
     }
 }

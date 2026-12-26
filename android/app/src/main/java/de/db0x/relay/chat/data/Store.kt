@@ -13,6 +13,7 @@ import de.db0x.relay.chat.e2e.AccountKey
 import de.db0x.relay.chat.e2e.E2e
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -106,6 +107,21 @@ class Store(context: Context) {
             ?.let { runCatching { json.decodeFromString(ListSerializer(Chat.serializer()), it) }.getOrNull() } ?: emptyList()
         set(v) = prefs.edit().putString("chats", json.encodeToString(ListSerializer(Chat.serializer()), v.map { it.copy(last = null) })).apply()
 
+    /** Bis zu welcher Nummer je Chat schon gemeldet oder gesehen — damit nichts zweimal klingelt. */
+    @Synchronized
+    fun reported(chat: String): Long = reported[chat] ?: 0
+
+    @Synchronized
+    fun report(chat: String, seq: Long) {
+        if (seq <= (reported[chat] ?: 0)) return
+        reported = reported + (chat to seq)
+        prefs.edit().putString("reported", json.encodeToString(reportedType, reported)).apply()
+    }
+
+    private val reportedType = MapSerializer(kotlinx.serialization.serializer<String>(), kotlinx.serialization.serializer<Long>())
+    private var reported: Map<String, Long> = prefs.getString("reported", null)
+        ?.let { runCatching { json.decodeFromString(reportedType, it) }.getOrNull() } ?: emptyMap()
+
     fun saveKey(handle: String, key: AccountKey) {
         val (x, seed) = key.export()
         val s = StoredKey(handle, key.pub, key.kem, E2e.b64(x), E2e.b64(seed))
@@ -125,8 +141,10 @@ class Store(context: Context) {
     fun dropKey() = prefs.edit().remove("key").apply()
 
     /** Abmelden: alles weg ausser der Serveradresse und dem Namen (zum schnellen Wiederanmelden). */
+    @Synchronized
     fun clear() {
+        reported = emptyMap()
         prefs.edit().remove("key").remove("cookies").remove("members").remove("chats")
-            .remove("handle").remove("signedIn").remove("fcmToken").apply()
+            .remove("handle").remove("signedIn").remove("fcmToken").remove("reported").apply()
     }
 }

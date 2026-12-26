@@ -51,8 +51,9 @@ process.env.CIRCLE_FCM_BASE = gBase;
 const srv = await startServer();
 const { base } = srv;
 const push = await import('../server/push.js');
-const { startTimers } = await import('../server/hub.js');
+const { startTimers, LIFE } = await import('../server/hub.js');
 startTimers();
+Object.assign(LIFE, { every: 60_000, answer: 500 });
 
 async function member(name) {
   const password = 'Tulpen-Garten-17';
@@ -122,6 +123,49 @@ try {
   await until(() => sends().length === 2);
   assert.equal(calls.filter(c => c.path === '/token').length, 1, 'the access token is kept');
   step('access token: fetched once, then kept');
+
+  assert.equal(JSON.parse(sends()[0].body).message.android.ttl, '604800s', 'kept for a week');
+
+  // The app asks for everything unread, not only the message of the note.
+  const open = await http(base, '/api/push/unread', { who: ben.who });
+  assert.deepEqual(await Promise.all(open.json.messages.map(m => decrypt(ben.key, m.chat, m.env))), ['Kommst du Sonntag?', 'Hallo?']);
+  assert.equal(open.json.messages[0].from, anna.handle);
+  assert.equal((await http(base, '/api/push/unread', { who: anna.who })).json.messages.length, 0, 'not what one wrote oneself');
+  assert.equal((await http(base, '/api/push/unread')).status, 401);
+  step('unread: all of it, for the reader only');
+
+  // In front and alive: the answer to the ping settles it, no note.
+  ben.ws.send({ t: 'presence', idle: false });
+  await quiet();
+  let before = sends().length;
+  await say('Bist du da?');
+  await new Promise(ok => setTimeout(ok, 2000));
+  assert.equal(sends().length, before, 'in front and answering: no note');
+  assert.equal(ben.ws.ws.readyState, 1);
+
+  // The network is gone, the connection looks open: closed, and the notes follow.
+  const net = ben.ws.ws._socket;
+  net.pause();
+  await say('Und jetzt?');
+  const lost = await say('Hallo??');
+  await until(() => sends().length === before + 2, 4000);
+  assert.deepEqual(sends().slice(-2).map(c => Number(JSON.parse(c.body).message.data.s)).sort((a, b) => a - b), [lost - 1, lost]);
+  step('a dead connection is noticed, its messages get their notes');
+  ben.ws.ws.terminate();
+  ben.ws = await connect(base, ben.who);
+
+  // Read meanwhile (on another device): no late note.
+  ben.ws.ws._socket.pause();
+  before = sends().length;
+  const read = await say('Schon gelesen?');
+  (await import('../server/chats.js')).markRead('ben', dm, read);
+  await new Promise(ok => setTimeout(ok, 2000));
+  assert.equal(sends().length, before);
+  ben.ws.ws.terminate();
+  ben.ws = await connect(base, ben.who);
+  ben.ws.send({ t: 'presence', idle: true });
+  await quiet();
+  step('what was read meanwhile gets no late note');
 
   // Google no longer knows the token: forgotten.
   goneTokens.add(TOKEN);

@@ -17,6 +17,9 @@ import androidx.core.app.Person
 import de.db0x.relay.chat.R
 import de.db0x.relay.chat.ui.MainActivity
 
+/** Eine Nachricht, die gemeldet wird; [text] null: laesst sich hier nicht oeffnen. */
+class News(val seq: Long, val at: Long, val senderHandle: String, val senderName: String, val text: String?)
+
 class Notifier(private val context: Context) {
     companion object {
         const val CHANNEL = "messages"
@@ -38,23 +41,20 @@ class Notifier(private val context: Context) {
     private fun id(chat: String) = chat.hashCode()
 
     @Synchronized
-    fun shown(chat: String, seq: Long) = seen.containsKey("$chat:$seq")
-
-    @Synchronized
     fun show(
-        chat: String, seq: Long, at: Long, title: String, group: Boolean,
-        senderHandle: String, senderName: String, text: String?, preview: Boolean,
+        chat: String, title: String, group: Boolean, news: List<News>, preview: Boolean,
     ) {
-        if (seen.put("$chat:$seq", true) != null) return
+        // In einem Zug: Android verschluckt Benachrichtigungen, die zu schnell aufeinander folgen
+        val fresh = news.filter { seen.put("$chat:${it.seq}", true) == null }
+        if (fresh.isEmpty()) return
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
 
-        val body = when {
+        fun bodyOf(text: String?) = when {
             !preview -> context.getString(R.string.chat_newMessage)
             text == null -> "🔒 " + context.getString(R.string.chat_encrypted)
             else -> text
         }
         val me = Person.Builder().setName(context.getString(R.string.chat_youPrefix).trimEnd(':')).setKey("me").build()
-        val sender = Person.Builder().setName(senderName).setKey(senderHandle).build()
 
         // An eine offene Benachrichtigung dieses Chats anhaengen
         val existing = context.getSystemService(NotificationManager::class.java)
@@ -63,7 +63,8 @@ class Notifier(private val context: Context) {
             ?: NotificationCompat.MessagingStyle(me)
         style.conversationTitle = if (group) title else null
         style.isGroupConversation = group
-        style.addMessage(NotificationCompat.MessagingStyle.Message(body, at, sender))
+        for (n in fresh) style.addMessage(NotificationCompat.MessagingStyle.Message(bodyOf(n.text), n.at,
+            Person.Builder().setName(n.senderName).setKey(n.senderHandle).build()))
 
         val open = PendingIntent.getActivity(
             context, id(chat),
@@ -75,8 +76,8 @@ class Notifier(private val context: Context) {
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(style)
             .setContentTitle(title)
-            .setContentText(body)
-            .setWhen(at)
+            .setContentText(bodyOf(fresh.last().text))
+            .setWhen(fresh.last().at)
             .setShowWhen(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

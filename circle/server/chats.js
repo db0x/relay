@@ -400,6 +400,13 @@ export function history(me, id, before = Infinity) {
   return { entries: list.slice(start, end), more: start > 0 };
 }
 
+/** What others wrote and `me` has not read, over all chats: [{chat, entry}], at most a page per chat, oldest first. */
+export function unreadEntries(me) {
+  return chatsOf(me).flatMap(chat => log(chat.id)
+    .filter(e => e.seq > (chat.read[me] || 0) && e.env && !e.deleted && e.from !== me)
+    .slice(-PAGE).map(entry => ({ chat: chat.id, entry })));
+}
+
 /** The newest entry that is not a deleted stub - for the chat list. */
 export function lastEntry(id) {
   const list = log(id);

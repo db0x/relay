@@ -255,6 +255,20 @@ Eine Ratenbremse (Token-Bucket: 40 auf einmal, 15 je Sekunde) verwirft zu viel; 
 verworfene Nachricht kommt als `err.slowDown` zurück und erscheint im Chat als
 „nicht gesendet – antippen für neuen Versuch“. Wer weiter flutet, wird getrennt.
 
+### Wer einen Hinweis bekommt
+
+Eine Benachrichtigung (Web Push, FCM) geht an jeden, der circle gerade nicht vor sich
+hat. Weil ein Handy im Funkloch nichts sagt und seine Verbindung offen aussieht, fragt
+der Server jede Verbindung per WebSocket-Ping: alle 25 s, und sofort, wenn sie eine
+Nachricht ohne Hinweis bekommen hat. Bleibt die Antwort 15 s aus, trennt er sie und
+schickt die Hinweise nach (`LIFE` in `server/hub.js`) – außer für inzwischen Gelesenes.
+
+Google hält für ein Handy, das offline ist, je Chat nur den neuesten Hinweis, eine Woche
+lang. Die App fragt deshalb nach jedem Hinweis nach allem Ungelesenen
+(`GET api/push/unread`) und meldet, was sie noch nicht gemeldet hat. Erreicht sie den
+Server nicht, versucht sie es über Androids WorkManager wieder (`push/CatchUp.kt`). Ob
+Google einen Hinweis angenommen hat, steht im Log von circle (`FCM: <Konto>, chat … #…: ok`).
+
 ### Reaktionen
 
 Eine je Mitglied und Nachricht; eine neue ersetzt die alte. In `history` und `entries`

@@ -16,7 +16,7 @@ import * as files from './files.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
-/** connId -> {ws, key, idle} - idle: the page is in the background or untouched for a while */
+/** connId -> {ws, key, idle, ...} - idle: the page is in the background or untouched for a while; the rest: see LIFE */
 const conns = new Map();
 /** Account key -> when its last connection closed. Memory only. */
 const lastSeen = new Map();
@@ -42,10 +42,49 @@ function allowMessage(c) {
   return false;
 }
 
+// Is anybody still there? A phone that loses its network says nothing, and the
+// connection looks open for up to an hour (nginx). So every connection is
+// asked (WebSocket ping, answered by browser and app on their own): now and
+// then, and at once when it got a message no note went out for. Without an
+// answer it is closed, and the notes for what it cannot have received go out.
+export const LIFE = { every: 25_000, answer: 15_000 };
+function ask(c) {
+  if (c.asked || c.ws.readyState !== 1) return;
+  c.asked = Date.now();
+  c.covers = c.held.length;     // an answer proves what was sent before the question
+  c.ws.ping();
+}
+function answered(c) {
+  if (!c.asked) return;
+  c.asked = 0;
+  c.alive = Date.now();
+  c.held.splice(0, c.covers);
+  if (c.held.length) ask(c);
+}
+function checkLife() {
+  const now = Date.now();
+  for (const c of conns.values()) {
+    if (c.asked && now - c.asked > LIFE.answer) c.ws.terminate();
+    else if (!c.asked && now - c.alive > LIFE.every) ask(c);
+  }
+}
+/** Notes for what a closed connection never confirmed - unless read by now or another one is at it. */
+function sendHeld(c) {
+  if (!c.held.length || atIt(c.key)) return;
+  const user = getUser(c.key);
+  if (!user || user.locked || user.dnd) return;
+  for (const note of c.held) {
+    const chat = chats.getChat(note.c);
+    if (chat?.members.includes(c.key) && note.s > (chat.read[c.key] || 0)) push.notify(c.key, note);
+  }
+}
+
 // ------------------------------------------------------------------- Views
 
 const handleOf = (key) => getUser(key)?.handle || null;
 const online = (key) => [...conns.values()].some(c => c.key === key);
+/** At least one connection that is in front and in use. */
+const atIt = (key) => [...conns.values()].some(c => c.key === key && !c.idle);
 
 /**
  * How someone is: offline; online and doing something (active); online but
@@ -63,7 +102,8 @@ function statusOf(key, user) {
 /**
  * A note by Web Push for every other member who is not at circle right now -
  * no connection, or all of theirs in the background - and has not chosen
- * "do not disturb". Who is looking at circle gets the message the usual way.
+ * "do not disturb". Who is looking at circle gets the message the usual way;
+ * their note is held until the connection proves to be alive (see LIFE).
  */
 function notifyAway(chat, entry, from) {
   const sender = getUser(from);
@@ -71,16 +111,17 @@ function notifyAway(chat, entry, from) {
     if (key === from) continue;
     const user = getUser(key);
     if (!user || user.dnd) continue;
-    // Who said "away" gets the note even with a page in front somewhere.
-    if (!user.away && [...conns.values()].some(x => x.key === key && !x.idle)) continue;
-    push.notify(key, {
+    const note = {
       c: chat.id, s: entry.seq, h: user.handle,
       f: displayName(from, sender), fh: sender?.handle || '',
       // A group without a name is called after the others in it, as in the app.
       g: chat.kind === 'group'
         ? (chat.name || chat.members.filter(k => k !== key).map(k => displayName(k, getUser(k))).join(', '))
         : null
-    });
+    };
+    // Who said "away" gets the note even with a page in front somewhere.
+    if (user.away || !atIt(key)) { push.notify(key, note); continue; }
+    for (const c of conns.values()) if (c.key === key && !c.idle) { c.held.push(note); ask(c); }
   }
 }
 
@@ -313,7 +354,7 @@ export const MESSAGE_TYPES = [...HANDLERS.keys()];
 export function attach(wss) {
   wss.on('connection', (ws, req, session) => {
     const connId = crypto.randomUUID();
-    const c = { ws, key: session.user, idle: false };
+    const c = { ws, key: session.user, idle: false, alive: Date.now(), asked: 0, covers: 0, held: [] };
     conns.set(connId, c);
     const user = getUser(c.key);
     // Coming online receives everything written meanwhile: the senders see
@@ -333,6 +374,7 @@ export function attach(wss) {
     for (const ch of received) pushChat(ch);
     checkMembers();
 
+    ws.on('pong', () => answered(c));
     ws.on('message', (raw) => {
       if (!allowMessage(c)) {
         if (c.dropped > RATE.dropsBeforeClose) {
@@ -367,6 +409,7 @@ export function attach(wss) {
     ws.on('close', () => {
       conns.delete(connId);
       if (!online(c.key)) lastSeen.set(c.key, Date.now());
+      sendHeld(c);
       checkMembers();
     });
   });
@@ -391,6 +434,7 @@ export function startTimers() {
       const u = getUser(c.key);
       if (directoryReady() && (!u || u.locked)) c.ws.close(4001, 'session');
     }
+    checkLife();
     if (tick % 3 === 0) checkMembers();
     // Files whose messages are gone - again, if Relay did not answer before.
     if (tick % 60 === 0) files.sweep();
