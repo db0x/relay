@@ -22,7 +22,11 @@ class News(val seq: Long, val at: Long, val senderHandle: String, val senderName
 
 class Notifier(private val context: Context) {
     companion object {
-        const val CHANNEL = "messages"
+        // "messages" (bis 0.6.1) hatte keine Vibration. Android uebernimmt Ton und Vibration
+        // nur beim ERSTEN Anlegen eines Kanals — wer daran etwas aendert, braucht eine neue
+        // Kennung (auch im Manifest: default_notification_channel_id).
+        const val CHANNEL = "messages2"
+        private const val OLD_CHANNEL = "messages"
         const val EXTRA_CHAT = "chat"
     }
 
@@ -35,7 +39,14 @@ class Notifier(private val context: Context) {
     fun createChannel() {
         val ch = NotificationChannel(CHANNEL, context.getString(R.string.notify_channel), NotificationManager.IMPORTANCE_HIGH)
         ch.description = context.getString(R.string.notify_channel_hint)
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        // Ohne das bleibt es beim Ton allein: Vibration ist je Kanal aus, solange sie niemand anschaltet
+        ch.enableVibration(true)
+        ch.vibrationPattern = longArrayOf(0, 250, 200, 250)
+        ch.enableLights(true)
+        context.getSystemService(NotificationManager::class.java).run {
+            createNotificationChannel(ch)
+            deleteNotificationChannel(OLD_CHANNEL)
+        }
     }
 
     private fun id(chat: String) = chat.hashCode()
