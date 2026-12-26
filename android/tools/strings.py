@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCALES = ROOT.parent / "backend" / "public" / "locales"
 RES = ROOT / "app" / "src" / "main" / "res"
 LANGS = {"de": "values", "en": "values-en", "uk": "values-uk"}
-PREFIXES = ("chat.", "auth.", "common.", "twofa.", "status.")
+PREFIXES = ("chat.", "auth.", "common.", "twofa.", "status.", "emoji.g.")
 
 def android(text, order):
     out = escape(text).replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n")

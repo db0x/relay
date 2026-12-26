@@ -10,7 +10,7 @@
 // geladenen Nachrichten und deren Klartext — Letzterer NUR hier im Speicher,
 // nirgends abgelegt.
 import { BASE_URL } from "../core/base.js";
-import { decrypt, encrypt } from "./crypto.js";
+import { decryptReaction, encrypt, encryptReaction, open } from "./crypto.js";
 import { dateiLesen, dateiZeile } from "./dateiformat.js";
 import { t } from "../core/i18n.js";
 
@@ -112,6 +112,9 @@ export const state = {
   logs: new Map(),          // id -> {entries: [], more, loaded}
   texts: new Map(),         // `${chat}:${seq}` -> Klartext, oder null, wenn er sich nicht oeffnen laesst
   files: new Map(),         // `${chat}:${seq}` -> Dateiangabe (dateiformat.js), wenn die Nachricht eine traegt
+  quotes: new Map(),        // `${chat}:${seq}` -> Nummer der Nachricht, auf die diese antwortet
+  reactions: new Map(),     // `${chat}:${seq}` -> Map(handle -> Emoji)
+  extra: new Map(),         // `${chat}:${seq}` -> zitierte Nachricht ausserhalb des Geladenen; null = angefragt oder nicht mehr da
   pending: new Map(),       // ref -> {chat, text, at, failed} — bei Dateien dazu {datei, file, laedt, anteil} (dateien.js)
   typing: new Map(),        // id -> Map(handle -> bis wann)
   limits: { textMax: 4000, groupMax: 32, keepDays: 0 },
@@ -179,7 +182,9 @@ export async function textOf(chat, entry) {
   const k = textKey(chat, entry.seq);
   if (state.texts.has(k)) return state.texts.get(k);
   if (!state.key) return undefined;
-  let text = await decrypt(state.key, chat, entry.env);
+  const auf = await open(state.key, chat, entry.env);
+  let text = auf ? auf.text : null;
+  if (auf?.quote) state.quotes.set(k, auf.quote);
   if (text !== null && entry.env.f) {
     const d = dateiLesen(text, entry.env.f);
     if (d) state.files.set(k, d);
@@ -195,7 +200,56 @@ export function cachedText(chat, seq) {
 }
 
 export async function decryptAll(chat, entries) {
-  for (const e of entries) if (e.env) await textOf(chat, e);
+  for (const e of entries) if (e.env) { await textOf(chat, e); await readReactions(chat, e); }
+  fetchQuoted(chat);
+}
+
+// --- Reaktionen und Zitate --------------------------------------------------
+/** Ein Emoji und nichts anderes — was jemand schickt, steht sonst ungeprueft unter fremden Nachrichten. */
+const isEmoji = (s) => typeof s === "string" && s.length <= 32
+  && /^[\p{Extended_Pictographic}\p{Emoji_Component}\u200d\ufe0f]+$/u.test(s) && !/^[\d#*]+$/.test(s);
+
+const opened = new WeakMap();   // Umschlag -> Emoji: beim naechsten Mal nicht noch einmal entschluesseln
+
+/** Entschluesselt die Reaktionen an einem Eintrag (entry.re: handle -> Umschlag). */
+export async function readReactions(chat, entry) {
+  const k = textKey(chat, entry.seq), re = entry.re;
+  if (!state.key) return;
+  const found = new Map();
+  for (const [handle, env] of Object.entries(re || {})) {
+    if (!opened.has(env)) {
+      const emoji = await decryptReaction(state.key, chat, entry.seq, env);
+      if (isEmoji(emoji)) opened.set(env, emoji);
+    }
+    if (opened.has(env)) found.set(handle, opened.get(env));
+  }
+  if (entry.re !== re) return;      // inzwischen kam eine neuere; die malt selbst
+  if (found.size) state.reactions.set(k, found); else state.reactions.delete(k);
+}
+
+/** Reagiert auf eine Nachricht; dasselbe Emoji noch einmal nimmt die Reaktion zurueck. */
+export async function react(chatId, seq, emoji) {
+  const chat = state.chats.get(chatId);
+  if (!chat || !state.key) return;
+  const weg = state.reactions.get(textKey(chatId, seq))?.get(state.me.handle) === emoji;
+  const env = weg ? null : await encryptReaction(state.key, chatId, seq, emoji, empfaenger(chat));
+  net.send({ t: "react", chat: chatId, seq, env });
+}
+
+export const entryOf = (chat, seq) =>
+  state.logs.get(chat)?.entries.find((e) => e.seq === seq) || state.extra.get(textKey(chat, seq)) || null;
+
+/** Zitierte Nachrichten, die weiter oben stehen als geladen, einzeln holen. */
+export function fetchQuoted(chat) {
+  const seqs = new Set();
+  for (const e of state.logs.get(chat)?.entries || []) {
+    const q = state.quotes.get(textKey(chat, e.seq));
+    if (q && !entryOf(chat, q) && !state.extra.has(textKey(chat, q))) seqs.add(q);
+  }
+  if (!seqs.size) return;
+  for (const q of seqs) state.extra.set(textKey(chat, q), null);
+  const alle = [...seqs];
+  while (alle.length) net.send({ t: "get", chat, seqs: alle.splice(0, 60) });
 }
 
 /** Fuer wen in diesem Chat verschluesselt wird: jedes Mitglied mit Schluessel. */
@@ -208,13 +262,13 @@ export function zufall(bytes) {
 }
 
 /** Verschluesselt fuer jedes Mitglied mit Schluessel und sendet. */
-export async function sendText(chatId, text) {
+export async function sendText(chatId, text, quote = null) {
   const chat = state.chats.get(chatId);
   if (!chat || !state.key) return null;
   const ref = zufall(12);
-  state.pending.set(ref, { chat: chatId, text, at: Date.now() });
+  state.pending.set(ref, { chat: chatId, text, quote, at: Date.now() });
   emit("log", chatId);
-  const env = await encrypt(state.key, chatId, text, empfaenger(chat));
+  const env = await encrypt(state.key, chatId, text, empfaenger(chat), null, quote);
   net.send({ t: "send", chat: chatId, env, ref });
   return ref;
 }

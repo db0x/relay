@@ -1915,7 +1915,55 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
 .chat-msg-mine .chat-bubble:not(.chat-bubble-big) .chat-haken-read{background:#22c55e}
 .chat-meta:has(.chat-haken-read){opacity:1}
 .chat-meta:has(.chat-haken-read) > :not(.chat-haken){opacity:.72}
-.chat-msg-actions{display:flex;gap:6px;margin-top:5px}
+.chat-msg-aktionen{display:flex;flex-direction:column;align-items:inherit;gap:7px;margin:7px 0 4px;max-width:100%}
+.chat-msg-actions{display:flex;flex-wrap:wrap;gap:6px}
+.chat-emoji{font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif}
+
+/* Reagieren: die haeufigsten Emojis, "+" oeffnet alle */
+.chat-schnell{
+  display:flex;gap:2px;padding:3px 5px;border:1px solid var(--line);border-radius:999px;
+  background:var(--fl-0);box-shadow:0 3px 12px rgba(16,24,40,.12);
+}
+.chat-schnell-knopf{
+  width:34px;height:34px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);
+  font-size:1.25rem;line-height:1;cursor:pointer;display:grid;place-items:center;
+}
+.chat-schnell-knopf:hover,.chat-schnell-knopf:focus-visible{background:var(--line-soft)}
+.chat-schnell-knopf[aria-pressed=true]{background:rgba(var(--bs-primary-rgb),.2)}
+.chat-schnell-mehr{font-size:1.4rem}
+.emoji-panel.chat-reaktion-panel{position:fixed;inset:auto;margin:0;width:min(320px,calc(100vw - 16px));color:var(--ink)}
+.emoji-panel.chat-reaktion-panel:not(:popover-open){display:none}
+/* Die Reaktionen haengen an der Unterkante der Blase */
+.chat-reaktionen{position:relative;display:flex;flex-wrap:wrap;gap:4px;margin:-3px 10px 3px;max-width:75%}
+.chat-msg-mine .chat-reaktionen{justify-content:flex-end}
+.chat-reaktion{
+  display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px solid var(--line);border-radius:999px;
+  background:var(--fl-0);color:var(--ink);font-size:.9rem;line-height:1.5;cursor:pointer;
+}
+.chat-reaktion:hover{border-color:var(--brand)}
+.chat-reaktion small{font-size:.72rem;font-weight:600;color:var(--muted)}
+.chat-reaktion-meine{background:color-mix(in srgb,var(--brand) 16%,var(--fl-0));border-color:color-mix(in srgb,var(--brand) 55%,var(--fl-0))}
+
+/* Zitat: in der Blase und ueber dem Eingabefeld */
+.chat-zitat{
+  display:flex;flex-direction:column;min-width:0;width:100%;padding:4px 9px;border:0;border-left:3px solid currentColor;border-radius:7px;
+  background:rgba(127,127,127,.14);color:inherit;font-size:.8rem;line-height:1.35;text-align:left;white-space:normal;
+}
+.chat-bubble .chat-zitat{margin:1px 0 5px;cursor:pointer}
+.chat-zitat strong{font-weight:650}
+.chat-zitat span,.chat-zitat em{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;opacity:.85;overflow-wrap:anywhere;
+}
+.chat-msg-mine:not(.chat-msg-failed) .chat-zitat{background:rgba(255,255,255,.18)}
+.chat-msg-theirs .chat-zitat,.chat-zitat-leiste .chat-zitat{border-left-color:var(--brand)}
+.chat-msg-theirs .chat-zitat strong,.chat-zitat-leiste .chat-zitat strong{color:hsl(var(--hue,210) 55% 38%)}
+.chat-zitat:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.chat-zitat-leiste{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:4px 12px 2px}
+.chat-zitat-leiste[hidden]{display:none}
+.chat-zitat-leiste span,.chat-zitat-leiste em{-webkit-line-clamp:1}
+.chat-zitat-weg{flex:0 0 auto;border-color:transparent;border-radius:50%;font-size:1.1rem;color:var(--muted)}
+.chat-msg-blitz .chat-bubble{animation:chat-blitz 1.6s ease-out}
+@keyframes chat-blitz{0%,40%{box-shadow:0 0 0 3px var(--fl-0),0 0 0 6px var(--brand)}100%{box-shadow:0 0 0 3px transparent,0 0 0 6px transparent}}
 
 .chat-typing{min-height:1.3em;padding:0 18px;font-size:.75rem;color:var(--muted);font-style:italic}
 .chat-compose{
@@ -1996,6 +2044,7 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
   opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;
 }
 /* nicht ueber die ausgewaehlten Dateien (bis 112px hoch) */
+.chat-win-body:has(.chat-zitat-leiste:not([hidden])) .chat-toast{bottom:124px}
 .chat-win-body:has(.chat-anhang:not([hidden])) .chat-toast{bottom:184px}
 /* ausserhalb der Chat-Ansicht (Ordner "Chat") */
 body > .chat-toast{position:fixed;z-index:1080}
@@ -3138,6 +3187,8 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
 [data-bs-theme=dark] .chat-msg-theirs .chat-bubble{background:#343a40}
 [data-bs-theme=dark] .chat-msg-failed .chat-bubble,
 [data-bs-theme=dark] .chat-msg-mine.chat-msg-failed .chat-bubble{background:#3b1d20;color:#fca5a5;outline-color:#5c2b30}
+[data-bs-theme=dark] .chat-msg-theirs .chat-zitat strong,
+[data-bs-theme=dark] .chat-zitat-leiste .chat-zitat strong{color:hsl(var(--hue,210) 65% 72%)}
 [data-bs-theme=dark] .chat-send:disabled{background:#495057}
 [data-bs-theme=dark] .chat-toast{background:#e9ecef;color:#212529}
 

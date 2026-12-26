@@ -106,12 +106,12 @@ export function standText(p) {
 }
 
 /** Verschluesseln, hochladen, dann die Nachricht dazu. Bis dahin steht sie als "unterwegs" im Verlauf. */
-export async function sendDatei(chatId, file) {
+export async function sendDatei(chatId, file, quote = null) {
   if (!state.chats.has(chatId) || !state.key) return;
   const ref = zufall(12), id = zufall(16);
   const name = sauber(file.name);
   const datei = { id, name, size: file.size, art: artVon(name) };
-  const p = { chat: chatId, text: dateiZeile(datei), datei, file, at: Date.now(), laedt: true };
+  const p = { chat: chatId, text: dateiZeile(datei), datei, file, quote, at: Date.now(), laedt: true };
   state.pending.set(ref, p);
   try {
     Object.assign(datei, await bildMasse(file));
@@ -127,7 +127,7 @@ export async function sendDatei(chatId, file) {
     // Erst jetzt: wer inzwischen dazukam oder ging, zaehlt richtig
     const chat = state.chats.get(chatId);
     if (!chat) { state.pending.delete(ref); return; }
-    const env = await encrypt(state.key, chatId, dateiSchreiben({ ...datei, key }), empfaenger(chat), id);
+    const env = await encrypt(state.key, chatId, dateiSchreiben({ ...datei, key }), empfaenger(chat), id, quote);
     p.laedt = false;
     p.anteil = null;
     p.at = Date.now();

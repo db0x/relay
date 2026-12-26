@@ -20,6 +20,11 @@
 // message puts the file on the list of those to be removed (`gone`), which is
 // kept in chats.json until Relay has confirmed.
 //
+// Members react to messages, one emoji each. A reaction is an envelope too and
+// hangs on its message (entry.re, by account); on disk it is a line of its own
+// ({re: seq, by, env}, without env: taken back) until the next sweep folds it
+// into the message. A reaction moves neither the chat nor its read markers.
+//
 // Inside the server accounts are named by their key (the sign-in name); the
 // hub (server/hub.js) turns them into handles before anything leaves.
 import fs from 'node:fs';
@@ -30,6 +35,8 @@ import { dataDir, normalizeName, publicKey, PUB_RE, KEY_VERSION } from './userst
 export const TEXT_MAX = 4000;
 // Ciphertext of TEXT_MAX characters of the widest UTF-8, as base64, with room.
 const CIPHER_MAX = 22_000;
+// The same for a reaction (one emoji) and for the sealed number of a quoted message.
+const SMALL_MAX = 200;
 // ML-KEM-768 ciphertext, one per member: 1088 bytes, base64.
 const KEMCT_RE = /^[A-Za-z0-9+/]{1451}=$/;
 export const GROUP_MAX = 32;
@@ -111,7 +118,12 @@ function log(id) {
     try { e = JSON.parse(line); } catch { continue; }        // a torn last line
     if (e.del != null) {
       const gone = bySeq.get(e.del);
-      if (gone) { delete gone.env; gone.deleted = true; }
+      if (gone) { delete gone.env; delete gone.re; gone.deleted = true; }
+      continue;
+    }
+    if (Number.isInteger(e.re)) {
+      const to = bySeq.get(e.re);
+      if (to && !to.deleted) setReaction(to, e.by, e.env);
       continue;
     }
     if (!Number.isInteger(e.seq)) continue;
@@ -124,6 +136,13 @@ function log(id) {
   const chat = data().chats[id];
   if (chat && list.length) chat.seq = Math.max(chat.seq || 0, list.at(-1).seq);
   return list;
+}
+
+/** One reaction per account; the newest last. */
+function setReaction(entry, by, env) {
+  const { [by]: _old, ...re } = entry.re || {};
+  if (env) re[by] = env;
+  if (Object.keys(re).length) entry.re = re; else delete entry.re;
 }
 
 function append(id, entry) {
@@ -297,15 +316,18 @@ function drop(id) {
 /**
  * Checks an envelope's shape and returns a clean copy: made with the
  * sender's key, the message key wrapped for the sender and for nobody
- * outside the chat. Reading it is impossible here.
+ * outside the chat. Reading it is impossible here. `small`: a reaction -
+ * one emoji, no file, no quote.
  */
-function checkEnvelope(me, chat, env) {
+function checkEnvelope(me, chat, env, small = false) {
   const bad = () => fail('chat.err.badMessage');
   const b64 = (v, max) => typeof v === 'string' && v.length <= max && B64_RE.test(v);
   if (!env || typeof env !== 'object' || env.v !== KEY_VERSION) bad();
   const mine = publicKey(me);
   if (!mine || env.a !== mine) bad();
-  if (!b64(env.iv, 24) || !b64(env.ct, CIPHER_MAX)) bad();
+  if (!b64(env.iv, 24) || !b64(env.ct, small ? SMALL_MAX : CIPHER_MAX)) bad();
+  if (small && (env.f !== undefined || env.q !== undefined)) bad();
+  if (env.q !== undefined && !(env.q && b64(env.q.iv, 24) && b64(env.q.ct, SMALL_MAX))) bad();
   if (env.f !== undefined && !(typeof env.f === 'string' && FILE_RE.test(env.f))) bad();
   if (!env.k || typeof env.k !== 'object' || Array.isArray(env.k)) bad();
   const allowed = new Set(chat.members.map(publicKey).filter(Boolean));
@@ -316,7 +338,7 @@ function checkEnvelope(me, chat, env) {
     k[pub] = { c: w.c, iv: w.iv, k: w.k };
   }
   if (!k[mine]) bad();
-  return { v: KEY_VERSION, a: env.a, iv: env.iv, ct: env.ct, k, ...(env.f ? { f: env.f } : {}) };
+  return { v: KEY_VERSION, a: env.a, iv: env.iv, ct: env.ct, k, ...(env.f ? { f: env.f } : {}), ...(env.q ? { q: { iv: env.q.iv, ct: env.q.ct } } : {}) };
 }
 
 /** Checks a message before it is added and says which members can open it. */
@@ -344,8 +366,28 @@ export function deleteMessage(me, id, seq) {
   append(id, { del: seq, at: Date.now() });
   filesGo([entry]);
   delete entry.env;
+  delete entry.re;
   entry.deleted = true;
   return { chat, entry };
+}
+
+/** `me` reacts to a message - instead of any earlier reaction; without `env` that one is taken back. */
+export function react(me, id, seq, env) {
+  const chat = memberChat(me, id);
+  const entry = log(id).find(e => e.seq === seq);
+  if (!entry?.env) fail('chat.err.badMessage');
+  const clean = env ? checkEnvelope(me, chat, env, true) : null;
+  if (!clean && !entry.re?.[me]) return { chat, entry, env: null };
+  append(id, { re: seq, by: me, at: Date.now(), ...(clean ? { env: clean } : {}) });
+  setReaction(entry, me, clean);
+  return { chat, entry, env: clean };
+}
+
+/** Single entries by number - for quoted messages further up than what a client has loaded. */
+export function entriesBySeq(me, id, seqs) {
+  memberChat(me, id);
+  const want = new Set((Array.isArray(seqs) ? seqs : []).slice(0, PAGE).map(Number));
+  return log(id).filter(e => want.has(e.seq));
 }
 
 /** Up to PAGE entries before `before` (default: the newest), oldest first, and whether there are more. */
@@ -420,8 +462,8 @@ export function expire(now = Date.now()) {
     const removed = list.length - keep.length;
     let dirty = removed > 0;
     if (!dirty) {
-      // Deletion markers or stubs in the file: those go too.
-      try { dirty = fs.readFileSync(messageFile(id), 'utf8').includes('"del":'); } catch { /* none */ }
+      // Deletion markers, stubs and reactions on lines of their own: those go too.
+      try { dirty = /"(?:del|re)":\d/.test(fs.readFileSync(messageFile(id), 'utf8')); } catch { /* none */ }
     }
     if (!dirty) continue;
     gone += removed;
@@ -441,8 +483,11 @@ export function forgetAccount(name) {
     chat.members = chat.members.filter(k => k !== me);
     delete chat.read[me];
     if (chat.got) delete chat.got[me];
-    if (!chat.members.length) drop(chat.id);
-    else system(chat, me, { t: 'gone' });
+    if (!chat.members.length) { drop(chat.id); continue; }
+    const reacted = log(chat.id).filter(e => e.re?.[me]);
+    for (const e of reacted) setReaction(e, me, null);
+    if (reacted.length) compact(chat.id);
+    system(chat, me, { t: 'gone' });
   }
   save();
 }

@@ -59,8 +59,9 @@ export var EMOJI_GROUPS = [
   { name: t("emoji.g.symbols"), list: "✅ ❌ ❗ ❓ ⚠️ ⏰ ⏳ 🔔 🔕 ➕ ➖ 🔴 🟠 🟡 🟢 🔵 🟣 ⬆️ ⬇️ ➡️ ⬅️ ♻️ ⚡ 🎯".split(" ") },
 ];
 
-// Palette einmalig aufbauen (danach nur ein- und ausblenden)
-function fillPanel(panel, onPick) {
+// Palette einmalig aufbauen (danach nur ein- und ausblenden). Auch der Chat
+// nutzt sie, fuer Reaktionen (js/chat/gespraech.js).
+export function fillPanel(panel, onPick) {
   if (panel.dataset.filled) return;
   panel.dataset.filled = "1";
   EMOJI_GROUPS.forEach(function (group) {

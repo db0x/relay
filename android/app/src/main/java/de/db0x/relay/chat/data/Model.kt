@@ -44,6 +44,8 @@ data class Entry(
     val deleted: Boolean = false,
     val sys: Sys? = null,
     val env: Envelope? = null,
+    /** Reaktionen: Handle -> Umschlag mit dem Emoji. */
+    val re: Map<String, Envelope>? = null,
 )
 
 @Serializable
@@ -67,6 +69,8 @@ data class Pending(
     val ref: String, val chat: String, val text: String, val at: Long, val failed: Boolean = false,
     /** Mit Datei: woher sie kommt, und bis zum Absenden der Fortschritt in Prozent. */
     val file: ChatFile? = null, val uri: android.net.Uri? = null, val progress: Int? = null,
+    /** Antwort auf diese Nachricht. */
+    val quote: Long? = null,
 )
 
 /** Der Verlauf eines Chats, soweit geladen. */

@@ -3,7 +3,7 @@
 // holding with either half broken, and what must not open.
 import assert from 'node:assert/strict';
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
-import { createKey, unwrapKey, rewrapKey, encrypt, decrypt, safetyCode, encryptFile, decryptFile, FILE_CHUNK, b64, unb64 } from '../client/js/e2e.js';
+import { createKey, unwrapKey, rewrapKey, encrypt, decrypt, open, encryptReaction, decryptReaction, safetyCode, encryptFile, decryptFile, FILE_CHUNK, b64, unb64 } from '../client/js/e2e.js';
 
 const step = (s) => console.log('  ✓ ' + s);
 console.log('e2e');
@@ -110,6 +110,29 @@ const wrong = [
 ];
 for (const args of wrong) await assert.rejects(decryptFile(...args));
 step('files: any size, bound to message, chat and id; cut off, swapped or moved they do not open');
+
+// Quotes: sealed next to the text, not readable in the envelope, no harm to the text.
+const qenv = await encrypt(anna.key, chat, 'Ja, gern', [id(ben)], null, 41);
+assert.deepEqual(await open(ben.key, chat, qenv), { text: 'Ja, gern', quote: 41 });
+assert.deepEqual(Object.keys(qenv.q).sort(), ['ct', 'iv']);
+assert.equal(await decrypt(ben.key, chat, { ...qenv, q: undefined }), 'Ja, gern');
+const other = await encrypt(anna.key, chat, 'Nein', [id(ben)], null, 7);
+assert.deepEqual(await open(ben.key, chat, { ...qenv, q: other.q }), { text: 'Ja, gern', quote: null });
+assert.deepEqual(await open(ben.key, chat, env), { text: 'Hallo Ben 👋', quote: null });
+assert.deepEqual(await open(ben.key, chat, await encrypt(anna.key, chat, 'x', [id(ben)], fid, 3)), { text: 'x', quote: 3 });
+assert.equal(await open(cleo.key, chat, qenv), null);
+step('quote: opens with the text, cannot be swapped for another');
+
+// Reactions: bound to their message, not to be passed off as one.
+const renv = await encryptReaction(ben.key, chat, 41, '❤️', [id(anna)]);
+assert.equal(await decryptReaction(anna.key, chat, 41, renv), '❤️');
+assert.equal(await decryptReaction(ben.key, chat, 41, renv), '❤️');
+assert.equal(await decryptReaction(cleo.key, chat, 41, renv), null);
+assert.equal(await decryptReaction(anna.key, chat, 42, renv), null);
+assert.equal(await decryptReaction(anna.key, group, 41, renv), null);
+assert.equal(await decrypt(anna.key, chat, renv), null);
+assert.equal(await decryptReaction(ben.key, chat, 41, env), null);
+step('reaction: for its message only, and a message is no reaction');
 
 // Size: a long text to a full group still fits the server's limits.
 // Public keys only - nobody has to read this one.

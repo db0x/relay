@@ -13,10 +13,16 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +49,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -61,6 +69,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,8 +79,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -85,6 +99,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -100,7 +115,9 @@ import de.db0x.relay.chat.data.Pending
 import de.db0x.relay.chat.data.chatTitle
 import de.db0x.relay.chat.data.readCount
 import de.db0x.relay.chat.data.tick
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private const val RUN_MS = 5 * 60 * 1000L   // naeher beieinander = ein Block
 
@@ -173,6 +190,12 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
     }
     val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var viewing by remember { mutableStateOf<ChatFile?>(null) }
+    var quoting by rememberSaveable(id) { mutableStateOf<Long?>(null) }
+    var reactTo by remember { mutableStateOf<Long?>(null) }
+    var jumpTo by remember { mutableStateOf<Long?>(null) }
+    var flash by remember { mutableStateOf<Long?>(null) }
+    val focus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     var askDelete by remember { mutableStateOf<Long?>(null) }
 
     DisposableEffect(id) {
@@ -190,6 +213,26 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
     // Oben angekommen: aeltere holen
     val atTop by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index == listState.layoutInfo.totalItemsCount - 1 } }
     LaunchedEffect(atTop, list.size) { if (atTop && state.logs[id]?.more == true) repo.loadMore(id) }
+
+    // Zur zitierten Nachricht; was noch nicht geladen ist, wird Seite um Seite geholt
+    LaunchedEffect(jumpTo, list) {
+        val seq = jumpTo ?: return@LaunchedEffect
+        val at = list.indexOfFirst { it.key == "m$seq" }
+        val log = state.logs[id]
+        if (at >= 0) {
+            jumpTo = null
+            // Nicht in diesem Effekt: er endet, sobald jumpTo leer ist
+            scope.launch {
+                flash = seq
+                listState.animateScrollToItem(at, -listState.layoutInfo.viewportSize.height / 3)
+                delay(900)
+                flash = null
+            }
+        } else if (log?.more == true && (log.entries.firstOrNull()?.seq ?: 0) > seq) repo.loadMore(id)
+        else jumpTo = null
+    }
+    // Die zitierte Nachricht wurde inzwischen geloescht
+    LaunchedEffect(quoting, state.logs[id]) { quoting?.let { if (state.logs[id]?.loaded == true && state.entryOf(id, it)?.deleted != false) quoting = null } }
 
     val withoutKey = chat.members.filter { it != me && state.member(it)?.key == null }
 
@@ -234,17 +277,21 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                         }
                         Item.Older -> Centered { Text(stringResource(R.string.chat_loadingOlder), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        is Item.Msg -> Bubble(state, chat, item, onRetry = { repo.retry(it) }, onDelete = { askDelete = it }, onImage = { viewing = it })
+                        is Item.Msg -> Bubble(state, chat, item, flash = flash != null && flash == item.e?.seq,
+                            onRetry = { repo.retry(it) }, onDelete = { askDelete = it }, onImage = { viewing = it }, onJump = { jumpTo = it },
+                            onReact = { seq, emoji -> if (emoji != null) repo.react(id, seq, emoji) else reactTo = seq },
+                            onQuote = { quoting = it; scope.launch { delay(100); runCatching { focus.requestFocus() } } })
                     }
                 }
             }
             Typing(state, id)
+            quoting?.let { QuoteBar(state, id, it) { quoting = null } }
             Tray(picked) { i -> repo.files.discard(picked[i]); picked = ArrayList(picked).apply { removeAt(i) } }
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp), verticalAlignment = Alignment.Bottom) {
                 OutlinedTextField(input, {
                     input = it.take(state.textMax)
                     if (it.isNotBlank()) repo.typing(id)
-                }, Modifier.weight(1f), enabled = !state.locked, maxLines = 6, shape = RoundedCornerShape(22.dp),
+                }, Modifier.weight(1f).focusRequester(focus), enabled = !state.locked, maxLines = 6, shape = RoundedCornerShape(22.dp),
                     placeholder = { Text(stringResource(if (state.locked) R.string.chat_inputLocked else R.string.chat_input)) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     leadingIcon = if (state.fileMaxMb > 0 && !state.locked) ({
@@ -264,14 +311,17 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                 Spacer(Modifier.width(8.dp))
                 FilledIconButton({
                     val text = input.trim()
-                    if (text.isNotEmpty()) { repo.sendText(id, text); input = "" }
-                    if (picked.isNotEmpty()) { repo.sendFiles(id, picked); picked = ArrayList() }
+                    if (text.isNotEmpty()) { repo.sendText(id, text, quoting); input = "" }
+                    // Mit Text haengt das Zitat an ihm, sonst an der ersten Datei
+                    if (picked.isNotEmpty()) { repo.sendFiles(id, picked, quoting.takeIf { text.isEmpty() }); picked = ArrayList() }
+                    quoting = null
                 }, Modifier.size(52.dp), enabled = !state.locked && (input.isNotBlank() || picked.isNotEmpty())) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_send))
                 }
             }
         }
     }
+    reactTo?.let { seq -> EmojiSheet({ reactTo = null }) { repo.react(id, seq, it); reactTo = null } }
     viewing?.let { ImageViewer(id, it) { viewing = null } }
     askDelete?.let { seq ->
         AlertDialog(onDismissRequest = { askDelete = null },
@@ -306,7 +356,8 @@ private fun linkify(text: String, color: Color): AnnotatedString = buildAnnotate
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (String) -> Unit, onDelete: (Long) -> Unit, onImage: (ChatFile) -> Unit) {
+private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, flash: Boolean, onRetry: (String) -> Unit, onDelete: (Long) -> Unit,
+    onImage: (ChatFile) -> Unit, onJump: (Long) -> Unit, onReact: (Long, String?) -> Unit, onQuote: (Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val me = state.me?.handle
@@ -329,7 +380,11 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (Strin
         text == null -> "🔒 " + context.getString(R.string.chat_notForYou)
         else -> null
     }
-    val big = file == null && text != null && note == null && emojiOnly(text)
+    val quote = p?.quote ?: e?.takeIf { !it.deleted }?.let { state.quoteOf(chat.id, it.seq) }
+    val reactions = e?.takeIf { !it.deleted }?.let { state.reactionsOf(chat.id, it.seq) } ?: emptyMap()
+    /** Reagieren und zitieren geht nur bei dem, was man lesen kann. */
+    val canAnswer = e != null && note == null && text != null && state.canReact && !state.locked
+    val big = file == null && quote == null && text != null && note == null && emojiOnly(text)
     val bubbleColor = when {
         p?.failed == true -> Color(0xFFFEF2F2)
         big -> Color.Transparent
@@ -346,7 +401,22 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (Strin
     val shape = if (mine) RoundedCornerShape(r, if (item.first) r else tight, if (item.last) r else tight, r)
     else RoundedCornerShape(if (item.first) r else tight, r, r, if (item.last) r else tight)
 
-    Column(Modifier.fillMaxWidth().padding(top = if (item.first) 6.dp else 1.dp),
+    // Nach rechts wischen zitiert
+    var drag by remember { mutableFloatStateOf(0f) }
+    val reach = with(LocalDensity.current) { 56.dp.toPx() }
+    val haptic = LocalHapticFeedback.current
+    val glow by animateColorAsState(if (flash) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else Color.Transparent, tween(400), label = "glow")
+
+    Box(Modifier.fillMaxWidth().background(glow, RoundedCornerShape(12.dp)).draggable(
+        rememberDraggableState { d ->
+            val to = (drag + d).coerceIn(0f, reach * 1.2f)
+            if (drag < reach && to >= reach) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            drag = to
+        }, Orientation.Horizontal, enabled = canAnswer,
+        onDragStopped = { if (drag >= reach) onQuote(e!!.seq); animate(drag, 0f) { v, _ -> drag = v } })) {
+    if (drag > 0f) Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(22.dp)
+        .alpha((drag / reach).coerceAtMost(1f)), tint = MaterialTheme.colorScheme.primary)
+    Column(Modifier.fillMaxWidth().offset { IntOffset(drag.roundToInt(), 0) }.padding(top = if (item.first) 6.dp else 1.dp),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         if (chat.isGroup && !mine && item.first) {
             Text(nameOf(context, state, item.from), Modifier.padding(start = 12.dp, bottom = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -366,6 +436,8 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (Strin
                     onLongClick = { if (p == null && !e!!.deleted) menu = true })
                 .alpha(if (p != null && !p.failed) .6f else 1f)
                 .padding(horizontal = if (big || file != null) 4.dp else 12.dp, vertical = if (big) 2.dp else if (file != null) 4.dp else 7.dp)) {
+                if (quote != null) Quote(state, chat.id, quote, if (mine) ink else null, 2,
+                    Modifier.padding(bottom = 5.dp).clip(RoundedCornerShape(7.dp)).clickable { onJump(quote) }.background(ink.copy(alpha = if (mine) .18f else .07f)))
                 if (note != null) Text(note, color = ink.copy(alpha = .75f), fontStyle = FontStyle.Italic)
                 else if (file != null) FileBody(chat.id, file, ink, ready = p == null, busy = opening)
                 else Text(linkify(text ?: "", if (mine) ink else MaterialTheme.colorScheme.primary), color = ink, fontSize = if (big) 36.sp else 16.sp,
@@ -386,6 +458,11 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (Strin
                 }
             }
             DropdownMenu(menu, { menu = false }) {
+                if (canAnswer) {
+                    QuickReactions(reactions[me]) { emoji -> menu = false; onReact(e!!.seq, emoji) }
+                    if (chat.isGroup && reactions.isNotEmpty()) WhoReacted(state, reactions)
+                    DropdownMenuItem({ Text(stringResource(R.string.chat_quote)) }, { menu = false; onQuote(e!!.seq) })
+                }
                 if (file != null) {
                     DropdownMenuItem({ Text(stringResource(R.string.chat_file_open)) }, {
                         menu = false
@@ -402,6 +479,8 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, onRetry: (Strin
                 })
             }
         }
+        if (reactions.isNotEmpty()) ReactionChips(reactions, me) { menu = true }
+    }
     }
 }
 

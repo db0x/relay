@@ -9,7 +9,7 @@
 //
 // Frueher war das circles eigene Seite im iframe; die Logik ist von dort
 // uebernommen (circle/client/js/main.js), die Oberflaeche ist Relays.
-import { state, verbinden, on, emit, decryptAll, textOf, circleUrl, fehlerText, totalUnread } from "./zustand.js";
+import { state, verbinden, on, emit, decryptAll, fetchQuoted, readReactions, textOf, circleUrl, fehlerText, totalUnread } from "./zustand.js";
 import { $, initSichtbarkeit, hinweis } from "./bausteine.js";
 import { loadKey, unwrapKey, setupKey, dropKey, storeKey } from "./crypto.js";
 import { initListe } from "./liste.js";
@@ -119,6 +119,7 @@ function serverVerdrahten(net) {
     state.chats = new Map(msg.chats.map((c) => [c.id, c]));
     // Nach einem Wiederanlauf koennte etwas gefehlt haben: Verlaeufe neu holen.
     for (const l of state.logs.values()) l.loaded = false;
+    state.extra.clear();
     if (first) await schluesselAusBrowser();
     ichMalen();
     emit("chats");
@@ -199,6 +200,7 @@ function serverVerdrahten(net) {
     if (state.typing.get(msg.chat)?.delete(entry.from)) emit("typing");
     const text = await textOf(msg.chat, entry);
     if (l?.loaded && !l.entries.some((e) => e.seq === entry.seq)) l.entries.push(entry);
+    fetchQuoted(msg.chat);
     emit("log", msg.chat);
     const chat = state.chats.get(msg.chat);
     if (chat && entry.from !== state.me.handle && !entry.sys) angekommen(chat, entry, text);
@@ -207,9 +209,27 @@ function serverVerdrahten(net) {
   net.on("deleted", (msg) => {
     const l = state.logs.get(msg.chat);
     const e = l?.entries.find((x) => x.seq === msg.seq);
-    if (e) { delete e.env; e.deleted = true; }
     const k = `${msg.chat}:${msg.seq}`;
+    for (const x of [e, state.extra.get(k)]) if (x) { delete x.env; delete x.re; x.deleted = true; }
+    state.reactions.delete(k);
     if (state.files.has(k)) { vergiss(state.files.get(k).id); state.files.delete(k); }
+    emit("log", msg.chat);
+  });
+
+  net.on("reaction", async (msg) => {
+    const e = state.logs.get(msg.chat)?.entries.find((x) => x.seq === msg.seq);
+    if (!e || e.deleted) return;
+    const { [msg.from]: _alt, ...re } = e.re || {};
+    e.re = msg.env ? { ...re, [msg.from]: msg.env } : re;
+    await readReactions(msg.chat, e);
+    emit("log", msg.chat);
+  });
+
+  net.on("entries", async (msg) => {
+    for (const e of msg.messages) {
+      state.extra.set(`${msg.chat}:${e.seq}`, e);
+      await textOf(msg.chat, e);
+    }
     emit("log", msg.chat);
   });
 
@@ -270,9 +290,12 @@ function setKey(key) {
   state.key = key;
   statusMelden();
   state.texts.clear();
+  state.quotes.clear();
+  state.reactions.clear();
   $("#chat-unlock").hidden = true;
   emit("key");
   // Alles bisher Geladene laesst sich jetzt lesen.
+  for (const [k, e] of state.extra) if (e) textOf(k.split(":")[0], e);
   for (const [id, l] of state.logs) decryptAll(id, l.entries).then(() => emit("log", id));
 }
 

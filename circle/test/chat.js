@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { startServer, http, login, connect, step } from './helpers.js';
-import { createKey, encrypt, decrypt } from '../client/js/e2e.js';
+import { createKey, encrypt, decrypt, open, encryptReaction, decryptReaction } from '../client/js/e2e.js';
 
 console.log('chat');
 const srv = await startServer();
@@ -280,6 +280,88 @@ try {
   dora.ws.close();
   assert.ok(await anna.ws.next('members', m => statusOf(m, dora) === 'offline'));
   step('status: active, idle, do not disturb (on every device, kept), offline');
+
+  // ------------------------------------------------- Reactions and quotes
+  for (const p of [anna, ben, cleo]) p.ws.drain();
+  anna.ws.send({ t: 'newChat', members: [ben.handle, cleo.handle], name: 'Reaktionen' });
+  const rg = (await anna.ws.next('opened')).chat;
+  await send(anna, rg, 'Kinoabend?', [ben, cleo]);
+  const film = (await ben.ws.next('msg', m => m.chat === rg && m.msg.env)).msg;
+  await cleo.ws.next('msg', m => m.chat === rg && m.msg.env);
+  const react = async (who, seq, emoji, people = [anna, ben, cleo]) =>
+    who.ws.send({ t: 'react', chat: rg, seq, env: emoji && await encryptReaction(who.key, rg, seq, emoji, pubsOf(people)) });
+  const seqBefore = (await ben.ws.next('chat', m => m.chat.id === rg && m.chat.seq === film.seq)).chat.seq;
+  await react(ben, film.seq, '👍');
+  for (const p of [anna, ben, cleo]) {
+    const r = await p.ws.next('reaction');
+    assert.deepEqual([r.chat, r.seq, r.from], [rg, film.seq, ben.handle]);
+    assert.deepEqual(Object.keys(r.env.k), [p.key.pub], 'only one\'s own copy of the key');
+    assert.equal(await decryptReaction(p.key, rg, film.seq, r.env), '👍');
+  }
+  await react(ben, film.seq, '🎉');
+  await react(cleo, film.seq, '❤️');
+  await anna.ws.next('reaction', m => m.from === cleo.handle);
+  const reactionsFor = async (who) => {
+    who.ws.send({ t: 'open', chat: rg });
+    const e = (await who.ws.next('history', m => m.chat === rg)).messages.find(m => m.seq === film.seq);
+    return Promise.all(Object.entries(e.re || {}).map(async ([h, env]) => [h, await decryptReaction(who.key, rg, film.seq, env)]));
+  };
+  assert.deepEqual(await reactionsFor(anna), [[ben.handle, '🎉'], [cleo.handle, '❤️']]);
+  const quiet = await connect(base, anna.who);
+  assert.equal(quiet.hello.chats.find(c => c.id === rg).seq, seqBefore, 'a reaction is no message');
+  quiet.close();
+  // From disk, before and after the sweep folds them into the message.
+  const { getChat, history } = await import('../server/chats.js');
+  const onDisk = path.join(srv.dir, 'messages', `${rg}.jsonl`);
+  assert.equal(fs.readFileSync(onDisk, 'utf8').match(/"re":\d/g).length, 3);
+  assert.ok(!/👍|🎉|❤️/u.test(fs.readFileSync(onDisk, 'utf8')));
+  const reload = () => {       // chats.js reads anew when the data directory changes
+    const users = process.env.CIRCLE_USERS_FILE;
+    flush();
+    process.env.CIRCLE_USERS_FILE = path.join(srv.dir, 'elsewhere', 'users.json');
+    getChat('0'.repeat(16));
+    process.env.CIRCLE_USERS_FILE = users;
+    return Object.keys(history('anna', rg).entries.find(e => e.seq === film.seq).re || {});
+  };
+  assert.deepEqual(reload(), ['ben', 'cleo']);
+  expire();
+  assert.equal(fs.readFileSync(onDisk, 'utf8').match(/"re":\d/g), null);
+  assert.deepEqual(reload(), ['ben', 'cleo']);
+  step('reactions: one per member, the newest counts, survive restart and sweep');
+
+  await react(ben, film.seq, null);
+  assert.equal((await cleo.ws.next('reaction', m => m.from === ben.handle && !m.env)).seq, film.seq);
+  assert.deepEqual(await reactionsFor(cleo), [[cleo.handle, '❤️']]);
+  const refused = async (who, chatId, seq, env, key) => {
+    who.ws.drain();
+    who.ws.send({ t: 'react', chat: chatId, seq, env });
+    assert.equal((await who.ws.next('error')).key, key);
+  };
+  const okEnv = await encryptReaction(cleo.key, dm, 1, '👍', pubsOf([anna]));
+  await refused(cleo, dm, 1, okEnv, 'chat.err.unknown');
+  await refused(ben, rg, film.seq, okEnv, 'chat.err.badMessage');
+  await refused(ben, rg, 1, await encryptReaction(ben.key, rg, 1, '👍', []), 'chat.err.badMessage');       // a system line
+  await refused(ben, rg, film.seq, await encryptReaction(ben.key, rg, film.seq, 'x'.repeat(300), []), 'chat.err.badMessage');
+  await refused(ben, rg, film.seq, await encrypt(ben.key, rg, 'x', [], 'a'.repeat(32)), 'chat.err.badMessage');
+  step('reactions: taken back; not by outsiders, not to system lines, nothing but short');
+
+  ben.ws.send({ t: 'send', chat: rg, env: await encrypt(ben.key, rg, 'Bin dabei', pubsOf([anna, cleo]), null, film.seq) });
+  const reply = (await cleo.ws.next('msg', m => m.chat === rg && m.msg.env)).msg;
+  assert.deepEqual(await open(cleo.key, rg, reply.env), { text: 'Bin dabei', quote: film.seq });
+  cleo.ws.send({ t: 'get', chat: rg, seqs: [film.seq, 9999] });
+  const quoted = (await cleo.ws.next('entries')).messages;
+  assert.deepEqual(quoted.map(m => m.seq), [film.seq]);
+  assert.equal(await decrypt(cleo.key, rg, quoted[0].env), 'Kinoabend?');
+  cleo.ws.send({ t: 'get', chat: dm, seqs: [1] });
+  assert.equal((await cleo.ws.next('error')).key, 'chat.err.unknown');
+  await refused(ben, rg, film.seq, { ...await encryptReaction(ben.key, rg, film.seq, '👍', []), q: reply.env.q }, 'chat.err.badMessage');
+  // Gone with the message.
+  anna.ws.send({ t: 'del', chat: rg, seq: film.seq });
+  await cleo.ws.next('deleted', m => m.seq === film.seq);
+  assert.deepEqual(await reactionsFor(cleo), []);
+  assert.deepEqual(reload(), []);
+  await refused(ben, rg, film.seq, await encryptReaction(ben.key, rg, film.seq, '👍', []), 'chat.err.badMessage');
+  step('quotes: kept in the envelope, the quoted message on request; deleting takes the reactions along');
 
   // ----------------------------------------------------------------- Files
   const { uploads, copies, state: relayState } = srv.relay;

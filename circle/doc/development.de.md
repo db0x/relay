@@ -208,6 +208,17 @@ Der Server kann einer Nachricht keine andere Datei unterschieben, und ältere Cl
 zeigen „nicht lesbar“ statt des JSON. Der Server sieht Kennung, Größe und wer die
 Datei bekommt, aber weder Namen noch Art.
 
+**Zitate.** Eine Antwort trägt nur die *Nummer* der zitierten Nachricht, versiegelt mit
+dem Schlüssel der Nachricht neben dem Text (`"q": {iv, ct}`, Zusatzdaten der Nachricht
+plus `|quote`). Den zitierten Text sucht jeder Client im Original: So kann niemand ein
+Zitat fälschen, und was gelöscht ist, verschwindet auch aus den Zitaten. Der Server
+sieht nur, dass zitiert wird. Ältere Clients zeigen den Text ohne Zitat.
+
+**Reaktionen.** Ein Emoji in einem eigenen Umschlag, gebunden an die Nachricht
+(Zusatzdaten `circle-msg-v2|<chat>|<pub>|react|<Nummer>`) – der Server kann sie an
+keine andere hängen. Er sieht, wer auf welche Nachricht reagiert, nicht womit; die
+Länge des Geheimtexts verrät höchstens, wie viele Bytes das Emoji hat.
+
 **Sicherheitscode.** 12 Ziffern aus SHA-256 über Handle und *beide* öffentlichen
 Schlüssel beider Seiten. Zeigen zwei Telefone denselben Code, hat der Server weder
 den klassischen noch den Post-Quanten-Schlüssel ausgetauscht.
@@ -235,12 +246,24 @@ Handles, nie Anmeldenamen.
 | `open`, `more` (ältere Seite), `read`, `typing` | `hello` (ich, Mitglieder, Chats, Grenzen) |
 | `send` (mit `ref`), `del` | `msg`, `deleted`, `history`, `typing` |
 | `newChat`, `rename`, `addMembers`, `leave` | `chat`, `chats`, `opened`, `chatGone` |
+| `get` (`seqs`: einzelne Nachrichten) | `entries` (zitierte, die der Client noch nicht geladen hat) |
+| `react` (`seq`, `env`; ohne `env`: zurücknehmen) | `reaction` (`seq`, `from`, `env` oder `null`) |
 | `files` | `files` (alle Nachrichten mit Datei, für Relays Ordner „Chat“) |
 | `profile` | `members`, `profile`, `error` (mit `ref`, wenn es eine Nachricht betrifft) |
 
 Eine Ratenbremse (Token-Bucket: 40 auf einmal, 15 je Sekunde) verwirft zu viel; eine
 verworfene Nachricht kommt als `err.slowDown` zurück und erscheint im Chat als
 „nicht gesendet – antippen für neuen Versuch“. Wer weiter flutet, wird getrennt.
+
+### Reaktionen
+
+Eine je Mitglied und Nachricht; eine neue ersetzt die alte. In `history` und `entries`
+stehen sie an der Nachricht (`re: {<Handle>: env}`), jeweils nur mit dem Schlüssel für
+den Leser. Auf der Platte ist eine Reaktion eine eigene Zeile (`{re: <Nummer>, by, at,
+env}`), bis das nächste Aufräumen sie in die Nachricht einarbeitet. Reaktionen lösen
+keine Benachrichtigung aus, zählen nicht als ungelesen und schieben den Chat nicht nach
+oben. `hello` meldet `react: true`; fehlt das, bietet die Android-App weder Reaktionen
+noch Zitate an.
 
 ### Dateien: circle und Relay
 
@@ -292,7 +315,7 @@ Zähler, Passwortwechsel, Abmelden – prüft Relays E2E-Suite (`tests/circle.sp
 ## Was bewusst fehlt
 
 - **Eigene Konten.** Konten, Namen, Profilbilder und Passwörter gehören Relay.
-- **Anhänge, Bilder, Sprachnachrichten.** Nur Text und Emoji.
+- **Sprachnachrichten.**
 - **Forward Secrecy.** Ein Schlüssel je Konto, kein Ratchet: Wer Passwort und Daten
   hat, liest alles, was noch auf dem Server liegt. Deshalb verfallen Nachrichten
   (`CIRCLE_KEEP_DAYS`).

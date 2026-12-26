@@ -1,9 +1,10 @@
 // Chat: ein Gespraech — Kopf, Verlauf, wer gerade schreibt, das Eingabefeld.
-import { state, net, on, emit, chatTitle, partnerOf, member, nameOf, cachedText, sendText, withoutKey } from "./zustand.js";
+import { state, net, on, emit, chatTitle, partnerOf, member, nameOf, cachedText, sendText, withoutKey, entryOf, react } from "./zustand.js";
 import { $, h, avatar, linkify, emojiOnly, uhrzeit, tagLabel, gleicherTag, statusText, hueOf, kopieren, versteckt } from "./bausteine.js";
 import { dateiKoerper, herunterladen, initAnhang, neuZeichnen, nimmAuswahl, oeffnen, sendDatei, standText, vergiss } from "./dateien.js";
 import { frage } from "../core/confirm.js";
-import { initEmoji, emoticonAt, EMOTICONS } from "../notes/emoji.js";
+import { bindTips } from "../core/tooltips.js";
+import { initEmoji, fillPanel, emoticonAt, EMOTICONS } from "../notes/emoji.js";
 import { t } from "../core/i18n.js";
 
 const RUN_MS = 5 * 60 * 1000;      // naeher beieinander = ein Block
@@ -12,6 +13,12 @@ let stickToBottom = true;
 let selected = null;               // seq der Nachricht, deren Aktionen offen sind
 let box = null;                    // der Viewport, der den Verlauf rollt
 let input, log;
+let quoting = null;                // seq der Nachricht, die gerade zitiert wird
+let jumpTo = null;                 // seq, zu der gerollt wird, sobald sie geladen ist
+
+/** Was man meistens will; alles Weitere hinter dem "+". Dieselben wie in der App (ui/Reactions.kt). */
+const SCHNELL = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+const ich = () => t("chat.youPrefix").replace(/:$/, "");
 
 /** Die Zeile, fuer die ein Systemeintrag steht. */
 export function systemText(e) {
@@ -66,6 +73,13 @@ export function initGespraech({ infoOeffnen, zurueck }) {
       lastTypingSent = now;
       net.send({ t: "typing", chat: state.open });
     }
+  });
+  initReaktionswahl();
+  $("#chat-zitat-weg").addEventListener("click", () => zitiere(null));
+  $("#chat-compose").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || quoting == null || !$("#chat-emoji-panel").hidden) return;
+    e.stopPropagation();           // schmal schliesst Escape sonst das Gespraech
+    zitiere(null);
   });
   box.addEventListener("scroll", () => {
     stickToBottom = amEnde();
@@ -127,15 +141,112 @@ async function senden() {
   const chat = state.open;
   const dateien = nimmAuswahl();
   if (!text.trim() && !dateien.length) return;
+  let zitat = quoting;
+  zitiere(null);
   input.value = "";
   hoehe();
   zaehler();
   stickToBottom = true;
   lastTypingSent = 0;
   if (matchMedia("(pointer: fine)").matches) input.focus();
-  if (text.trim()) await sendText(chat, text);
-  // Nacheinander: sie kommen in der gewaehlten Reihenfolge an
-  for (const f of dateien) await sendDatei(chat, f);
+  if (text.trim()) { await sendText(chat, text, zitat); zitat = null; }
+  // Nacheinander: sie kommen in der gewaehlten Reihenfolge an. Das Zitat haengt an der ersten Nachricht
+  for (const f of dateien) { await sendDatei(chat, f, zitat); zitat = null; }
+}
+
+// --- Zitieren ---------------------------------------------------------------
+// Uebertragen wird nur die Nummer der Nachricht, nicht ihr Text: so kann
+// niemand jemandem etwas in den Mund legen, und was geloescht wird, ist auch
+// aus den Zitaten weg.
+function zitiere(seq) {
+  quoting = seq;
+  zitatMalen();
+  if (seq != null) input.focus();
+}
+
+function zitatMalen() {
+  const e = quoting != null && entryOf(state.open, quoting);
+  if (quoting != null && (!e || e.deleted)) quoting = null;      // inzwischen geloescht
+  $("#chat-zitat").hidden = quoting == null;
+  if (quoting != null) $("#chat-zitat-inhalt").replaceChildren(...zitatInhalt(state.open, quoting));
+  if (stickToBottom) box.scrollTop = box.scrollHeight;
+}
+
+function zitatInhalt(chat, seq) {
+  const e = entryOf(chat, seq);
+  const text = e && !e.deleted ? cachedText(chat, seq) : null;
+  const wer = e ? h("strong", e.from === state.me.handle ? ich() : nameOf(e.from)) : null;
+  if (wer) wer.style.setProperty("--hue", hueOf(e.from));
+  return [wer, typeof text === "string" ? h("span", text.replace(/\s+/g, " ").slice(0, 300))
+    : h("em", !e ? t("chat.quote.gone") : e.deleted ? t("chat.msgDeleted") : text === undefined ? "…" : "🔒 " + t("chat.unreadable"))].filter(Boolean);
+}
+
+/** Zur zitierten Nachricht; was noch nicht geladen ist, wird Seite um Seite geholt. */
+function springe(seq) {
+  jumpTo = seq;
+  sprungWeiter();
+}
+
+function sprungWeiter() {
+  if (jumpTo == null) return;
+  const l = state.logs.get(state.open);
+  const el = log.querySelector(`[data-seq="${jumpTo}"]`);
+  if (el) {
+    jumpTo = null;
+    stickToBottom = false;
+    el.scrollIntoView({ block: "center" });
+    el.classList.add("chat-msg-blitz");
+    setTimeout(() => el.classList.remove("chat-msg-blitz"), 1600);
+  } else if (l?.more && l.entries[0]?.seq > jumpTo) {
+    if (l.asking) return;
+    l.asking = true;
+    net.send({ t: "more", chat: state.open, before: l.entries[0].seq });
+  } else jumpTo = null;
+}
+
+// --- Reagieren ----------------------------------------------------------------
+let reaktionAuf = null;            // seq, fuer die die grosse Auswahl offen ist
+
+function initReaktionswahl() {
+  const panel = $("#chat-reaktion-panel");
+  fillPanel(panel.firstElementChild, (emoji) => reagiere(reaktionAuf, emoji));
+  // Tastatur: die Palette selbst hoert nur auf mousedown (siehe notes/emoji.js)
+  panel.addEventListener("click", (e) => {
+    const b = e.target.closest(".emoji-btn");
+    if (b && e.detail === 0) reagiere(reaktionAuf, b.textContent);
+  });
+}
+
+function auswahlOeffnen(seq, knopf) {
+  const panel = $("#chat-reaktion-panel");
+  reaktionAuf = seq;
+  panel.showPopover();
+  const k = knopf.getBoundingClientRect(), p = panel.getBoundingClientRect();
+  const oben = k.top - p.height - 6;
+  panel.style.left = Math.max(8, Math.min(k.left, innerWidth - p.width - 8)) + "px";
+  panel.style.top = Math.max(8, oben >= 8 ? oben : Math.min(k.bottom + 6, innerHeight - p.height - 8)) + "px";
+}
+
+function reagiere(seq, emoji) {
+  $("#chat-reaktion-panel").hidePopover();
+  react(state.open, seq, emoji);
+  selected = null;
+  malen();
+}
+
+/** Die Emojis unter einer Nachricht, gleiche zusammengefasst. */
+function reaktionen(chat, e) {
+  const alle = state.reactions.get(`${chat.id}:${e.seq}`);
+  if (!alle?.size) return null;
+  const je = new Map();
+  for (const [handle, emoji] of alle) je.set(emoji, [...(je.get(emoji) || []), handle]);
+  return h("div.chat-reaktionen", [...je].map(([emoji, wer]) => {
+    const meine = wer.includes(state.me.handle);
+    const namen = wer.map((x) => (x === state.me.handle ? ich() : nameOf(x))).join(", ");
+    return h("button.chat-reaktion" + (meine ? ".chat-reaktion-meine" : ""),
+      { type: "button", "aria-pressed": String(meine), "aria-label": `${emoji} ${namen}`, dataset: { reaktion: emoji, tip: namen } },
+      h("span.chat-emoji", emoji), wer.length > 1 ? h("small", String(wer.length)) : null);
+  }));
 }
 
 /** Sagt dem Server, was gesehen wurde — nur, wenn es wirklich zu sehen ist. */
@@ -152,6 +263,7 @@ export function zeigeChat(id) {
     selected = null;
     stickToBottom = true;
     input.value = "";
+    quoting = jumpTo = null;
     nimmAuswahl();
     zaehler();
   }
@@ -180,6 +292,7 @@ function malen() {
   kopfMalen(chat);
   hinweisMalen(chat);
   verlaufMalen(chat);
+  zitatMalen();
   tippenMalen();
   const gesperrt = !state.key;
   input.disabled = gesperrt;
@@ -228,7 +341,7 @@ function verlaufMalen(chat) {
   else if (l.loaded) frag.append(h("div.chat-start", "🔒 " + t("chat.e2eStart")));
 
   const pending = [...state.pending.entries()].filter(([, p]) => p.chat === chat.id)
-    .map(([ref, p]) => ({ ref, pending: true, failed: p.failed, at: p.at, from: state.me.handle, text: p.text, datei: p.datei, laedt: p.laedt, anteil: p.anteil }));
+    .map(([ref, p]) => ({ ref, pending: true, failed: p.failed, at: p.at, from: state.me.handle, text: p.text, quote: p.quote, datei: p.datei, laedt: p.laedt, anteil: p.anteil }));
   const items = [...l.entries, ...pending];
 
   let prev = null;
@@ -250,8 +363,10 @@ function verlaufMalen(chat) {
     prev = e;
   }
   log.replaceChildren(frag);
+  bindTips(log);
   if (keepPlace) box.scrollTop = box.scrollHeight - before.height + before.top;
   else if (stickToBottom) box.scrollTop = box.scrollHeight;
+  sprungWeiter();
   if (l.loaded) markRead();
 }
 
@@ -279,6 +394,7 @@ function nachricht(chat, e, { first, last }) {
     selected != null && selected === e.seq && "chat-msg-selected"].filter(Boolean).join(".");
   let body;
   let big = false;
+  const zitat = e.deleted ? null : e.pending ? e.quote : state.quotes.get(`${chat.id}:${e.seq}`);
   const datei = e.deleted ? null : e.pending ? e.datei : state.files.get(`${chat.id}:${e.seq}`);
   if (e.deleted) body = h("em.chat-note", t("chat.msgDeleted"));
   else if (datei) body = dateiKoerper(chat.id, datei);
@@ -286,14 +402,18 @@ function nachricht(chat, e, { first, last }) {
     const text = e.pending ? e.text : cachedText(chat.id, e.seq);
     if (text === undefined) body = h("em.chat-note", state.key ? "…" : "🔒 " + t("chat.keyLocked"));
     else if (text === null) body = h("em.chat-note", "🔒 " + t("chat.notForYou"));
-    else { body = h("span.chat-text", linkify(text)); big = emojiOnly(text); }
+    else { body = h("span.chat-text", linkify(text)); big = !zitat && emojiOnly(text); }
   }
   const status = e.pending ? (e.failed ? t("chat.failed") : standText(e)) : "";
   const el = h("div." + cls, { dataset: e.pending ? { ref: e.ref } : { seq: e.seq } },
     chat.kind === "group" && !mine && first ? absender(e.from) : null,
-    h("div.chat-bubble" + (big ? ".chat-bubble-big" : "") + (datei ? ".chat-bubble-datei" : ""), body,
+    h("div.chat-bubble" + (big ? ".chat-bubble-big" : "") + (datei ? ".chat-bubble-datei" : ""),
+      zitat ? h("button.chat-zitat", { type: "button", "aria-label": t("chat.quote.show"), dataset: { zitat } }, zitatInhalt(chat.id, zitat)) : null,
+      body,
       h("span.chat-meta", uhrzeit(e.at), status ? h("span.chat-status", " · " + status) : null,
         mine && !e.pending && !e.deleted ? haken(chat, e) : null)));
+  const re = e.pending || e.deleted ? null : reaktionen(chat, e);
+  if (re) el.append(re);
   if (selected === e.seq && !e.pending) el.append(aktionen(chat, e, mine));
   return el;
 }
@@ -307,10 +427,17 @@ function absender(handle) {
 function aktionen(chat, e, mine) {
   const text = cachedText(chat.id, e.seq);
   const datei = state.files.has(`${chat.id}:${e.seq}`) && !e.deleted;
-  return h("div.chat-msg-actions",
+  const lesbar = !e.deleted && typeof text === "string" && !!state.key;
+  const meine = state.reactions.get(`${chat.id}:${e.seq}`)?.get(state.me.handle);
+  return h("div.chat-msg-aktionen",
+    lesbar ? h("div.chat-schnell", { role: "group", "aria-label": t("chat.react") },
+      SCHNELL.map((x) => h("button.chat-schnell-knopf.chat-emoji", { type: "button", "aria-pressed": String(x === meine), "aria-label": x, dataset: { reaktion: x } }, x)),
+      h("button.chat-schnell-knopf.chat-schnell-mehr", { type: "button", "aria-label": t("chat.react.more"), dataset: { act: "react", tip: t("chat.react.more") } }, "+")) : null,
+    h("div.chat-msg-actions",
+    lesbar ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "quote" } }, t("chat.quote")) : null,
     datei ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "download" } }, t("common.download")) : null,
     !datei && typeof text === "string" ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "copy" } }, t("chat.copy")) : null,
-    mine && !e.deleted ? h("button.btn.btn-sm.btn-danger", { type: "button", dataset: { act: "delete" } }, t("common.delete")) : null);
+    mine && !e.deleted ? h("button.btn.btn-sm.btn-danger", { type: "button", dataset: { act: "delete" } }, t("common.delete")) : null));
 }
 
 async function aufNachricht(e) {
@@ -322,6 +449,12 @@ async function aufNachricht(e) {
   const seq = Number(el.dataset.seq);
   const act = e.target.closest("[data-act]")?.dataset.act;
   const chat = state.chats.get(state.open);
+  const emoji = e.target.closest("[data-reaktion]")?.dataset.reaktion;
+  if (emoji) return reagiere(seq, emoji);
+  if (act === "react") return auswahlOeffnen(seq, e.target.closest("button"));
+  if (act === "quote") { selected = null; malen(); return zitiere(seq); }
+  const zu = e.target.closest("[data-zitat]")?.dataset.zitat;
+  if (zu) return springe(Number(zu));
   if (act === "copy") { kopieren(cachedText(chat.id, seq) || ""); selected = null; malen(); return; }
   const datei = state.files.get(`${chat.id}:${seq}`);
   if (act === "download") { herunterladen(chat.id, datei); return; }
@@ -347,6 +480,8 @@ function waehle(seq) {
   const keep = box.scrollTop;
   malen();
   box.scrollTop = keep;
+  // Bei der untersten Nachricht laegen die Aktionen sonst unter dem Rand
+  log.querySelector(".chat-msg-aktionen")?.scrollIntoView({ block: "nearest" });
 }
 
 /** Eine Nachricht, die nicht rausging: noch einmal, als neue. */
@@ -354,8 +489,8 @@ function nochmal(ref) {
   const p = state.pending.get(ref);
   if (!p || !state.key) return;
   state.pending.delete(ref);
-  if (p.file) { vergiss(p.datei.id); sendDatei(p.chat, p.file); }
-  else sendText(p.chat, p.text);
+  if (p.file) { vergiss(p.datei.id); sendDatei(p.chat, p.file, p.quote); }
+  else sendText(p.chat, p.text, p.quote);
 }
 
 function tippenMalen() {

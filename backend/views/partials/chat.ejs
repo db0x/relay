@@ -88,6 +88,12 @@
         </div>
         <div class="chat-ablegen" id="chat-ablegen" hidden><%= t("chat.file.drop") %></div>
         <div class="chat-typing" id="chat-typing" aria-live="polite"></div>
+        <%# Die Nachricht, auf die geantwortet wird (js/chat/gespraech.js, zitiere) %>
+        <div class="chat-zitat-leiste" id="chat-zitat" hidden>
+          <div class="chat-zitat" id="chat-zitat-inhalt"></div>
+          <button type="button" class="iconbtn chat-zitat-weg" id="chat-zitat-weg"
+                  aria-label="<%= t("chat.quote.cancel") %>" data-tip="<%= t("chat.quote.cancel") %>">×</button>
+        </div>
         <%# Ausgewaehlte Dateien, noch nicht gesendet (js/chat/dateien.js) %>
         <div class="chat-anhang" id="chat-anhang" hidden></div>
         <form class="chat-compose" id="chat-compose">
@@ -116,6 +122,10 @@
         </form>
       </div>
     </section>
+  </div>
+  <%# Alle Emojis zum Reagieren; als Popover, damit der Verlauf ihn nicht abschneidet %>
+  <div class="emoji-panel chat-reaktion-panel" id="chat-reaktion-panel" popover role="dialog" aria-label="<%= t("chat.react") %>">
+    <div class="emoji-panel-body"></div>
   </div>
 </section>
 

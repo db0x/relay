@@ -14,6 +14,7 @@ import de.db0x.relay.chat.R
 import de.db0x.relay.chat.e2e.AccountKey
 import de.db0x.relay.chat.e2e.E2e
 import de.db0x.relay.chat.e2e.Envelope
+import de.db0x.relay.chat.e2e.Opened
 import de.db0x.relay.chat.e2e.Recipient
 import de.db0x.relay.chat.net.AppVersion
 import de.db0x.relay.chat.net.LoginResult
@@ -68,6 +69,14 @@ data class ChatState(
     val locked: Boolean = false,
     /** "chat:seq" -> die Datei, die diese Nachricht traegt (texts nennt dann nur ihren Namen). */
     val files: Map<String, ChatFile> = emptyMap(),
+    /** "chat:seq" -> Nummer der Nachricht, auf die diese antwortet. */
+    val quotes: Map<String, Long> = emptyMap(),
+    /** "chat:seq" -> (Handle -> Emoji) */
+    val reactions: Map<String, Map<String, String>> = emptyMap(),
+    /** "chat:seq" -> zitierte Nachricht ausserhalb des Geladenen; null = angefragt oder nicht mehr da. */
+    val extra: Map<String, Entry?> = emptyMap(),
+    /** Der Server kennt Reaktionen und Zitate. */
+    val canReact: Boolean = false,
     /** Groesste Datei in MB; 0 = der Server kennt keine Dateien im Chat. */
     val fileMaxMb: Int = 0,
     val textMax: Int = 4000,
@@ -81,6 +90,9 @@ data class ChatState(
     fun member(h: String?) = h?.let { members[it] }
     fun textOf(chat: String, seq: Long) = texts["$chat:$seq"]
     fun fileOf(chat: String, seq: Long) = files["$chat:$seq"]
+    fun quoteOf(chat: String, seq: Long) = quotes["$chat:$seq"]
+    fun reactionsOf(chat: String, seq: Long) = reactions["$chat:$seq"] ?: emptyMap()
+    fun entryOf(chat: String, seq: Long) = logs[chat]?.entries?.find { it.seq == seq } ?: extra["$chat:$seq"]
     fun hasText(chat: String, seq: Long) = texts.containsKey("$chat:$seq")
 }
 
@@ -246,10 +258,33 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
                 val id = msg.str("chat") ?: return
                 val seq = (msg["seq"] as? JsonPrimitive)?.longOrNull ?: return
                 _state.value.fileOf(id, seq)?.let { files.forget(it.id) }
+                _state.update { s0 ->
+                    val k = "$id:$seq"
+                    val s = s0.copy(reactions = s0.reactions - k,
+                        extra = s0.extra[k]?.let { s0.extra + (k to it.copy(env = null, re = null, deleted = true)) } ?: s0.extra)
+                    val l = s.logs[id] ?: return@update s
+                    s.copy(files = s.files - k, logs = s.logs + (id to l.copy(entries = l.entries.map { if (it.seq == seq) it.copy(env = null, re = null, deleted = true) else it })))
+                }
+            }
+            "reaction" -> {
+                val id = msg.str("chat") ?: return
+                val seq = (msg["seq"] as? JsonPrimitive)?.longOrNull ?: return
+                val from = msg.str("from") ?: return
+                val env = (msg["env"] as? JsonObject)?.as_(Envelope.serializer())
+                val old = _state.value.logs[id]?.entries?.find { it.seq == seq && !it.deleted } ?: return
+                val re = (old.re ?: emptyMap()) - from
+                val entry = old.copy(re = if (env != null) re + (from to env) else re)
                 _state.update { s ->
                     val l = s.logs[id] ?: return@update s
-                    s.copy(files = s.files - "$id:$seq", logs = s.logs + (id to l.copy(entries = l.entries.map { if (it.seq == seq) it.copy(env = null, deleted = true) else it })))
+                    s.copy(logs = s.logs + (id to l.copy(entries = l.entries.map { if (it.seq == seq) entry else it })))
                 }
+                readReactions(id, entry)
+            }
+            "entries" -> {
+                val id = msg.str("chat") ?: return
+                val got = msg["messages"]!!.as_(ListSerializer(Entry.serializer()))
+                _state.update { s -> s.copy(extra = s.extra + got.associateBy { "$id:${it.seq}" }) }
+                for (e in got) decryptOne(id, e)
             }
             "typing" -> {
                 val id = msg.str("chat") ?: return
@@ -288,6 +323,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
                 textMax = (msg["textMax"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: s.textMax,
                 groupMax = (msg["groupMax"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: s.groupMax,
                 keepDays = (msg["keepDays"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: s.keepDays,
+                canReact = (msg["react"] as? JsonPrimitive)?.booleanOrNull == true, extra = emptyMap(),
                 // Nach einem Wiederanlauf koennte etwas gefehlt haben: Verlaeufe neu holen.
                 logs = s.logs.mapValues { it.value.copy(loaded = false) },
                 pending = s.pending.mapValues { (_, p) -> if (p.at < lostAt && p.progress == null) p.copy(failed = true) else p })
@@ -345,8 +381,12 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
             s.copy(logs = logs, pending = if (ref != null) s.pending - ref else s.pending, typing = typing)
         }
         // Eigene Nachricht: der Text ist schon bekannt, Entschluesseln unnoetig.
-        ref?.let { r -> pendingTexts.remove(r)?.let { t -> _state.update { s -> s.copy(texts = s.texts + ("$id:${entry.seq}" to t)) } } }
+        ref?.let { r -> pendingTexts.remove(r)?.let { t -> _state.update { s ->
+            val k = "$id:${entry.seq}"
+            s.copy(texts = s.texts + (k to t.text), quotes = if (t.quote != null) s.quotes + (k to t.quote) else s.quotes)
+        } } }
         val text = decryptOne(id, entry)
+        fetchQuoted(id)
         val s = _state.value
         if (entry.from != s.me?.handle && entry.sys == null && !entry.deleted) {
             // Hinten und FCM da: die Benachrichtigung kommt ueber FCM (doppelte faengt der Notifier ab).
@@ -367,21 +407,51 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         if (_state.value.texts.containsKey(k)) return null
         val env = e.env ?: return null
         val key = key ?: return null
-        val (text, file) = read(key, chat, env)
-        _state.update { s -> s.copy(texts = s.texts + (k to text), files = if (file != null) s.files + (k to file) else s.files) }
+        val (text, file, quote) = read(key, chat, env)
+        _state.update { s -> s.copy(texts = s.texts + (k to text), files = if (file != null) s.files + (k to file) else s.files,
+            quotes = if (quote != null) s.quotes + (k to quote) else s.quotes) }
         return text
     }
 
+    /** Schon geoeffnete Reaktionen; der Platz (Chat und Nachricht) gehoert zum Schluessel, weil die Reaktion daran gebunden ist. */
+    private val openedReactions = HashMap<String, String>()
+
+    private fun readReactions(chat: String, e: Entry) {
+        val key = key ?: return
+        val k = "$chat:${e.seq}"
+        val found = LinkedHashMap<String, String>()
+        for ((handle, env) in e.re ?: emptyMap()) {
+            val id = "$k:${env.iv}:${env.ct}"
+            val emoji = openedReactions[id] ?: E2e.decryptReaction(key, chat, e.seq, env)?.takeIf(::isEmoji)?.also { openedReactions[id] = it }
+            if (emoji != null) found[handle] = emoji
+        }
+        if (found.isEmpty() && k !in _state.value.reactions) return
+        _state.update { s -> s.copy(reactions = if (found.isEmpty()) s.reactions - k else s.reactions + (k to found)) }
+    }
+
+    /** Zitierte Nachrichten, die weiter oben stehen als geladen, einzeln holen. */
+    private fun fetchQuoted(chat: String) {
+        val s = _state.value
+        val want = s.logs[chat]?.entries?.mapNotNull { s.quoteOf(chat, it.seq) }?.distinct()
+            ?.filter { s.entryOf(chat, it) == null && "$chat:$it" !in s.extra } ?: return
+        if (want.isEmpty()) return
+        _state.update { it.copy(extra = it.extra + want.associate { q -> "$chat:$q" to null }) }
+        for (part in want.chunked(60)) send(obj("get") { put("chat", chat); putJsonArray("seqs") { part.forEach { add(JsonPrimitive(it)) } } })
+    }
+
+    private data class Plain(val text: String?, val file: ChatFile?, val quote: Long?)
+
     /** Text einer Nachricht; traegt sie eine Datei, deren Name als Zeile und die Datei selbst. */
-    private fun read(key: AccountKey, chat: String, env: Envelope): Pair<String?, ChatFile?> {
-        val text = E2e.decrypt(key, chat, env)
-        val id = env.f ?: return text to null
-        val file = text?.let { ChatFile.read(it, id) }
-        return file?.line to file
+    private fun read(key: AccountKey, chat: String, env: Envelope): Plain {
+        val o = E2e.open(key, chat, env)
+        val id = env.f ?: return Plain(o?.text, null, o?.quote)
+        val file = o?.let { ChatFile.read(it.text, id) }
+        return Plain(file?.line, file, o?.quote)
     }
 
     private fun decryptAll(chat: String, entries: List<Entry>) {
-        for (e in entries) if (e.env != null) decryptOne(chat, e)
+        for (e in entries) if (e.env != null) { decryptOne(chat, e); readReactions(chat, e) }
+        fetchQuoted(chat)
     }
 
     // ---------------------------------------------------------------- Aktionen
@@ -416,17 +486,17 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
 
     private val rng = SecureRandom()
 
-    fun sendText(id: String, text: String) = post {
+    fun sendText(id: String, text: String, quote: Long? = null) = post {
         val key = key ?: return@post
         val s = _state.value
         val chat = s.chats[id] ?: return@post
         val recipients = recipients(s, chat)
         val ref = randomHex(12)
-        _state.update { it.copy(pending = it.pending + (ref to Pending(ref, id, text, System.currentTimeMillis()))) }
+        _state.update { it.copy(pending = it.pending + (ref to Pending(ref, id, text, System.currentTimeMillis(), quote = quote))) }
         lastTyping = 0
-        val env = withContext(Dispatchers.Default) { E2e.encrypt(key, id, text, recipients) }
+        val env = withContext(Dispatchers.Default) { E2e.encrypt(key, id, text, recipients, quote = quote) }
         // Der eigene Text ist sofort lesbar — er kommt als "msg" mit derselben ref zurueck.
-        pendingTexts[ref] = text
+        pendingTexts[ref] = Opened(text, quote)
         send(obj("send") {
             put("chat", id); put("ref", ref)
             put("env", json.encodeToJsonElement(Envelope.serializer(), env))
@@ -438,9 +508,9 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
     private fun randomHex(n: Int) = ByteArray(n).also { rng.nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
     /** Eine nach der anderen: verschluesseln, hochladen, dann die Nachricht dazu (sendDatei im Browser). */
-    fun sendFiles(id: String, uris: List<Uri>) = post { for (u in uris) sendFile(id, u) }
+    fun sendFiles(id: String, uris: List<Uri>, quote: Long? = null) = post { uris.forEachIndexed { i, u -> sendFile(id, u, quote.takeIf { i == 0 }) } }
 
-    private suspend fun sendFile(id: String, uri: Uri) {
+    private suspend fun sendFile(id: String, uri: Uri, quote: Long?) {
         if (key == null || id !in _state.value.chats) return
         val max = _state.value.fileMaxMb
         val picked = withContext(Dispatchers.IO) { files.describe(uri) }
@@ -449,7 +519,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         val ref = randomHex(12)
         val fileId = randomHex(16)
         val draft = ChatFile(fileId, picked.name, maxOf(0, picked.size), "")
-        _state.update { it.copy(pending = it.pending + (ref to Pending(ref, id, draft.line, System.currentTimeMillis(), file = draft, uri = uri, progress = 0))) }
+        _state.update { it.copy(pending = it.pending + (ref to Pending(ref, id, draft.line, System.currentTimeMillis(), file = draft, uri = uri, progress = 0, quote = quote))) }
         fun change(f: (Pending) -> Pending) = _state.update { s -> s.pending[ref]?.let { s.copy(pending = s.pending + (ref to f(it))) } ?: s }
         try {
             val file = files.upload(id, fileId, uri, picked.name, max) { pct -> change { it.copy(progress = pct) } }
@@ -458,7 +528,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
             val chat = s.chats[id]
             val key = key
             if (chat == null || key == null) { _state.update { it.copy(pending = it.pending - ref) }; return }
-            val env = withContext(Dispatchers.Default) { E2e.encrypt(key, id, file.write(), recipients(s, chat), fileId) }
+            val env = withContext(Dispatchers.Default) { E2e.encrypt(key, id, file.write(), recipients(s, chat), fileId, quote) }
             change { it.copy(file = file, progress = null, at = System.currentTimeMillis()) }
             send(obj("send") {
                 put("chat", id); put("ref", ref)
@@ -477,15 +547,28 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
     }
 
     /** Eigene Texte zwischen Senden und Echo, damit sie nicht erst entschluesselt werden muessen. */
-    private val pendingTexts = HashMap<String, String>()
+    private val pendingTexts = HashMap<String, Opened>()
 
     fun retry(ref: String) = post {
         val p = _state.value.pending[ref] ?: return@post
         _state.update { it.copy(pending = it.pending - ref) }
-        if (p.uri != null) { p.file?.let { files.forget(it.id) }; sendFile(p.chat, p.uri) } else sendText(p.chat, p.text)
+        if (p.uri != null) { p.file?.let { files.forget(it.id) }; sendFile(p.chat, p.uri, p.quote) } else sendText(p.chat, p.text, p.quote)
     }
 
     fun delete(id: String, seq: Long) = post { send(obj("del") { put("chat", id); put("seq", seq) }) }
+
+    /** Reagiert auf eine Nachricht; dasselbe Emoji noch einmal nimmt die Reaktion zurueck. */
+    fun react(id: String, seq: Long, emoji: String) = post {
+        val key = key ?: return@post
+        val s = _state.value
+        val chat = s.chats[id] ?: return@post
+        val back = s.reactionsOf(id, seq)[s.me?.handle] == emoji
+        val env = if (back) null else withContext(Dispatchers.Default) { E2e.encryptReaction(key, id, seq, emoji, recipients(s, chat)) }
+        send(obj("react") {
+            put("chat", id); put("seq", seq)
+            if (env != null) put("env", json.encodeToJsonElement(Envelope.serializer(), env))
+        })
+    }
 
     fun newChat(handles: List<String>, name: String?) = post {
         send(obj("newChat") { putJsonArray("members") { handles.forEach { add(JsonPrimitive(it)) } }; if (!name.isNullOrBlank()) put("name", name.trim()) })
@@ -559,7 +642,9 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         store.handle = handle
         withContext(main) {
             this@ChatRepo.key = key
-            _state.update { it.copy(locked = false, texts = emptyMap(), files = emptyMap()) }
+            _state.update { it.copy(locked = false, texts = emptyMap(), files = emptyMap(), quotes = emptyMap(), reactions = emptyMap()) }
+            openedReactions.clear()
+            for ((k, e) in _state.value.extra) if (e != null) decryptOne(k.substringBefore(':'), e)
             for ((id, l) in _state.value.logs) decryptAll(id, l.entries)
             for (c in _state.value.chats.values) c.last?.let { decryptOne(c.id, it) }
         }
@@ -599,6 +684,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         store.clear()
         api.cookies.clear()
         notifier.cancelAll()
+        openedReactions.clear()
         withContext(Dispatchers.IO) { files.cleanUp(all = true) }
         _state.value = ChatState()
     }
@@ -624,7 +710,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         if (notifier.shown(chat, seq)) return
         val msg = try { api.pushMsg(chat, seq) } catch (e: SessionLost) { return } ?: return
         val k = key ?: store.loadKey(handle)
-        val text = if (k != null && msg.env != null) read(k, chat, msg.env).first else null
+        val text = if (k != null && msg.env != null) read(k, chat, msg.env).text else null
         val s = _state.value
         val members = if (s.members.isNotEmpty()) s.members else store.members.associateBy { it.handle }
         val c = s.chats[chat] ?: store.chats.find { it.id == chat }
@@ -637,6 +723,15 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
             text = text, preview = store.preview,
         )
     }
+}
+
+/** Ein Emoji und nichts anderes: was jemand schickt, steht sonst ungeprueft unter fremden Nachrichten (isEmoji im Browser). */
+fun isEmoji(s: String): Boolean {
+    if (s.isEmpty() || s.length > 32) return false
+    val points = s.codePoints().toArray()
+    // Zeichen, Farbtoene, Flaggen, Verbinder; Ziffern, # und * nur als Teil einer Tastenkappe
+    val sign = { c: Int -> c == 0xA9 || c == 0xAE || c in 0x203C..0x3299 || c in 0x1F000..0x1FAFF }
+    return points.any(sign) && points.all { c -> sign(c) || c == 0x200D || c == 0xFE0F || c == 0x20E3 || c in 0xE0020..0xE007F || c.toChar() in "0123456789#*" }
 }
 
 /** Wie ein Chat heisst: Gegenueber, Gruppenname oder die Mitglieder (wie chatTitle() im Browser). */

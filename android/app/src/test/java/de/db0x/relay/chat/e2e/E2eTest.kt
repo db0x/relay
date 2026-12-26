@@ -1,6 +1,7 @@
 package de.db0x.relay.chat.e2e
 
 import de.db0x.relay.chat.data.ChatFile
+import de.db0x.relay.chat.data.isEmoji
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertArrayEquals
@@ -21,6 +22,7 @@ class E2eTest {
         val pwA: String, val savedA: SavedKey, val pwB: String, val savedB: SavedKey,
         val chat: String, val text: String, val env: Envelope, val safety: String,
         val fileEnv: Envelope, val fileText: String, val fileCt: String, val fileContent: String,
+        val quoteEnv: Envelope, val reactEnv: Envelope,
         val files: List<KtFile> = emptyList(),
     )
     @Serializable
@@ -55,6 +57,23 @@ class E2eTest {
         val out = ByteArrayOutputStream()
         E2e.decryptFile(E2e.unb64(v.fileCt).inputStream(), out, v.chat, f.id, f.key)
         assertEquals(v.fileContent, out.toByteArray().decodeToString())
+    }
+
+    @Test fun liestZitatUndReaktionAusDemBrowser() {
+        val a = E2e.unwrapKey(v.savedA, v.pwA)!!
+        val b = E2e.unwrapKey(v.savedB, v.pwB)!!
+        assertEquals(Opened("Ja, gern", 41), E2e.open(b, v.chat, v.quoteEnv))
+        assertEquals("ohne Zitat bleibt der Text", Opened("Ja, gern", null), E2e.open(b, v.chat, v.quoteEnv.copy(q = null)))
+        assertEquals("fremdes Zitat", Opened("Ja, gern", null),
+            E2e.open(b, v.chat, v.quoteEnv.copy(q = E2e.encrypt(a, v.chat, "x", emptyList(), quote = 7).q)))
+        assertEquals("❤️", E2e.decryptReaction(b, v.chat, 41, v.reactEnv))
+        assertNull("andere Nachricht", E2e.decryptReaction(b, v.chat, 42, v.reactEnv))
+        assertNull("keine Nachricht", E2e.decrypt(b, v.chat, v.reactEnv))
+    }
+
+    @Test fun nurEmojisAlsReaktion() {
+        for (s in listOf("👍", "❤️", "👍🏽", "👨‍👩‍👧", "🇩🇪", "1️⃣", "☀️", "✌️")) assertTrue(s, isEmoji(s))
+        for (s in listOf("", "a", "12", "ok 👍", "👍\n", "👍".repeat(20))) assertTrue(s, !isEmoji(s))
     }
 
     private val mib = 1024 * 1024
@@ -122,6 +141,7 @@ class E2eTest {
             KtFile("kt-file-$i.enc", id, key, n)
         }
         File("build/kt-vectors.json").writeText(json.encodeToString(Vectors.serializer(),
-            v.copy(env = env, text = "Grüße aus Kotlin 🚀", savedB = saved, pwB = "Kotlin-Passwort-4%", files = files)))
+            v.copy(quoteEnv = E2e.encrypt(b, v.chat, "Zitat aus Kotlin", listOf(Recipient(a.pub, a.kem)), quote = 42),
+                reactEnv = E2e.encryptReaction(b, v.chat, 42, "🎉", listOf(Recipient(a.pub, a.kem))), env = env, text = "Grüße aus Kotlin 🚀", savedB = saved, pwB = "Kotlin-Passwort-4%", files = files)))
     }
 }

@@ -99,12 +99,22 @@ function membersView() {
   })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function entryView(e) {
+/** An envelope with only one reader's copy of the key - the others' are of no use to them. */
+const envFor = (env, pub) => ({ ...env, k: env.k[pub] ? { [pub]: env.k[pub] } : {} });
+
+/** An entry as it goes out; with `me` (an account) including the reactions, for that reader. */
+function entryView(e, me = null) {
   if (!e) return null;
   const out = { seq: e.seq, at: e.at, from: handleOf(e.from) };
   if (e.deleted) out.deleted = true;
   else if (e.sys) out.sys = { t: e.sys.t, ...(e.sys.name != null ? { name: e.sys.name } : {}), ...(e.sys.who ? { who: e.sys.who.map(handleOf).filter(Boolean) } : {}) };
-  else out.env = e.env;
+  else {
+    out.env = e.env;
+    if (me && e.re) {
+      const pub = publicKey(me);
+      out.re = Object.fromEntries(Object.entries(e.re).map(([k, env]) => [handleOf(k), envFor(env, pub)]).filter(([h]) => h));
+    }
+  }
   return out;
 }
 
@@ -182,11 +192,15 @@ const keysOf = (handles) => (Array.isArray(handles) ? handles : []).slice(0, cha
 const HANDLERS = new Map(Object.entries({
   open({ c, ws }, msg) {
     const h = chats.history(c.key, msg.chat);
-    send(ws, { t: 'history', chat: msg.chat, messages: h.entries.map(entryView), more: h.more });
+    send(ws, { t: 'history', chat: msg.chat, messages: h.entries.map(e => entryView(e, c.key)), more: h.more });
   },
   more({ c, ws }, msg) {
     const h = chats.history(c.key, msg.chat, Number(msg.before) || Infinity);
-    send(ws, { t: 'history', chat: msg.chat, messages: h.entries.map(entryView), more: h.more, older: true });
+    send(ws, { t: 'history', chat: msg.chat, messages: h.entries.map(e => entryView(e, c.key)), more: h.more, older: true });
+  },
+  // Quoted messages the client has not loaded. What no longer exists is missing in the answer.
+  get({ c, ws }, msg) {
+    send(ws, { t: 'entries', chat: msg.chat, messages: chats.entriesBySeq(c.key, msg.chat, msg.seqs).map(e => entryView(e, c.key)) });
   },
   async send({ c, ws }, msg) {
     // With a file: Relay first puts it with everyone who can open it. Only
@@ -209,7 +223,7 @@ const HANDLERS = new Map(Object.entries({
     const mine = publicKey(c.key);
     send(ws, { t: 'files', files: chats.filesOf(c.key).map(({ chat, entry }) => {
       const view = entryView(entry);
-      return { chat: chat.id, ...view, env: { ...view.env, k: { [mine]: view.env.k[mine] } } };
+      return { chat: chat.id, ...view, env: envFor(view.env, mine) };
     }) });
   },
   // This device wants notes while circle is closed (Web Push) - or no longer.
@@ -235,6 +249,14 @@ const HANDLERS = new Map(Object.entries({
     for (const x of conns.values()) if (chat.members.includes(x.key)) send(x.ws, { t: 'deleted', chat: chat.id, seq: entry.seq });
     pushChat(chat);
     files.sweep();
+  },
+  // One emoji per member and message; without env it is taken back.
+  react({ c }, msg) {
+    const { chat, entry, env } = chats.react(c.key, msg.chat, Number(msg.seq), msg.env);
+    const out = { t: 'reaction', chat: chat.id, seq: entry.seq, from: handleOf(c.key) };
+    for (const x of conns.values()) {
+      if (chat.members.includes(x.key)) send(x.ws, { ...out, env: env && envFor(env, publicKey(x.key)) });
+    }
   },
   newChat({ c, ws }, msg) {
     const others = keysOf(msg.members);
@@ -298,7 +320,7 @@ export function attach(wss) {
     // their second tick (after the greeting, which carries the new marks too).
     const received = chats.chatsOf(c.key).filter(ch => chats.markGot(c.key, ch.id, ch.seq));
     send(ws, {
-      t: 'hello', version: VERSION, keepDays: chats.KEEP_DAYS, textMax: chats.TEXT_MAX, groupMax: chats.GROUP_MAX, files: true,
+      t: 'hello', version: VERSION, keepDays: chats.KEEP_DAYS, textMax: chats.TEXT_MAX, groupMax: chats.GROUP_MAX, files: true, react: true,
       me: {
         handle: user?.handle, name: displayName(c.key, user),
         key: publicKey(c.key), kem: kemKey(c.key), email: user?.email || '', avatar: avatarUrl(c.key), dnd: !!user?.dnd, away: !!user?.away

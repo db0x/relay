@@ -174,21 +174,44 @@ async function wrapKey(key, pub, ss) {
   return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info }, hkdf, AES, false, ['encrypt', 'decrypt']);
 }
 
-/** What the ciphertext is bound to: the chat, the sender's key - and the file, if the message carries one. */
-const boundTo = (chat, pub, file) => enc.encode(`circle-msg-v${VERSION}|${chat}|${pub}` + (file ? `|file|${file}` : ''));
+/**
+ * What the ciphertext is bound to: the chat, the sender's key - and what it
+ * belongs to: the file a message carries, the message a reaction is for.
+ */
+const boundTo = (chat, pub, to = '') => `circle-msg-v${VERSION}|${chat}|${pub}${to}`;
+const toFile = (file) => (file ? `|file|${file}` : '');
+const toMessage = (seq) => `|react|${seq}`;
 
 /**
  * Encrypts a text for the members of a chat.
  * @param members [{pub, kem}] of the members (the own key is added)
  * @param file id of the file the message carries (see encryptFile), or null
+ * @param quote number of the message this one answers, or null. It travels
+ *   sealed next to the text (`q`): the server learns only that there is a
+ *   quote, and a client that does not know quotes still reads the text.
  * @returns the envelope the server stores and forwards
  */
-export async function encrypt(key, chat, text, members, file = null) {
+export async function encrypt(key, chat, text, members, file = null, quote = null) {
+  const env = await seal(key, boundTo(chat, key.pub, toFile(file)), text, members, quote);
+  return file ? { ...env, f: file } : env;
+}
+
+/** A reaction to message `seq` of a chat: an envelope like any other, but bound to that message. */
+export function encryptReaction(key, chat, seq, emoji, members) {
+  return seal(key, boundTo(chat, key.pub, toMessage(seq)), emoji, members);
+}
+
+async function seal(key, bound, text, members, quote = null) {
   const raw = random(32);
   const msgKey = await subtle.importKey('raw', raw, AES, false, ['encrypt']);
   const iv = random(12);
-  const ad = boundTo(chat, key.pub, file);
+  const ad = enc.encode(bound);
   const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ad }, msgKey, enc.encode(text));
+  let q = null;
+  if (quote != null) {
+    const qiv = random(12);
+    q = { iv: b64(qiv), ct: b64(await subtle.encrypt({ name: 'AES-GCM', iv: qiv, additionalData: enc.encode(bound + '|quote') }, msgKey, enc.encode(String(quote)))) };
+  }
   const all = new Map([[key.pub, key.kem], ...members.filter(m => m?.pub && m?.kem).map(m => [m.pub, m.kem])]);
   const k = {};
   for (const [pub, kem] of all) {
@@ -199,15 +222,29 @@ export async function encrypt(key, chat, text, members, file = null) {
     k[pub] = { c: b64(cipherText), iv: b64(wiv), k: b64(wrapped) };
   }
   raw.fill(0);
-  return { v: VERSION, a: key.pub, iv: b64(iv), ct: b64(ct), k, ...(file ? { f: file } : {}) };
+  return { v: VERSION, a: key.pub, iv: b64(iv), ct: b64(ct), k, ...(q ? { q } : {}) };
 }
 
 /** The text of an envelope, or null if it was not made for this key or does not open. */
 export async function decrypt(key, chat, env) {
+  return (await open(key, chat, env))?.text ?? null;
+}
+
+/** Text and quote of an envelope: {text, quote} - quote is the number of the message answered, or null. Null as with decrypt. */
+export function open(key, chat, env) {
+  return unseal(key, env, boundTo(chat, env?.a, toFile(env?.f)));
+}
+
+/** The emoji of a reaction to message `seq`, or null. */
+export async function decryptReaction(key, chat, seq, env) {
+  return (await unseal(key, env, boundTo(chat, env?.a, toMessage(seq))))?.text ?? null;
+}
+
+async function unseal(key, env, bound) {
   const mine = env?.k?.[key.pub];
   if (env?.v !== VERSION || !mine || typeof env.a !== 'string' || typeof mine.c !== 'string') return null;
   try {
-    const ad = boundTo(chat, env.a, env.f);
+    const ad = enc.encode(bound);
     // A forged ML-KEM ciphertext does not throw here: ML-KEM then yields a
     // random secret (implicit rejection), and AES-GCM below refuses.
     const ss = ml_kem768.decapsulate(unb64(mine.c), key.kemSecret);
@@ -216,7 +253,18 @@ export async function decrypt(key, chat, env) {
     const raw = new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: unb64(mine.iv), additionalData: ad }, wk, unb64(mine.k)));
     const msgKey = await subtle.importKey('raw', raw, AES, false, ['decrypt']);
     raw.fill(0);
-    return dec.decode(await subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv), additionalData: ad }, msgKey, unb64(env.ct)));
+    const text = dec.decode(await subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv), additionalData: ad }, msgKey, unb64(env.ct)));
+    return { text, quote: env.q ? await quoteOf(env.q, msgKey, bound) : null };
+  } catch {
+    return null;
+  }
+}
+
+/** A quote that does not open takes nothing from the text: then there is none. */
+async function quoteOf(q, msgKey, bound) {
+  try {
+    const n = Number(dec.decode(await subtle.decrypt({ name: 'AES-GCM', iv: unb64(q.iv), additionalData: enc.encode(bound + '|quote') }, msgKey, unb64(q.ct))));
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
   } catch {
     return null;
   }

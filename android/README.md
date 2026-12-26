@@ -135,4 +135,3 @@ node tools/vectors/check.mjs app/build/kt-vectors.json                # both lin
 - Accounts that still have to set a new password or set up 2FA must do that
   once in the browser; the app says so.
 - Name, avatar and password are changed in Relay ("Mein Konto"), not in the app.
-- Only text messages, like the browser chat.

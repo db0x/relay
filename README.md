@@ -332,6 +332,9 @@ is the identity. circle has no accounts, login or account tool of its own.
   browser. They cannot be shared, moved or renamed and are treated like the
   message that carries them: deleting it deletes the file for everyone, and it
   expires with it (`CIRCLE_KEEP_DAYS`). Search does not find them.
+- **Quotes and reactions.** Members can answer a message with a quote and react
+  to it with one emoji each. Both are end-to-end encrypted too: circle sees that
+  someone reacted to a message, not with what. Reactions send no notification.
 - **Opening documents breaks the encryption for that moment.** Images, video,
   audio and plain text open in the browser. Euro-Office runs on the server, so
   clicking a PDF, Word, Excel or PowerPoint file sends it there **decrypted**: as a
@@ -644,7 +647,8 @@ CI runs the same suite on every push (`.github/workflows/e2e.yml`).
 The suite starts **circle** next to the backend (own Docker network, as in
 `docker-compose.yml`). `circle.spec.js` covers access, the chat window
 (counter, read only when visible), a password change and logout;
-`chat-dateien.spec.js` covers files in the chat. Test users
+`chat-dateien.spec.js` covers files in the chat, `chat-reaktionen.spec.js`
+quotes and reactions. Test users
 get passwords that pass the password rule (`STARTPASSWORT` in
 `tests/helpers/relay.js`). circle's own unit and server tests live in
 `circle/test` (`.github/workflows/circle.yml`); locally without Node 24:

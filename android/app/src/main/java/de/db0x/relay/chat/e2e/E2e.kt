@@ -55,13 +55,21 @@ data class SavedKey(
 @Serializable
 data class Wrapped(val c: String, val iv: String, val k: String)
 
+@Serializable
+data class Sealed(val iv: String, val ct: String)
+
 /** Eine verschluesselte Nachricht, wie der Server sie speichert und weiterreicht. */
 @Serializable
 data class Envelope(
     val v: Int, val a: String, val iv: String, val ct: String, val k: Map<String, Wrapped>,
     /** Kennung der Datei, die diese Nachricht traegt. */
     val f: String? = null,
+    /** Versiegelt: die Nummer der Nachricht, auf die diese antwortet. */
+    val q: Sealed? = null,
 )
+
+/** Eine geoeffnete Nachricht: der Text und, bei einer Antwort, die Nummer der zitierten. */
+data class Opened(val text: String, val quote: Long?)
 
 @Serializable
 private data class Secret(val x: String, val m: String)
@@ -179,15 +187,27 @@ object E2e {
         return out
     }
 
-    private fun boundTo(chat: String, pub: String, file: String?) =
-        ("circle-msg-v$VERSION|$chat|$pub" + if (file != null) "|file|$file" else "").toByteArray()
+    private fun boundTo(chat: String, pub: String, to: String) = "circle-msg-v$VERSION|$chat|$pub$to"
+    private fun toFile(file: String?) = if (file != null) "|file|$file" else ""
+    private fun toMessage(seq: Long) = "|react|$seq"
 
-    /** Verschluesselt einen Text fuer die Mitglieder (der eigene Schluessel kommt dazu). */
-    fun encrypt(key: AccountKey, chat: String, text: String, members: List<Recipient>, file: String? = null): Envelope {
+    /** Verschluesselt einen Text fuer die Mitglieder (der eigene Schluessel kommt dazu). [quote]: Antwort auf diese Nachricht. */
+    fun encrypt(key: AccountKey, chat: String, text: String, members: List<Recipient>, file: String? = null, quote: Long? = null): Envelope =
+        seal(key, boundTo(chat, key.pub, toFile(file)), text, members, quote).copy(f = file)
+
+    /** Eine Reaktion auf die Nachricht [seq]: ein Umschlag wie jeder andere, aber an diese Nachricht gebunden. */
+    fun encryptReaction(key: AccountKey, chat: String, seq: Long, emoji: String, members: List<Recipient>): Envelope =
+        seal(key, boundTo(chat, key.pub, toMessage(seq)), emoji, members, null)
+
+    private fun seal(key: AccountKey, bound: String, text: String, members: List<Recipient>, quote: Long?): Envelope {
         val raw = random(32)
         val iv = random(12)
-        val ad = boundTo(chat, key.pub, file)
+        val ad = bound.toByteArray()
         val ct = gcm(Cipher.ENCRYPT_MODE, raw, iv, ad, text.toByteArray(Charsets.UTF_8))
+        val q = quote?.let {
+            val qiv = random(12)
+            Sealed(b64(qiv), b64(gcm(Cipher.ENCRYPT_MODE, raw, qiv, "$bound|quote".toByteArray(), "$it".toByteArray())))
+        }
         val all = LinkedHashMap<String, String>()
         all[key.pub] = key.kem
         for (m in members) if (m.pub.isNotEmpty() && m.kem.isNotEmpty()) all[m.pub] = m.kem
@@ -201,22 +221,36 @@ object E2e {
             k[pub] = Wrapped(b64(enc.encapsulation), b64(wiv), b64(wrapped))
         }
         raw.fill(0)
-        return Envelope(VERSION, key.pub, b64(iv), b64(ct), k, file)
+        return Envelope(VERSION, key.pub, b64(iv), b64(ct), k, q = q)
     }
 
     /** Der Klartext — oder null, wenn die Nachricht nicht fuer diesen Schluessel ist oder nicht aufgeht. */
-    fun decrypt(key: AccountKey, chat: String, env: Envelope?): String? {
-        val mine = env?.k?.get(key.pub) ?: return null
+    fun decrypt(key: AccountKey, chat: String, env: Envelope?): String? = open(key, chat, env)?.text
+
+    /** Wie [decrypt], samt Zitat. */
+    fun open(key: AccountKey, chat: String, env: Envelope?): Opened? =
+        env?.let { unseal(key, it, boundTo(chat, it.a, toFile(it.f))) }
+
+    /** Das Emoji einer Reaktion auf die Nachricht [seq] — oder null. */
+    fun decryptReaction(key: AccountKey, chat: String, seq: Long, env: Envelope): String? =
+        unseal(key, env, boundTo(chat, env.a, toMessage(seq)))?.text
+
+    private fun unseal(key: AccountKey, env: Envelope, bound: String): Opened? {
+        val mine = env.k[key.pub] ?: return null
         if (env.v != VERSION) return null
         return try {
-            val ad = boundTo(chat, env.a, env.f)
+            val ad = bound.toByteArray()
             val ss = MLKEMExtractor(key.kemPriv).extractSecret(unb64(mine.c))
             val wk = wrapKey(key, env.a, ss)
             ss.fill(0)
             val raw = gcm(Cipher.DECRYPT_MODE, wk, unb64(mine.iv), ad, unb64(mine.k))
             val text = gcm(Cipher.DECRYPT_MODE, raw, unb64(env.iv), ad, unb64(env.ct))
+            // Ein Zitat, das nicht aufgeht, nimmt dem Text nichts
+            val quote = env.q?.let { q ->
+                runCatching { gcm(Cipher.DECRYPT_MODE, raw, unb64(q.iv), "$bound|quote".toByteArray(), unb64(q.ct)).decodeToString().toLong() }.getOrNull()
+            }?.takeIf { it > 0 }
             raw.fill(0)
-            text.decodeToString()
+            Opened(text.decodeToString(), quote)
         } catch (e: Exception) {
             null
         }
