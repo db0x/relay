@@ -308,6 +308,7 @@ users.ready.then(() => {
   // mehr selbst loeschen konnte (Absturz, Netzabbruch, Rechner aus). Laeuft
   // einmal beim Hochfahren und danach stuendlich — siehe scratch.js.
   scratch.starteWaechter();
+  require("./vorschau").starteWaechter();
   circleAblageVorbereiten();
   require("./chatfiles").starteWaechter();
   internal.starten();

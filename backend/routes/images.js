@@ -18,6 +18,8 @@ const sharp = require("sharp");
 
 const { accessFor } = require("../access");
 const { pathFor } = require("../storage");
+const library = require("../library");
+const vorschau = require("../vorschau");
 const { IMAGE_TYPES } = require("../config");
 const { loginRequired } = require("./auth");
 
@@ -68,6 +70,31 @@ router.get("/thumb/:owner/*", loginRequired, async (req, res) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Cache-Control", "private, max-age=300");
   res.type("image/png").send(buf);
+});
+
+// Vorschaubild fuer die Kachelansicht (vorschau.js): PDF oder Bild, immer ein
+// selbst gerechnetes WebP — vom Inhalt der Datei geht nichts roh hinaus.
+async function sendeVorschau(res, besitzer, abs) {
+  const datei = await vorschau.hole(besitzer, abs);
+  if (!datei) return res.sendStatus(404);   // die Kachel zeigt dann ihr Symbol
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Cache-Control", "private, max-age=604800");
+  // dotfiles: die Ablage liegt in einem Punktordner
+  res.type("image/webp").sendFile(datei, { cacheControl: false, dotfiles: "allow" }, (err) => {
+    if (err && !res.headersSent) res.sendStatus(404);
+  });
+}
+
+router.get("/vorschau/:owner/*", loginRequired, (req, res, next) => {
+  const owner = req.params.owner, fid = req.params[0];
+  if (!accessFor(req.session.user, owner, fid)) return res.sendStatus(404);
+  sendeVorschau(res, owner, pathFor(owner, fid)).catch(next);
+});
+
+router.get("/lib/vorschau/*", loginRequired, (req, res, next) => {
+  const abs = library.mayRead(req.session.user, req.params[0]) ? library.absOf(req.params[0]) : null;
+  if (!abs) return res.sendStatus(404);
+  sendeVorschau(res, null, abs).catch(next);
 });
 
 // Vollbild fuer den Vorschau-Dialog — im Original ausgeliefert (kein erneutes

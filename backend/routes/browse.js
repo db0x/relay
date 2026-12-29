@@ -21,6 +21,7 @@ const library = require("../library");
 const mediathek = require("../mediathek");
 const circle = require("../circle");
 const foldersort = require("../foldersort");
+const vorschau = require("../vorschau");
 const { accessFor } = require("../access");
 const chatfiles = require("../chatfiles");
 const { CHAT_DIR, secureFilename, securePath, encPath, dirFor, pathFor, walkDirs, walkFiles } = require("../storage");
@@ -137,6 +138,15 @@ function anzahlElemente(abs, t) {
   let n = 0;
   try { n = fs.readdirSync(abs).length; } catch (e) { return ""; }
   return n === 0 ? t("files.folderEmpty") : t("files.items", { n });
+}
+
+// Adresse des Vorschaubilds fuer die Kachelansicht, "" wenn es keins gibt.
+// owner null = Bibliothek. Der Stand (mtime) in der Adresse macht sie lange
+// cachebar: eine geaenderte Datei hat eine neue.
+function vorschauUrl(owner, rel, mtime) {
+  if (!vorschau.kann(rel)) return "";
+  const wo = owner === null ? "lib/vorschau" : `vorschau/${encodeURIComponent(owner)}`;
+  return `${BASE}/${wo}/${encPath(rel)}?v=${Math.round(mtime).toString(36)}`;
 }
 
 // Notiz-Angaben fuer die Dateiliste, aus EINEM Meta-Zugriff: das ToDo-Badge
@@ -308,7 +318,7 @@ router.get("/", loginRequired, (req, res) => {
     const m = meta(e.name, path.join(curAbs, e.name), me, relpath);
     return {
       ...m,
-      relpath, isDir: false,
+      relpath, isDir: false, vorschau: vorschauUrl(me, relpath, m.mtime),
       owner: me, ownerName: req.session.name, isOwner: true, perm: "owner",
       shares: sh,
       availableUsers: otherUsers.filter((u) => !sh.some((s) => s.target === u.username)),
@@ -326,7 +336,7 @@ router.get("/", loginRequired, (req, res) => {
     const m = meta(s.filename, p, s.owner, s.filename);
     return {
       ...m,
-      relpath: s.filename, isDir: false,
+      relpath: s.filename, isDir: false, vorschau: vorschauUrl(s.owner, s.filename, m.mtime),
       owner: s.owner, ownerName: s.owner_name, isOwner: false, perm: s.perm,
       shares: [], availableUsers: [],
       ...noteInfoFor(s.owner, s.filename, m.isNote, req.lang),
@@ -362,6 +372,7 @@ router.get("/", loginRequired, (req, res) => {
     href: isDir ? `${BASE}/?p=${encodeURIComponent(LIB_P + rel)}` : "",
     src: isDir ? "" : `${BASE}/lib/media/${encPath(rel)}`,
     download: isDir ? "" : `${BASE}/lib/download/${encPath(rel)}`,
+    vorschau: isDir ? "" : vorschauUrl(null, rel, mtime),
     edit: isDir ? "" : `${BASE}/lib/edit/${encPath(rel)}`,
   });
 
@@ -409,6 +420,11 @@ router.get("/", loginRequired, (req, res) => {
   const dir = gewaehlt ? (req.query.dir === "asc" ? "asc" : "desc")
     : (gemerkt ? gemerkt.dir : "desc");
   if (gewaehlt) foldersort.set(me, sortKey, sort, dir);
+  // Liste oder Kacheln: genauso gemerkt, ?ansicht= ist die frische Wahl
+  if (["liste", "kacheln"].includes(req.query.ansicht) && !inChat) {
+    foldersort.setKacheln(me, sortKey, req.query.ansicht === "kacheln");
+  }
+  const kacheln = !inChat && files.length > 0 && foldersort.kacheln(me, sortKey);
   const cmp = {
     // nach dem ANGEZEIGTEN Namen sortieren — Notizen also nach Titel, nicht UUID
     name: (a, b) => a.label.localeCompare(b.label, "de", { sensitivity: "base" }),
@@ -483,6 +499,10 @@ router.get("/", loginRequired, (req, res) => {
     // gegen GET /changed und laedt nur bei Abweichung nach (js/folder-nav.js)
     listFp: listFingerprint(me, ort),
     columns,
+    // Umschalter Liste/Kacheln; ohne Dateien gibt es nichts umzuschalten
+    kacheln,
+    ansichten: files.length && !inChat ? ["liste", "kacheln"].map((a) => (
+      { name: a, aktiv: (a === "kacheln") === kacheln, href: `${BASE}/?ansicht=${a}${pParam}` })) : [],
     crumbs,
     curDir: cur,
     // Wir stehen IN der Bibliothek: dort gibt es nichts hochzuladen und
@@ -990,6 +1010,7 @@ router.post("/rmdir/*", loginRequired, (req, res) => {
     // die gemerkte Sortierung mit weg — sonst erbte sie ein spaeter gleich
     // benannter Ordner
     foldersort.remove(req.session.user, rel);
+    foldersort.setKacheln(req.session.user, rel, false);
     req.flash("ok", req.t("files.ok.rmdir", { name: path.basename(rel) }));
   }
   redirectDir(req, res);
@@ -1015,6 +1036,7 @@ router.post("/move/*", loginRequired, (req, res) => {
     req.flash("err", req.t("files.err.existsInTarget", { name: base }));
   } else {
     fs.renameSync(pathFor(me, fid), pathFor(me, dest));
+    vorschau.entfernen(me, pathFor(me, fid)); // entsteht am neuen Ort neu
     shares.rename(me, fid, dest);
     notifications.rename(me, fid, dest);
     notemeta.rename(me, fid, dest);
@@ -1079,6 +1101,7 @@ router.post("/delete/:owner/*", loginRequired, (req, res) => {
     return redirectDir(req, res);
   }
   fs.unlinkSync(pathFor(owner, fid));
+  vorschau.entfernen(owner, pathFor(owner, fid));
   shares.unshareAll(owner, fid);        // Freigaben mit entfernen
   notifications.removeForFile(owner, fid); // und die Nachrichten dazu
   notemeta.remove(owner, fid);     // Notiz-Metadaten mit entfernen

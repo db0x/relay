@@ -226,6 +226,12 @@ Every user can create subfolders in their own area ("Neuer Ordner" in the
 toolbar) and navigate into them by clicking (the breadcrumb bar leads back).
 New files and uploads land in the currently open folder.
 
+- **List or tiles** — the switch next to "Upload" shows a folder as tiles with a
+  preview: the first page of a PDF or the picture itself, the type icon for
+  everything else. Remembered per user and folder, like the sorting. Previews
+  are drawn on first sight (`vorschau.js`, `pdftoppm` with limited memory and
+  time) and kept in `SCRATCH_DIR/.vorschau`, outside the backup; they go with
+  their file and after 60 days without use.
 - **Move** — the arrow icon in a file row moves one of your own files into
   another folder (or back to the top level). Existing shares of the file
   move along with it.

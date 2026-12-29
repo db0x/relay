@@ -37,9 +37,9 @@ export function bindImageThumbs(root) {
     if (el.dataset.failed) return; // nur einmal tauschen
     el.dataset.failed = "1";
     el.src = el.dataset.fallback;
-    el.classList.remove("ficon-thumb");
+    el.classList.remove("ficon-thumb", "kachel-vorschau");
   }
-  root.querySelectorAll(".ficon-thumb[data-fallback]").forEach(function (el) {
+  root.querySelectorAll(".ficon-thumb[data-fallback], .kachel-vorschau[data-fallback]").forEach(function (el) {
     el.addEventListener("error", function () { fallback(el); });
     // WICHTIG: Das Bild laedt schon waehrend des Parsens, dieses Modul laeuft
     // als ES-Modul aber erst danach — ein Fehler kann also laengst passiert

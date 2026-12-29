@@ -323,6 +323,8 @@
   -webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
 .btn-ico-hochladen{--ico:url(../img/ui/hochladen.svg)}
 .btn-ico-ordner-neu{--ico:url(../img/ui/ordner-neu.svg)}
+.btn-ico-liste{--ico:url(../img/ui/liste.svg)}
+.btn-ico-kacheln{--ico:url(../img/ui/kacheln.svg)}
 .btn-ico-eigener-tab{--ico:url(../img/ui/eigener-tab.svg)}
 .btn-ico-notiz-neu{--ico:url(../img/ui/notiz-neu.svg)}
 .btn-ico-hell{--ico:url(../img/ui/hell.svg)}
@@ -517,6 +519,54 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
 .files tbody tr.row-highlight > *{animation:row-blink 2.4s ease-out}
 @keyframes row-blink{0%,40%{background:#ffeaa0}100%{background:transparent}}
 @media (prefers-reduced-motion:reduce){.files tbody tr.row-highlight > *{animation:none}}
+
+/* --- Dateiliste als Kacheln --------------------------------------------------
+   Dieselbe Tabelle, nur anders gelegt (wie auf dem Telefon): js/ findet seine
+   tr und td unveraendert. Ordnerzeilen (Telefon) bleiben Zeilen. */
+.ansicht-wahl .btn{padding-inline:.5rem;--bs-btn-color:var(--muted)}
+.ansicht-wahl .btn[aria-current="true"]{background:rgba(var(--bs-emphasis-color-rgb),.08);color:var(--bs-emphasis-color)}
+.ansicht-karte.mit-kacheln{background:none;border:0;box-shadow:none;overflow:visible}
+.mit-kacheln .table-responsive{overflow:visible}
+.files.kacheln,.files.kacheln thead{display:block}
+.files.kacheln thead{border:0;margin-bottom:.6rem}
+.files.kacheln thead tr{display:flex;gap:1.1rem;padding:0;min-height:0;border:0}
+.files.kacheln th{display:block;width:auto;padding:0;border:0;background:none}
+.files.kacheln th.col-actions{display:none}
+.files.kacheln tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:.8rem}
+.files.kacheln tr.row-dir{grid-column:1/-1}
+.files.kacheln tbody tr:not(.row-dir){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;
+  align-items:start;column-gap:0;height:auto;min-width:0;padding:0 0 .55rem;
+  background:var(--bs-body-bg);border:1px solid rgba(var(--bs-emphasis-color-rgb),.09);border-radius:12px;
+  transition:border-color .12s,box-shadow .12s;
+}
+.files.kacheln tbody tr:not(.row-dir):hover{border-color:rgba(var(--bs-emphasis-color-rgb),.2);box-shadow:0 2px 8px rgba(15,23,42,.08)}
+.files.kacheln tbody tr[hidden]{display:none}
+.files.kacheln tr:not(.row-dir) > td{display:block;width:auto;max-width:none;padding:0;border:0;background:none;box-shadow:none}
+.files.kacheln tr:not(.row-dir) > td.col-name,
+.files.kacheln tr:not(.row-dir) .file-cell{display:contents}
+.files.kacheln tr:not(.row-dir) > td.col-size{display:none}
+/* Bildflaeche: quadratisch; das Vorschaubild ist schon passend geschnitten,
+   Symbole stehen klein in der Mitte (Innenabstand statt eigener Huelle) */
+.files.kacheln tr:not(.row-dir) .ficon{
+  grid-area:1/1/2/3;box-sizing:border-box;width:100%;height:auto;aspect-ratio:1;object-fit:contain;
+  padding:32%;background:var(--fl-1);border:0;border-bottom:1px solid rgba(var(--bs-emphasis-color-rgb),.07);
+  border-radius:11px 11px 0 0;
+}
+.files.kacheln tr:not(.row-dir) .kachel-vorschau{padding:0}
+.files.kacheln tr:not(.row-dir) .fname-wrap{grid-area:2/1/3/2;flex-wrap:wrap;gap:.25em .4em;padding:.55rem 0 0 .7rem}
+.files.kacheln tr:not(.row-dir) .fname{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;
+  padding:0;font-size:.875rem;line-height:1.35;
+}
+.files.kacheln tr:not(.row-dir) > td.col-date{grid-area:3/1/4/3;padding:.2rem .7rem 0;font-size:.78rem}
+.files.kacheln tr:not(.row-dir) > td.col-actions{grid-area:2/2/3/3;padding:.35rem .3rem 0 .1rem}
+.files.kacheln tbody tr.row-highlight{animation:row-blink 2.4s ease-out}
+@media (max-width:767.98px){
+  .files.kacheln tbody{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+  .files.kacheln tbody tr.row-dir{background:var(--bs-body-bg);border:1px solid rgba(var(--bs-emphasis-color-rgb),.09);border-radius:12px}
+  .files.kacheln tr.row-dir > td{background:none;box-shadow:none}
+}
 
 /* Zeilen-Kebab und andere reine Symbol-Knoepfe: ohne Rahmen und Flaeche,
    erst beim Zeigen ein zarter Grund (wie Bootstraps btn-light, nur leiser).

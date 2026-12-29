@@ -151,9 +151,11 @@ function del(username) {
   db().prepare("DELETE FROM library_access WHERE username=?").run(username);
   // und die gemerkten Sortierungen seiner Ordner (foldersort.js)
   db().prepare("DELETE FROM folder_sort WHERE username=?").run(username);
+  db().prepare("DELETE FROM folder_tiles WHERE username=?").run(username);
   // und seine Media-Zuordnungen samt Wiedergabestand (mediathek.js)
   db().prepare("DELETE FROM media_folders WHERE username=?").run(username);
   db().prepare("DELETE FROM media_progress WHERE username=?").run(username);
+  require("./vorschau").nutzerWeg(username); // Vorschaubilder seiner Dateien
   require("./avatars").remove(username); // lazy: vermeidet Zyklus beim Modul-Laden
   gemeldet();
 }

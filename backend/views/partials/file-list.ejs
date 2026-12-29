@@ -31,8 +31,8 @@
     <%# Aktionen auf den GERADE angezeigten Ordner. Weil sie in #page liegen,
         tauscht die Ordnernavigation sie mit — das versteckte dir-Feld zeigt
         so immer auf den richtigen Ordner. In der Bibliothek (?p=lib:...)
-        wird nur gelesen: keine Aktionen. %>
-    <div class="ansicht-aktionen"<%= (libMode || chatMode) ? " hidden" : "" %>>
+        wird nur gelesen: dort bleibt allein der Umschalter. %>
+    <div class="ansicht-aktionen"<%= chatMode ? " hidden" : "" %>>
       <% if (files.some(function(f){ return !f.isOwner && !f.isLib; })) { %>
       <%# Filter nur, wenn es ueberhaupt Freigaben anderer gibt %>
       <div class="form-check form-switch mb-0 me-2">
@@ -40,11 +40,21 @@
         <label class="form-check-label small" for="own-only"><%= t("files.ownOnly") %></label>
       </div>
       <% } %>
+      <% if (ansichten.length) { %>
+      <%# Liste oder Kacheln, je Ordner gemerkt. Normale Listen-Links:
+          js/folder-nav.js tauscht nur den Inhalt %>
+      <div class="btn-leiste ansicht-wahl" role="group" aria-label="<%= t("files.view") %>">
+        <% ansichten.forEach(function(a){ %>
+        <a class="btn btn-outline-secondary btn-sm" href="<%= a.href %>"<% if (a.aktiv) { %> aria-current="true"<% } %>
+           data-tip="<%= t("files.view." + a.name) %>" aria-label="<%= t("files.view." + a.name) %>"><span class="btn-ico btn-ico-<%= a.name %>" aria-hidden="true"></span></a>
+        <% }); %>
+      </div>
+      <% } %>
       <%# ein Knopf: oeffnet die Dateiauswahl, die Auswahl laedt sofort hoch
           (js/files/upload.js). Obergrenzen stehen in data-max-mb/-files und
           ebenso im Backend (routes/browse.js). %>
       <%# Hochladen und Neuer Ordner gehoeren zusammen: EINE Leiste (index.css, .btn-leiste) %>
-      <div class="btn-leiste">
+      <div class="btn-leiste"<%= libMode ? " hidden" : "" %>>
       <form class="upload-form" action="<%= base %>/upload?_csrf=<%= csrf %>" method="post" enctype="multipart/form-data"
             data-max-mb="<%= maxUploadMb %>" data-max-files="<%= maxUploadFiles %>">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -113,9 +123,9 @@
   <div class="card ansicht-karte" id="chat-ablage"></div>
   <% } else { %>
   <%# Ohne Dateien zeigt der Rechner nur die Kacheln — die Karte waere dort leer %>
-  <div class="card ansicht-karte<%= (ordnerListe.length && !dateiListe.length) ? " nur-ordner" : "" %>">
+  <div class="card ansicht-karte<%= (ordnerListe.length && !dateiListe.length) ? " nur-ordner" : "" %><%= kacheln ? " mit-kacheln" : "" %>">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0 files">
+    <table class="table table-hover align-middle mb-0 files<%= kacheln ? " kacheln" : "" %>">
       <thead>
         <tr>
           <% columns.forEach(function(c){ %>
@@ -153,6 +163,12 @@
                    <% if (f.noteColor) { %>style="--note-color:<%= f.noteColor %>"<% } %>><use href="#note-ico"/></svg>
               <% } else if (f.isDir) { %>
               <%- include("ordner-icon", { f: f }) %>
+              <% } else if (kacheln && f.vorschau) { %>
+              <%# Kachelansicht: erste PDF-Seite oder das Bild (vorschau.js).
+                  Geladen wird erst, was in Sicht kommt; geht es nicht, tritt
+                  das Symbol an die Stelle (js/files/image-view.js) %>
+              <img class="ficon kachel-vorschau" alt="" loading="lazy" decoding="async"
+                   src="<%= f.vorschau %>" data-fallback="<%= base %>/static/img/<%= f.icon %>.svg">
               <% } else if (f.isImage && !f.isLib) { %>
               <%# echtes Vorschaubild statt Einheits-Icon (serverseitig
                   verkleinert, siehe routes/images.js). Schlaegt das Laden fehl
@@ -164,7 +180,7 @@
               <% } else { %>
               <img class="ficon" src="<%= base %>/static/img/<%= f.icon %>.svg" alt="" width="28" height="28">
               <% } %>
-              <span class="fname-wrap">
+              <span class="fname-wrap"<% if (kacheln && !f.isDir) { %> title="<%= f.label %>"<% } %>>
                 <%# Bibliothek zuerst: ihre Links haengen an eigenen Routen und
                     stehen fertig im Zeilen-Objekt (routes/browse.js: libRow) %>
                 <% if (f.isLib && f.isDir) { %>

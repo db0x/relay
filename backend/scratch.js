@@ -154,7 +154,8 @@ function kehren(jetzt = Date.now()) {
   let nutzer = [];
   try { nutzer = fs.readdirSync(wurzel(), { withFileTypes: true }); } catch (e) { return 0; }
   for (const n of nutzer) {
-    if (!n.isDirectory()) continue;
+    // Punktordner gehoeren keinem Nutzer (.vorschau, siehe vorschau.js)
+    if (!n.isDirectory() || n.name.startsWith(".")) continue;
     const nDir = path.join(wurzel(), n.name);
     let kopien = [];
     try { kopien = fs.readdirSync(nDir, { withFileTypes: true }); } catch (e) { continue; }

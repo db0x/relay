@@ -121,6 +121,14 @@ function db() {
       PRIMARY KEY (username, folder)
     );
 
+    -- Ordner, die ein Nutzer als Kacheln sieht (foldersort.js). Eine Zeile
+    -- heisst Kacheln, keine Zeile heisst Liste. folder wie bei folder_sort.
+    CREATE TABLE IF NOT EXISTS folder_tiles (
+      username TEXT NOT NULL,
+      folder   TEXT NOT NULL,
+      PRIMARY KEY (username, folder)
+    );
+
     -- Media-Ansicht (mediathek.js): welche Ordner ein Nutzer als Filme- oder
     -- Serien-Ordner zeigt. src = 'lib' (geteilte Bibliothek) oder 'own'
     -- (eigene Ablage); folder ist der Pfad relativ zur jeweiligen Wurzel.

@@ -48,4 +48,18 @@ function remove(username, folder) {
     .run(username, String(folder || ""));
 }
 
-module.exports = { get, set, remove, SORTS, SORT_DEFAULT, DIR_DEFAULT };
+// Liste oder Kacheln — ebenfalls je Nutzer und Ordner. Gemerkt werden nur die
+// Kacheln, die Liste ist die Vorgabe.
+function kacheln(username, folder) {
+  return !!db().prepare("SELECT 1 FROM folder_tiles WHERE username=? AND folder=?")
+    .get(username, String(folder || ""));
+}
+
+function setKacheln(username, folder, an) {
+  db().prepare(an
+    ? "INSERT OR IGNORE INTO folder_tiles (username, folder) VALUES (?,?)"
+    : "DELETE FROM folder_tiles WHERE username=? AND folder=?")
+    .run(username, String(folder || ""));
+}
+
+module.exports = { get, set, remove, kacheln, setKacheln, SORTS, SORT_DEFAULT, DIR_DEFAULT };
