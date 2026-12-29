@@ -17,6 +17,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.LruCache
+import android.util.Size
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import de.db0x.relay.chat.e2e.E2e
@@ -29,7 +30,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -58,7 +61,7 @@ class Files(private val context: Context, private val api: RelayApi) {
     /** Wohin die Kamera-App das naechste Foto schreibt. */
     fun newPhoto(): Uri {
         photos.mkdirs()
-        val name = "IMG_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)) + ".jpg"
+        val name = "IMG_" + LocalDateTime.now().format(STAMP) + ".jpg"
         return FileProvider.getUriForFile(context, authority, File(photos, name))
     }
 
@@ -80,12 +83,22 @@ class Files(private val context: Context, private val api: RelayApi) {
         var n = ChatFile.clean(name ?: uri.lastPathSegment ?: "")
         // Manche Quellen nennen die Endung nicht; an ihr haengt, ob es ein Bild ist
         if (ChatFile.extension(n).isEmpty()) MimeTypeMap.getSingleton().getExtensionFromMimeType(context.contentResolver.getType(uri))?.let { n += ".$it" }
+        if (uri.authority == MediaStore.AUTHORITY && NUMBER.matches(n)) n = dated(uri, ChatFile.extension(n))
         return Picked(n, size)
+    }
+
+    /** Androids Fotoauswahl verraet statt des Namens nur eine Nummer: dann heisst die Datei nach ihrer Aufnahmezeit, wie bei der Kamera. */
+    private fun dated(uri: Uri, ext: String): String {
+        val taken = runCatching {
+            context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else 0L }
+        }.getOrNull()?.takeIf { it > 0 } ?: System.currentTimeMillis()
+        val sign = if (ChatFile("", "x.$ext", 0, "").kind == FileKind.VIDEO) "VID_" else "IMG_"
+        return sign + STAMP.format(Instant.ofEpochMilli(taken).atZone(ZoneId.systemDefault())) + ".$ext"
     }
 
     // ---------------------------------------------------------------- Senden
     /** Verschluesselt und laedt hoch; zurueck kommt, was in die Nachricht gehoert. */
-    suspend fun upload(chat: String, id: String, uri: Uri, name: String, maxMb: Int, progress: (Int) -> Unit): ChatFile = withContext(Dispatchers.IO) {
+    suspend fun upload(chat: String, id: String, uri: Uri, name: String, caption: String, maxMb: Int, progress: (Int) -> Unit): ChatFile = withContext(Dispatchers.IO) {
         // Erst als Geheimtext ablegen: dann stehen Laenge und Inhalt fest, auch wenn die Quelle nur ein Strom ist
         val tmp = File(root, "send/$id.enc")
         tmp.parentFile!!.mkdirs()
@@ -95,7 +108,7 @@ class Files(private val context: Context, private val api: RelayApi) {
             }
             val dims = if (ChatFile(id, name, size, key).kind == FileKind.IMAGE && size <= IMAGE_MAX) preview(id, uri) else null
             api.putFile(id, tmp, progress)
-            ChatFile(id, name, size, key, dims?.first ?: 0, dims?.second ?: 0)
+            ChatFile(id, name, size, key, dims?.first ?: 0, dims?.second ?: 0, caption)
         } finally {
             tmp.delete()
         }
@@ -109,12 +122,24 @@ class Files(private val context: Context, private val api: RelayApi) {
         if ((bmp.width > bmp.height) != (w > h)) h to w else w to h
     }.getOrNull()
 
-    private fun decode(src: ImageDecoder.Source): Triple<Bitmap, Int, Int> {
+    /** Vorschau einer gewaehlten Datei, laengste Seite etwa [px]: das Bild, bei Videos ein Standbild. null = keins. */
+    suspend fun thumb(uri: Uri, px: Int): Bitmap? = withContext(Dispatchers.IO) {
+        few.withPermit {
+            val type = context.contentResolver.getType(uri) ?: ""
+            val image = type.startsWith("image/") || ChatFile("", describe(uri).name, 0, "").kind == FileKind.IMAGE
+            runCatching {
+                if (image) decode(ImageDecoder.createSource(context.contentResolver, uri), px).first
+                else context.contentResolver.loadThumbnail(uri, Size(px, px), null)
+            }.getOrNull()
+        }
+    }
+
+    private fun decode(src: ImageDecoder.Source, px: Int = 1600): Triple<Bitmap, Int, Int> {
         var w = 0; var h = 0
         val bmp = ImageDecoder.decodeBitmap(src) { d, info, _ ->
             w = info.size.width; h = info.size.height
             // Fuer den Schirm reicht das; ein 50-Megapixel-Foto braeuchte sonst 200 MB
-            d.setTargetSampleSize(maxOf(1, maxOf(w, h) / 1600))
+            d.setTargetSampleSize(maxOf(1, maxOf(w, h) / px))
         }
         return Triple(bmp, w, h)
     }
@@ -180,5 +205,9 @@ class Files(private val context: Context, private val api: RelayApi) {
         }
     }
 
-    companion object { const val IMAGE_MAX = 25L * 1024 * 1024 }
+    companion object {
+        const val IMAGE_MAX = 25L * 1024 * 1024
+        private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)
+        private val NUMBER = Regex("""\d+\.\w+""")
+    }
 }

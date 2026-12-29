@@ -205,7 +205,8 @@ fallen auf. Name, Größe, Schlüssel und Bildmaße stehen als JSON `{n, s, k, w
 Text einer gewöhnlichen Nachricht. Deren Umschlag nennt zusätzlich offen die Kennung
 (`"f": "…"`), und die Zusatzdaten der Nachricht enden dann auf `|file|<Kennung>`:
 Der Server kann einer Nachricht keine andere Datei unterschieben, und ältere Clients
-zeigen „nicht lesbar“ statt des JSON. Der Server sieht Kennung, Größe und wer die
+zeigen „nicht lesbar“ statt des JSON. Eine Bildunterschrift steht als `c` (höchstens
+1000 Zeichen) mit im JSON; ein Client, der sie nicht kennt, zeigt die Datei ohne sie. Der Server sieht Kennung, Größe und wer die
 Datei bekommt, aber weder Namen noch Art.
 
 **Zitate.** Eine Antwort trägt nur die *Nummer* der zitierten Nachricht, versiegelt mit

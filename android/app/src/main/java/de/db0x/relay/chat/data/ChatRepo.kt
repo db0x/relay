@@ -517,9 +517,12 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
     private fun randomHex(n: Int) = ByteArray(n).also { rng.nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
     /** Eine nach der anderen: verschluesseln, hochladen, dann die Nachricht dazu (sendDatei im Browser). */
-    fun sendFiles(id: String, uris: List<Uri>, quote: Long? = null) = post { uris.forEachIndexed { i, u -> sendFile(id, u, quote.takeIf { i == 0 }) } }
+    /** Dateien, jede mit ihrer Unterschrift (oder ""); das Zitat haengt an der ersten. */
+    fun sendFiles(id: String, list: List<Pair<Uri, String>>, quote: Long? = null) = post {
+        list.forEachIndexed { i, (uri, caption) -> sendFile(id, uri, caption.trim().take(ChatFile.CAPTION_MAX), quote.takeIf { i == 0 }) }
+    }
 
-    private suspend fun sendFile(id: String, uri: Uri, quote: Long?) {
+    private suspend fun sendFile(id: String, uri: Uri, caption: String, quote: Long?) {
         if (key == null || id !in _state.value.chats) return
         val max = _state.value.fileMaxMb
         val picked = withContext(Dispatchers.IO) { files.describe(uri) }
@@ -527,11 +530,11 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         if (picked.size > max * 1024L * 1024L) { tooBig(); files.discard(uri); return }
         val ref = randomHex(12)
         val fileId = randomHex(16)
-        val draft = ChatFile(fileId, picked.name, maxOf(0, picked.size), "")
+        val draft = ChatFile(fileId, picked.name, maxOf(0, picked.size), "", caption = caption)
         _state.update { it.copy(pending = it.pending + (ref to Pending(ref, id, draft.line, System.currentTimeMillis(), file = draft, uri = uri, progress = 0, quote = quote))) }
         fun change(f: (Pending) -> Pending) = _state.update { s -> s.pending[ref]?.let { s.copy(pending = s.pending + (ref to f(it))) } ?: s }
         try {
-            val file = files.upload(id, fileId, uri, picked.name, max) { pct -> change { it.copy(progress = pct) } }
+            val file = files.upload(id, fileId, uri, picked.name, caption, max) { pct -> change { it.copy(progress = pct) } }
             // Erst jetzt: wer inzwischen dazukam oder ging, zaehlt richtig
             val s = _state.value
             val chat = s.chats[id]
@@ -561,7 +564,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
     fun retry(ref: String) = post {
         val p = _state.value.pending[ref] ?: return@post
         _state.update { it.copy(pending = it.pending - ref) }
-        if (p.uri != null) { p.file?.let { files.forget(it.id) }; sendFile(p.chat, p.uri, p.quote) } else sendText(p.chat, p.text, p.quote)
+        if (p.uri != null) { p.file?.let { files.forget(it.id) }; sendFile(p.chat, p.uri, p.file?.caption ?: "", p.quote) } else sendText(p.chat, p.text, p.quote)
     }
 
     fun delete(id: String, seq: Long) = post { send(obj("del") { put("chat", id); put("seq", seq) }) }

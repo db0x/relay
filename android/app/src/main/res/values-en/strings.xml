@@ -32,6 +32,10 @@
     <string name="update_failed">The update could not be loaded. Please try again later.</string>
     <string name="file_saved">Saved to “Downloads”</string>
     <string name="file_noApp">No app can open this file. You can save it.</string>
+    <string name="attach_media">Photos and videos</string>
+    <string name="attach_files">Files</string>
+    <string name="attach_more">Add more</string>
+    <string name="attach_remove">Do not send</string>
     <string name="camera_take">Take a photo</string>
     <string name="camera_noApp">There is no camera app on this device.</string>
 </resources>

@@ -632,6 +632,7 @@
   "chat.emojiPick": "Вибрати емодзі",
   "chat.send": "Надіслати",
   "chat.file.attach": "Прикріпити файл",
+  "chat.file.caption": "Додати підпис",
   "chat.file.drop": "Перетягни файли сюди",
   "chat.file.remove": "Не надсилати «{name}»",
   "chat.file.tooBig": "«{name}» завеликий – щонайбільше {mb} МБ.",

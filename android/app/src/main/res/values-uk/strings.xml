@@ -32,6 +32,10 @@
     <string name="update_failed">Не вдалося завантажити оновлення. Спробуй пізніше ще раз.</string>
     <string name="file_saved">Збережено в «Завантаження»</string>
     <string name="file_noApp">Жоден застосунок не може відкрити цей файл. Його можна зберегти.</string>
+    <string name="attach_media">Фото та відео</string>
+    <string name="attach_files">Файли</string>
+    <string name="attach_more">Додати ще</string>
+    <string name="attach_remove">Не надсилати</string>
     <string name="camera_take">Зробити фото</string>
     <string name="camera_noApp">На цьому пристрої немає застосунку камери.</string>
 </resources>

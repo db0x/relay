@@ -246,6 +246,7 @@
     <string name="chat_emojiPick">Choose emoji</string>
     <string name="chat_send">Send</string>
     <string name="chat_file_attach">Attach a file</string>
+    <string name="chat_file_caption">Add a caption</string>
     <string name="chat_file_drop">Drop files here</string>
     <string name="chat_file_remove">Don’t send “%1$s”</string>
     <string name="chat_file_tooBig">“%1$s” is too large – %2$s MB at most.</string>

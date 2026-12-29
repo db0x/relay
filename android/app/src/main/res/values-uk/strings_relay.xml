@@ -270,6 +270,7 @@
     <string name="chat_emojiPick">Вибрати емодзі</string>
     <string name="chat_send">Надіслати</string>
     <string name="chat_file_attach">Прикріпити файл</string>
+    <string name="chat_file_caption">Додати підпис</string>
     <string name="chat_file_drop">Перетягни файли сюди</string>
     <string name="chat_file_remove">Не надсилати «%1$s»</string>
     <string name="chat_file_tooBig">«%1$s» завеликий – щонайбільше %2$s МБ.</string>

@@ -22,7 +22,7 @@ WebSocket protocol and the same end-to-end encryption as the browser chat
 | `.../data/Files.kt`, `ChatFile.kt` | Files in the chat: camera photos, encrypt, upload, fetch, open, save |
 | `.../data/Store.kt` | Settings and secrets, sealed with an Android Keystore key |
 | `.../push/` | FCM service, second attempt when offline (`CatchUp.kt`), notifications |
-| `.../ui/` | Compose screens |
+| `.../ui/` | Compose screens; `SendPreview.kt` is the full-screen preview with captions before sending |
 | `res/values*/strings_relay.xml` | Generated from Relay's locales, do not edit |
 | `res/values*/strings.xml` | App-only texts (de default, en, uk) |
 | `tools/strings.py` | Regenerates `strings_relay.xml` |

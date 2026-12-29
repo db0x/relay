@@ -586,6 +586,7 @@
   "chat.emojiPick": "Emoji auswählen",
   "chat.send": "Senden",
   "chat.file.attach": "Datei anhängen",
+  "chat.file.caption": "Bildunterschrift hinzufügen",
   "chat.file.drop": "Dateien hier ablegen",
   "chat.file.remove": "„{name}“ nicht senden",
   "chat.file.tooBig": "„{name}“ ist zu groß – höchstens {mb} MB.",

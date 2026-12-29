@@ -102,6 +102,11 @@ class E2eTest {
         fun read(t: String) = ChatFile.read(t, "ab".repeat(16))
         assertEquals("_etc_x.txt", read("""{"n":"/etc/x.txt","s":1,"k":"$key"}""")!!.name)
         assertEquals("a.gpj.exe", read("{\"n\":\"a\u202E.gpj.exe\",\"s\":1,\"k\":\"$key\"}")!!.name)
+        val mit = read("""{"n":"x.jpg","s":1,"k":"$key","c":" Am See\n"}""")!!
+        assertEquals("Am See", mit.caption)
+        assertEquals("📷 Am See", mit.line)
+        assertEquals(mit, read(mit.write()))
+        assertEquals("📷 x.jpg", read("""{"n":"x.jpg","s":1,"k":"$key"}""")!!.line)
         assertNull(read("Hallo"))
         assertNull(read("""{"n":"x","s":1,"k":"kurz"}"""))
         assertNull(read("""{"n":"x","s":-1,"k":"$key"}"""))

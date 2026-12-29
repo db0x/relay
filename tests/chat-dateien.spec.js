@@ -71,6 +71,26 @@ test("Dateien im Chat: senden, ansehen, Ordner, loeschen", async ({ browser, pag
     `grep -l STRENG-GEHEIM ${abgelegt(ben.username).join(" ")}; true`], { encoding: "utf8" });
   expect(klartext).toBe("");
 
+  // Text zusammen mit einem Bild: eine Nachricht, der Text steht darunter
+  await A.setInputFiles("#chat-file", [{ ...datei("See.png", ""), buffer: BILD }]);
+  await expect(A.locator("#chat-input")).toHaveAttribute("placeholder", "Bildunterschrift hinzufügen");
+  await A.fill("#chat-input", "Abends am See");
+  await A.click("#chat-send");
+  const see = B.locator(".chat-msg-theirs", { hasText: "Abends am See" });
+  await expect(see.locator(".chat-bild + .chat-unterschrift")).toHaveText("Abends am See");
+  await expect(see.locator(".chat-bild img")).toBeVisible();
+  await expect(B.locator(".chat-row").first()).toContainText("📷 Abends am See");
+  await expect(A.locator("#chat-input")).toHaveAttribute("placeholder", "Nachricht");
+  await expect(A.locator(".chat-msg-mine")).toHaveCount(3);
+  await see.locator(".chat-unterschrift").click();
+  await expect(see.locator("[data-act=copy]")).toBeVisible();
+  await see.locator(".chat-unterschrift").click();
+  await A.locator(".chat-msg-mine", { hasText: "Abends am See" }).locator(".chat-unterschrift").click();
+  await A.locator("[data-act=delete]").click();
+  await A.locator("dialog[open] button").last().click();
+  await expect(see).toHaveCount(0);
+  await expect.poll(() => abgelegt(ben.username).length).toBe(2);
+
   // Wer nicht im Chat ist, bekommt auch den Geheimtext nicht; ueber die
   // Dateirouten kommt niemand heran, nicht einmal der Besitzer
   const id = abgelegt(ben.username)[0].match(/([0-9a-f]{32})\.enc$/)[1];

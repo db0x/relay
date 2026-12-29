@@ -7,12 +7,10 @@ package de.db0x.relay.chat.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,12 +20,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
@@ -71,11 +68,10 @@ import de.db0x.relay.chat.RelayApp
 import de.db0x.relay.chat.data.ChatFile
 import de.db0x.relay.chat.data.FileKind
 import de.db0x.relay.chat.data.Files
-import de.db0x.relay.chat.data.Picked
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private fun iconOf(name: String): ImageVector = when (ChatFile("", name, 0, "").kind) {
+internal fun iconOf(name: String): ImageVector = when (ChatFile("", name, 0, "").kind) {
     FileKind.IMAGE -> Icons.Default.Image
     FileKind.VIDEO -> Icons.Default.VideoFile
     FileKind.AUDIO -> Icons.Default.AudioFile
@@ -142,30 +138,6 @@ fun FileBody(chat: String, f: ChatFile, ink: Color, ready: Boolean, busy: Boolea
     }
 }
 
-/** Gewaehlt, noch nicht gesendet: steht ueber dem Eingabefeld. */
-@Composable
-fun Tray(picked: List<Uri>, onRemove: (Int) -> Unit) {
-    if (picked.isEmpty()) return
-    val context = LocalContext.current
-    val files = RelayApp.repo(context).files
-    LazyRow(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        itemsIndexed(picked) { i, uri ->
-            var info by remember(uri) { mutableStateOf(Picked("…", -1)) }
-            LaunchedEffect(uri) { info = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { files.describe(uri) } }
-            Row(Modifier.clip(RoundedCornerShape(18.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
-                .padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(iconOf(info.name), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(info.name, Modifier.width(140.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                    if (info.size >= 0) Text(Formatter.formatShortFileSize(context, info.size), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton({ onRemove(i) }) { Icon(Icons.Default.Close, stringResource(R.string.chat_file_remove, info.name), Modifier.size(18.dp)) }
-            }
-        }
-    }
-}
-
 /** Ein Bild gross: zwei Finger zum Vergroessern. */
 @Composable
 fun ImageViewer(chat: String, f: ChatFile, close: () -> Unit) {
@@ -191,6 +163,8 @@ fun ImageViewer(chat: String, f: ChatFile, close: () -> Unit) {
                 Text(f.name, Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 IconButton({ scope.launch { saveFile(context, chat, f) } }) { Icon(Icons.Default.Download, stringResource(R.string.common_download), tint = Color.White) }
             }
+            if (f.caption.isNotEmpty()) Text(f.caption, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp), color = Color.White, maxLines = 6, overflow = TextOverflow.Ellipsis)
         }
     }
 }

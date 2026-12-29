@@ -332,6 +332,8 @@ is the identity. circle has no accounts, login or account tool of its own.
   browser. They cannot be shared, moved or renamed and are treated like the
   message that carries them: deleting it deletes the file for everyone, and it
   expires with it (`CIRCLE_KEEP_DAYS`). Search does not find them.
+  A file can carry a caption (up to 1000 characters), encrypted like the rest: text
+  typed along with an attachment becomes the caption of the first file.
 - **Quotes and reactions.** Members can answer a message with a quote and react
   to it with one emoji each. Both are end-to-end encrypted too: circle sees that
   someone reacted to a message, not with what. Reactions send no notification.

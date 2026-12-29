@@ -1,7 +1,8 @@
 // Chat: ein Gespraech — Kopf, Verlauf, wer gerade schreibt, das Eingabefeld.
 import { state, net, on, emit, chatTitle, partnerOf, member, nameOf, cachedText, sendText, withoutKey, entryOf, react } from "./zustand.js";
 import { $, h, avatar, linkify, emojiOnly, uhrzeit, tagLabel, gleicherTag, statusText, hueOf, kopieren, versteckt } from "./bausteine.js";
-import { dateiKoerper, herunterladen, initAnhang, neuZeichnen, nimmAuswahl, oeffnen, sendDatei, standText, vergiss } from "./dateien.js";
+import { artVon, UNTERSCHRIFT_MAX } from "./dateiformat.js";
+import { dateiKoerper, ersteAuswahl, herunterladen, initAnhang, neuZeichnen, nimmAuswahl, oeffnen, sendDatei, standText, vergiss } from "./dateien.js";
 import { frage } from "../core/confirm.js";
 import { bindTips } from "../core/tooltips.js";
 import { initEmoji, fillPanel, emoticonAt, EMOTICONS } from "../notes/emoji.js";
@@ -54,7 +55,7 @@ export function initGespraech({ infoOeffnen, zurueck }) {
   initEmoji({ getCM: () => null, textarea: input, button: $("#chat-emoji-btn"), panel: $("#chat-emoji-panel") });
 
   // Die Auswahl nimmt dem Verlauf Platz weg: wer unten war, bleibt unten
-  initAnhang(() => { if (stickToBottom) box.scrollTop = box.scrollHeight; });
+  initAnhang(() => { platzhalter(); if (stickToBottom) box.scrollTop = box.scrollHeight; });
 
   input.addEventListener("keydown", (e) => {
     // Mit Tastatur sendet Enter, Umschalt+Enter bricht um; am Touchscreen ist
@@ -127,6 +128,11 @@ function hoehe() {
   input.style.height = Math.min(input.scrollHeight, 140) + "px";
 }
 
+function platzhalter() {
+  const f = ersteAuswahl();
+  input.placeholder = !state.key ? t("chat.inputLocked") : f && artVon(f.name) === "bild" ? t("chat.file.caption") : t("chat.input");
+}
+
 function zaehler() {
   const left = state.limits.textMax - input.value.length;
   const el = $("#chat-counter");
@@ -149,9 +155,11 @@ async function senden() {
   stickToBottom = true;
   lastTypingSent = 0;
   if (matchMedia("(pointer: fine)").matches) input.focus();
-  if (text.trim()) { await sendText(chat, text, zitat); zitat = null; }
+  // Text und Dateien zusammen: er steht als Unterschrift unter der ersten
+  let unter = dateien.length && text.trim().length <= UNTERSCHRIFT_MAX ? text.trim() : "";
+  if (text.trim() && !unter) { await sendText(chat, text, zitat); zitat = null; }
   // Nacheinander: sie kommen in der gewaehlten Reihenfolge an. Das Zitat haengt an der ersten Nachricht
-  for (const f of dateien) { await sendDatei(chat, f, zitat); zitat = null; }
+  for (const f of dateien) { await sendDatei(chat, f, zitat, unter); zitat = null; unter = ""; }
 }
 
 // --- Zitieren ---------------------------------------------------------------
@@ -299,7 +307,7 @@ function malen() {
   $("#chat-send").disabled = gesperrt;
   $("#chat-emoji-btn").disabled = gesperrt;
   $("#chat-attach").disabled = gesperrt;
-  input.placeholder = gesperrt ? t("chat.inputLocked") : t("chat.input");
+  platzhalter();
 }
 
 function kopfMalen(chat) {
@@ -410,6 +418,7 @@ function nachricht(chat, e, { first, last }) {
     h("div.chat-bubble" + (big ? ".chat-bubble-big" : "") + (datei ? ".chat-bubble-datei" : ""),
       zitat ? h("button.chat-zitat", { type: "button", "aria-label": t("chat.quote.show"), dataset: { zitat } }, zitatInhalt(chat.id, zitat)) : null,
       body,
+      datei?.unter ? h("span.chat-text.chat-unterschrift", linkify(datei.unter)) : null,
       h("span.chat-meta", uhrzeit(e.at), status ? h("span.chat-status", " · " + status) : null,
         mine && !e.pending && !e.deleted ? haken(chat, e) : null)));
   const re = e.pending || e.deleted ? null : reaktionen(chat, e);
@@ -426,7 +435,7 @@ function absender(handle) {
 
 function aktionen(chat, e, mine) {
   const text = cachedText(chat.id, e.seq);
-  const datei = state.files.has(`${chat.id}:${e.seq}`) && !e.deleted;
+  const datei = e.deleted ? null : state.files.get(`${chat.id}:${e.seq}`);
   const lesbar = !e.deleted && typeof text === "string" && !!state.key;
   const meine = state.reactions.get(`${chat.id}:${e.seq}`)?.get(state.me.handle);
   return h("div.chat-msg-aktionen",
@@ -436,7 +445,7 @@ function aktionen(chat, e, mine) {
     h("div.chat-msg-actions",
     lesbar ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "quote" } }, t("chat.quote")) : null,
     datei ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "download" } }, t("common.download")) : null,
-    !datei && typeof text === "string" ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "copy" } }, t("chat.copy")) : null,
+    typeof text === "string" && (!datei || datei.unter) ? h("button.btn.btn-sm.btn-outline-secondary", { type: "button", dataset: { act: "copy" } }, t("chat.copy")) : null,
     mine && !e.deleted ? h("button.btn.btn-sm.btn-danger", { type: "button", dataset: { act: "delete" } }, t("common.delete")) : null));
 }
 
@@ -455,7 +464,7 @@ async function aufNachricht(e) {
   if (act === "quote") { selected = null; malen(); return zitiere(seq); }
   const zu = e.target.closest("[data-zitat]")?.dataset.zitat;
   if (zu) return springe(Number(zu));
-  if (act === "copy") { kopieren(cachedText(chat.id, seq) || ""); selected = null; malen(); return; }
+  if (act === "copy") { kopieren(state.files.get(`${chat.id}:${seq}`)?.unter || cachedText(chat.id, seq) || ""); selected = null; malen(); return; }
   const datei = state.files.get(`${chat.id}:${seq}`);
   if (act === "download") { herunterladen(chat.id, datei); return; }
   // Auf die Datei selbst: oeffnen — und die Aktionen (Herunterladen, Loeschen) dazu zeigen
@@ -489,7 +498,7 @@ function nochmal(ref) {
   const p = state.pending.get(ref);
   if (!p || !state.key) return;
   state.pending.delete(ref);
-  if (p.file) { vergiss(p.datei.id); sendDatei(p.chat, p.file, p.quote); }
+  if (p.file) { vergiss(p.datei.id); sendDatei(p.chat, p.file, p.quote, p.datei.unter); }
   else sendText(p.chat, p.text, p.quote);
 }
 

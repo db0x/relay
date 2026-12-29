@@ -106,11 +106,11 @@ export function standText(p) {
 }
 
 /** Verschluesseln, hochladen, dann die Nachricht dazu. Bis dahin steht sie als "unterwegs" im Verlauf. */
-export async function sendDatei(chatId, file, quote = null) {
+export async function sendDatei(chatId, file, quote = null, unter = "") {
   if (!state.chats.has(chatId) || !state.key) return;
   const ref = zufall(12), id = zufall(16);
   const name = sauber(file.name);
-  const datei = { id, name, size: file.size, art: artVon(name) };
+  const datei = { id, name, size: file.size, art: artVon(name), unter };
   const p = { chat: chatId, text: dateiZeile(datei), datei, file, quote, at: Date.now(), laedt: true };
   state.pending.set(ref, p);
   try {
@@ -319,6 +319,9 @@ function malen(beiAenderung) {
     h("button", { type: "button", dataset: { weg: i }, "aria-label": t("chat.file.remove", { name: f.name }) }, "×"))));
   beiAenderung?.();
 }
+
+/** Was als Naechstes gesendet wuerde — oder undefined. */
+export const ersteAuswahl = () => auswahl[0];
 
 /** Die Auswahl abholen (zum Senden) bzw. leeren (Chat gewechselt). */
 export function nimmAuswahl() {

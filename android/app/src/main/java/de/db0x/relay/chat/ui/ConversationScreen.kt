@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
@@ -25,6 +26,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +51,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -181,11 +185,23 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
     val list = remember(state.logs[id], state.pending, chat) { items(state, chat) }
     val listState = rememberLazyListState()
     var input by rememberSaveable(id) { mutableStateOf("") }
+    // Gewaehlt, noch nicht gesendet, und was unter jedem stehen soll: gleich lange Listen
     var picked by rememberSaveable(id) { mutableStateOf(ArrayList<Uri>()) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { got -> picked = ArrayList(picked + got) }
+    var captions by rememberSaveable(id) { mutableStateOf(ArrayList<String>()) }
+    fun add(got: List<Uri>) {
+        if (got.isEmpty()) return
+        // Was schon im Eingabefeld steht, wird die erste Unterschrift
+        val first = input.trim().takeIf { picked.isEmpty() && it.length <= ChatFile.CAPTION_MAX } ?: ""
+        captions = ArrayList(captions + got.mapIndexed { i, _ -> if (i == 0) first else "" })
+        picked = ArrayList(picked + got)
+    }
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { add(it) }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { add(it) }
+    fun media() = pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+    var attach by remember { mutableStateOf(false) }
     var photo by rememberSaveable(id) { mutableStateOf<Uri?>(null) }
     val shoot = rememberLauncherForActivityResult(TakePhoto) { ok ->
-        photo?.let { if (ok) picked = ArrayList(picked + it) else repo.files.discard(it) }
+        photo?.let { if (ok) add(listOf(it)) else repo.files.discard(it) }
         photo = null
     }
     val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
@@ -286,7 +302,6 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
             }
             Typing(state, id)
             quoting?.let { QuoteBar(state, id, it) { quoting = null } }
-            Tray(picked) { i -> repo.files.discard(picked[i]); picked = ArrayList(picked).apply { removeAt(i) } }
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp), verticalAlignment = Alignment.Bottom) {
                 OutlinedTextField(input, {
                     input = it.take(state.textMax)
@@ -295,7 +310,15 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                     placeholder = { Text(stringResource(if (state.locked) R.string.chat_inputLocked else R.string.chat_input)) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     leadingIcon = if (state.fileMaxMb > 0 && !state.locked) ({
-                        IconButton({ pick.launch("*/*") }) { Icon(Icons.Default.AttachFile, stringResource(R.string.chat_file_attach)) }
+                        Box {
+                            IconButton({ attach = true }) { Icon(Icons.Default.AttachFile, stringResource(R.string.chat_file_attach)) }
+                            DropdownMenu(attach, { attach = false }) {
+                                DropdownMenuItem({ Text(stringResource(R.string.attach_media)) }, { attach = false; media() },
+                                    leadingIcon = { Icon(Icons.Default.PhotoLibrary, null) })
+                                DropdownMenuItem({ Text(stringResource(R.string.attach_files)) }, { attach = false; pickFiles.launch("*/*") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null) })
+                            }
+                        }
                     }) else null,
                     // Beim Tippen macht die Kamera dem Text Platz
                     trailingIcon = if (hasCamera && input.isEmpty() && state.fileMaxMb > 0 && !state.locked) ({
@@ -312,16 +335,25 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                 FilledIconButton({
                     val text = input.trim()
                     if (text.isNotEmpty()) { repo.sendText(id, text, quoting); input = "" }
-                    // Mit Text haengt das Zitat an ihm, sonst an der ersten Datei
-                    if (picked.isNotEmpty()) { repo.sendFiles(id, picked, quoting.takeIf { text.isEmpty() }); picked = ArrayList() }
                     quoting = null
-                }, Modifier.size(52.dp), enabled = !state.locked && (input.isNotBlank() || picked.isNotEmpty())) {
+                }, Modifier.size(52.dp), enabled = !state.locked && input.isNotBlank()) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_send))
                 }
             }
         }
     }
     reactTo?.let { seq -> EmojiSheet({ reactTo = null }) { repo.react(id, seq, it); reactTo = null } }
+    if (picked.isNotEmpty()) SendPreview(title, picked, captions,
+        onCaption = { i, s -> captions = ArrayList(captions).apply { set(i, s) } },
+        onRemove = { i -> repo.files.discard(picked[i]); captions = ArrayList(captions).apply { removeAt(i) }; picked = ArrayList(picked).apply { removeAt(i) } },
+        onMore = { media() },
+        onCancel = { picked.forEach(repo.files::discard); picked = ArrayList(); captions = ArrayList() },
+        onSend = {
+            repo.sendFiles(id, picked.zip(captions), quoting)
+            // Ein zu langer Text war nicht uebernommen worden und bleibt stehen
+            if (input.trim().length <= ChatFile.CAPTION_MAX) input = ""
+            picked = ArrayList(); captions = ArrayList(); quoting = null
+        })
     viewing?.let { ImageViewer(id, it) { viewing = null } }
     askDelete?.let { seq ->
         AlertDialog(onDismissRequest = { askDelete = null },
@@ -439,7 +471,12 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, flash: Boolean,
                 if (quote != null) Quote(state, chat.id, quote, if (mine) ink else null, 2,
                     Modifier.padding(bottom = 5.dp).clip(RoundedCornerShape(7.dp)).clickable { onJump(quote) }.background(ink.copy(alpha = if (mine) .18f else .07f)))
                 if (note != null) Text(note, color = ink.copy(alpha = .75f), fontStyle = FontStyle.Italic)
-                else if (file != null) FileBody(chat.id, file, ink, ready = p == null, busy = opening)
+                // So breit wie das Bild, die Unterschrift bricht darunter um
+                else if (file != null) Column(Modifier.width(IntrinsicSize.Min)) {
+                    FileBody(chat.id, file, ink, ready = p == null, busy = opening)
+                    if (file.caption.isNotEmpty()) Text(linkify(file.caption, if (mine) ink else MaterialTheme.colorScheme.primary),
+                        Modifier.widthIn(min = 180.dp).padding(start = 8.dp, end = 8.dp, top = 6.dp), color = ink, fontSize = 16.sp, lineHeight = 21.sp)
+                }
                 else Text(linkify(text ?: "", if (mine) ink else MaterialTheme.colorScheme.primary), color = ink, fontSize = if (big) 36.sp else 16.sp,
                     lineHeight = if (big) 40.sp else 21.sp)
                 Row(Modifier.align(Alignment.End).padding(horizontal = if (file != null) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -469,8 +506,10 @@ private fun Bubble(state: ChatState, chat: Chat, item: Item.Msg, flash: Boolean,
                         if (file.shown) onImage(file) else scope.launch { openFile(context, chat.id, file) }
                     })
                     DropdownMenuItem({ Text(stringResource(R.string.common_download)) }, { menu = false; scope.launch { saveFile(context, chat.id, file) } })
-                } else if (text != null && note == null) DropdownMenuItem({ Text(stringResource(R.string.chat_copy)) }, {
-                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text))
+                }
+                val copy = if (file != null) file.caption.ifEmpty { null } else text?.takeIf { note == null }
+                if (copy != null) DropdownMenuItem({ Text(stringResource(R.string.chat_copy)) }, {
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", copy))
                     Toast.makeText(context, context.getString(R.string.chat_copied), Toast.LENGTH_SHORT).show()
                     menu = false
                 })
