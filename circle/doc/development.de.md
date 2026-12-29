@@ -264,6 +264,14 @@ der Server jede Verbindung per WebSocket-Ping: alle 25 s, und sofort, wenn sie e
 Nachricht ohne Hinweis bekommen hat. Bleibt die Antwort 15 s aus, trennt er sie und
 schickt die Hinweise nach (`LIFE` in `server/hub.js`) – außer für inzwischen Gelesenes.
 
+Entschieden wird je **Gerät**, nicht je Konto: Relay offen am Rechner heißt nicht, dass
+jemand die Nachricht sieht. Ist ein anderes Gerät aktiv, wartet der Server 5 s
+(`ELSEWHERE`) und schickt den Hinweis dann doch ans Handy, wenn die Nachricht noch
+ungelesen ist. Nur ein Handy, das die App selbst vorn hat, bekommt keinen; an ihrem
+FCM-Token erkennt der Server, welche Verbindung zu welchem Handy gehört. Nimmt Google
+einen Hinweis nicht an, versucht er es nach 3 s, 20 s und 2 min wieder (`RETRY` in
+`server/push.js`).
+
 Google hält für ein Handy, das offline ist, je Chat nur den neuesten Hinweis, eine Woche
 lang. Die App fragt deshalb nach jedem Hinweis nach allem Ungelesenen
 (`GET api/push/unread`) und meldet, was sie noch nicht gemeldet hat. Erreicht sie den

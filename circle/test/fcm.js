@@ -17,6 +17,7 @@ console.log('fcm');
 // ----------------------------------------------------- A fake Google
 const calls = [];
 const goneTokens = new Set();
+let broken = 0;         // so many sends fail before Google answers again
 const google = http_.createServer((req, res) => {
   const parts = [];
   req.on('data', (d) => parts.push(d));
@@ -28,6 +29,7 @@ const google = http_.createServer((req, res) => {
       return;
     }
     const token = JSON.parse(body).message.token;
+    if (broken > 0) { broken--; res.writeHead(503).end('{}'); return; }
     if (goneTokens.has(token)) {
       res.writeHead(404, { 'content-type': 'application/json' })
         .end(JSON.stringify({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }));
@@ -51,9 +53,11 @@ process.env.CIRCLE_FCM_BASE = gBase;
 const srv = await startServer();
 const { base } = srv;
 const push = await import('../server/push.js');
-const { startTimers, LIFE } = await import('../server/hub.js');
+const { startTimers, LIFE, ELSEWHERE } = await import('../server/hub.js');
 startTimers();
 Object.assign(LIFE, { every: 60_000, answer: 500 });
+ELSEWHERE.wait = 400;
+push.RETRY.splice(0, 9, 100, 100);
 
 async function member(name) {
   const password = 'Tulpen-Garten-17';
@@ -166,6 +170,49 @@ try {
   ben.ws.send({ t: 'presence', idle: true });
   await quiet();
   step('what was read meanwhile gets no late note');
+
+  // Relay open on the computer, the phone locked in the pocket: it rings all
+  // the same - unless the message is read at the computer right away.
+  const pc = await connect(base, ben.who);
+  await quiet();
+  before = sends().length;
+  const pocket = await say('Liegt das Handy in der Tasche?');
+  assert.equal(sends().length, before, 'not at once');
+  await until(() => sends().length === before + 1);
+  assert.equal(Number(JSON.parse(sends().at(-1).body).message.data.s), pocket);
+  const seen = await say('Am Rechner gelesen');
+  pc.send({ t: 'read', chat: dm, seq: seen });
+  await new Promise(ok => setTimeout(ok, 900));
+  assert.equal(sends().length, before + 1, 'read at the computer: the phone stays quiet');
+  step('at the computer: the phone rings for what stays unread');
+
+  // Both in front: the phone shows the message itself, no note. (It says who it is with its token.)
+  ben.ws.send({ t: 'push', fcm: TOKEN });
+  ben.ws.send({ t: 'presence', idle: false });
+  await quiet();
+  await say('Beide vorn');
+  await new Promise(ok => setTimeout(ok, 900));
+  assert.equal(sends().length, before + 1, 'the app is in front: no note');
+  // ... and if that phone is lost, it gets its note although the computer is in use.
+  ben.ws.ws._socket.pause();
+  await say('Handy im Funkloch');
+  await until(() => sends().length === before + 2, 4000);
+  step('a phone in front gets no note - unless its connection is dead');
+  ben.ws.ws.terminate();
+  pc.ws.terminate();
+  await quiet();
+
+  // Google cannot be reached for a moment: again, until it is taken.
+  before = sends().length;
+  broken = 2;
+  await say('Dritter Versuch');
+  await until(() => sends().length === before + 3);
+  await quiet();
+  assert.equal(sends().length, before + 3, 'taken: no further attempt');
+  step('a failed note is sent again');
+  ben.ws = await connect(base, ben.who);
+  ben.ws.send({ t: 'presence', idle: true });
+  await quiet();
 
   // Google no longer knows the token: forgotten.
   goneTokens.add(TOKEN);

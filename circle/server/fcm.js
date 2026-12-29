@@ -13,11 +13,15 @@
 // Without it there are no FCM notes; everything else works as before.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { dataDir } from './userstore.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const TIMEOUT_MS = 10_000;
+// Node gives each address of a host 250 ms to answer before it gives up - on a
+// slow line Google then counts as unreachable. TIMEOUT_MS still limits the whole.
+net.setDefaultAutoSelectFamilyAttemptTimeout(2_000);
 /** How long a push service keeps a note for a device that is off - Web Push too (push.js). */
 export const TTL = 7 * 24 * 3600;
 
@@ -102,7 +106,7 @@ export async function send(deviceToken, data, { collapse } = {}) {
     console.error(`FCM: HTTP ${res.status} ${code}`);
     return 'error';
   } catch (e) {
-    console.error(`FCM: ${e.message}`);
+    console.error(`FCM: ${e.message}${e.cause?.code ? ` (${e.cause.code})` : ''}`);
     return 'error';
   }
 }

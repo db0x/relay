@@ -407,6 +407,13 @@ export function unreadEntries(me) {
     .slice(-PAGE).map(entry => ({ chat: chat.id, entry })));
 }
 
+/** Whether message `seq` is still waiting to be read by `me` - for notes that go out later. */
+export function isOpen(me, id, seq) {
+  const chat = getChat(id);
+  return !!chat?.members.includes(me) && seq > (chat.read[me] || 0)
+    && !log(id).find(e => e.seq === seq)?.deleted;
+}
+
 /** The newest entry that is not a deleted stub - for the chat list. */
 export function lastEntry(id) {
   const list = log(id);

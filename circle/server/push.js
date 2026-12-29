@@ -24,6 +24,8 @@ import * as fcm from './fcm.js';
 /** At most this many devices per account; the oldest goes first. */
 export const MAX_DEVICES = 10;
 const TIMEOUT_MS = 10_000;
+/** Google did not take a note (network, their side): again after these pauses, as long as the message is unread. */
+export const RETRY = [3_000, 20_000, 120_000];
 
 // The server only ever sends to the push services of the browsers - never to
 // an address someone made up (it would otherwise knock on any door for them).
@@ -202,24 +204,32 @@ function authorization(endpoint) {
 export async function notify(key, note) {
   const user = getUser(key);
   if (!user) return;
-  await Promise.all([notifyWeb(key, user, note), notifyApp(key, user, note)]);
+  await Promise.all([notifyWeb(key, user, note), notifyApp(key, note)]);
 }
 
 /**
  * The Android devices: chat, message and recipient only - FCM data is not
- * encrypted to the device, so no names (see fcm.js).
+ * encrypted to the device, so no names (see fcm.js). `only` one token, or
+ * all but those in `skip`.
  */
-async function notifyApp(key, user, note) {
-  const list = load().fcm[key];
-  if (!list?.length || !fcm.available()) return;
+export async function notifyApp(key, note, { only = null, skip = null } = {}) {
+  const user = getUser(key);
+  const list = (load().fcm[key] || []).filter(d => (!only || d.token === only) && !skip?.has(d.token));
+  if (!user || !list.length || !fcm.available()) return;
   const stamp = stampOf(user);
   const gone = [];
   await Promise.all(list.map(async (d) => {
     if (d.stamp !== stamp) { gone.push(d.token); return; }
     const collapse = note.c ? crypto.createHash('sha256').update(String(note.c)).digest('base64url').slice(0, 32) : undefined;
-    const result = await fcm.send(d.token, { c: note.c, s: note.s, h: note.h }, { collapse });
-    // Whether Google took it: the only trace if a note does not show up on a phone.
-    console.log(`FCM: ${key}, chat ${String(note.c).slice(0, 4)} #${note.s}: ${result}`);
+    let result;
+    for (let n = 0; ; n++) {
+      result = await fcm.send(d.token, { c: note.c, s: note.s, h: note.h }, { collapse });
+      // Whether Google took it: the only trace if a note does not show up on a phone.
+      console.log(`FCM: ${key}, chat ${String(note.c).slice(0, 4)} #${note.s}: ${result}`);
+      if (result !== 'error' || n >= RETRY.length) break;
+      await new Promise(ok => { setTimeout(ok, RETRY[n]).unref(); });
+      if (!chats.isOpen(key, note.c, note.s)) break;
+    }
     if (result === 'gone') gone.push(d.token);
   }));
   for (const t of gone) unsubscribeFcm(key, t);

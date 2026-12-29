@@ -68,15 +68,35 @@ function checkLife() {
     else if (!c.asked && now - c.alive > LIFE.every) ask(c);
   }
 }
-/** Notes for what a closed connection never confirmed - unless read by now or another one is at it. */
+/**
+ * Notes for what a closed connection never confirmed - unless read by now or
+ * another one is at it. A phone gets its own back even then: that someone is
+ * at the computer says nothing about the phone in their pocket.
+ */
 function sendHeld(c) {
-  if (!c.held.length || atIt(c.key)) return;
+  const elsewhere = atIt(c.key);
+  if (!c.held.length || (elsewhere && !c.fcm)) return;
   const user = getUser(c.key);
   if (!user || user.locked || user.dnd) return;
   for (const note of c.held) {
-    const chat = chats.getChat(note.c);
-    if (chat?.members.includes(c.key) && note.s > (chat.read[c.key] || 0)) push.notify(c.key, note);
+    if (!chats.isOpen(c.key, note.c, note.s)) continue;
+    if (elsewhere) push.notifyApp(c.key, note, { only: c.fcm }); else push.notify(c.key, note);
   }
+}
+
+// Somebody is at circle or anywhere else in Relay on one device - then the
+// phone need not ring for what is read there anyway. But "Relay is open on
+// the computer" does not mean "saw the message": what is still unread after
+// this moment goes to the phones as well. Only a phone that has the app in
+// front itself is left out (it got the message over its connection).
+export const ELSEWHERE = { wait: 5000 };
+function notifyPhonesLater(key, note) {
+  setTimeout(() => {
+    const user = getUser(key);
+    if (!user || user.locked || user.dnd || !chats.isOpen(key, note.c, note.s)) return;
+    const inFront = new Set([...conns.values()].filter(c => c.key === key && !c.idle && c.fcm).map(c => c.fcm));
+    push.notifyApp(key, note, { skip: inFront });
+  }, ELSEWHERE.wait).unref();
 }
 
 // ------------------------------------------------------------------- Views
@@ -103,7 +123,8 @@ function statusOf(key, user) {
  * A note by Web Push for every other member who is not at circle right now -
  * no connection, or all of theirs in the background - and has not chosen
  * "do not disturb". Who is looking at circle gets the message the usual way;
- * their note is held until the connection proves to be alive (see LIFE).
+ * their note is held until the connection proves to be alive (see LIFE), and
+ * their phones follow if it stays unread (see ELSEWHERE).
  */
 function notifyAway(chat, entry, from) {
   const sender = getUser(from);
@@ -122,6 +143,7 @@ function notifyAway(chat, entry, from) {
     // Who said "away" gets the note even with a page in front somewhere.
     if (user.away || !atIt(key)) { push.notify(key, note); continue; }
     for (const c of conns.values()) if (c.key === key && !c.idle) { c.held.push(note); ask(c); }
+    notifyPhonesLater(key, note);
   }
 }
 
@@ -270,8 +292,8 @@ const HANDLERS = new Map(Object.entries({
   // This device wants notes while circle is closed (Web Push) - or no longer.
   // The Android app does the same with its FCM token: {fcm} or {fcmOff}.
   push({ c }, msg) {
-    if (msg.fcmOff) push.unsubscribeFcm(c.key, String(msg.fcmOff));
-    else if (msg.fcm) push.subscribeFcm(c.key, msg.fcm);
+    if (msg.fcmOff) { push.unsubscribeFcm(c.key, String(msg.fcmOff)); c.fcm = null; }
+    else if (msg.fcm) { push.subscribeFcm(c.key, msg.fcm); c.fcm = msg.fcm; }    // this connection is that phone
     else if (msg.off) push.unsubscribe(c.key, String(msg.off));
     else push.subscribe(c.key, msg.sub, { lang: String(msg.lang || ''), preview: msg.preview !== false });
   },
@@ -354,7 +376,7 @@ export const MESSAGE_TYPES = [...HANDLERS.keys()];
 export function attach(wss) {
   wss.on('connection', (ws, req, session) => {
     const connId = crypto.randomUUID();
-    const c = { ws, key: session.user, idle: false, alive: Date.now(), asked: 0, covers: 0, held: [] };
+    const c = { ws, key: session.user, idle: false, alive: Date.now(), asked: 0, covers: 0, held: [], fcm: null };
     conns.set(connId, c);
     const user = getUser(c.key);
     // Coming online receives everything written meanwhile: the senders see
