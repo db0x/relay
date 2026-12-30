@@ -237,6 +237,11 @@ function dateiAnsicht(req, res, uid, fid) {
 // Der echte Dateiname fehlt mit Absicht: er stuende sonst in den Protokollen.
 router.get("/edit/~chat/:kennung/:datei", loginRequired, arbeitskopieSeite);
 
+// Bibliothek, aus demselben Grund unter /edit/: ein PDF von dort soll aufgehen
+// wie jedes andere, in Voltage also im eigenen Fenster. /lib/edit ist die
+// fruehere Adresse und bleibt fuer Lesezeichen gueltig.
+router.get(["/edit/~lib/*", "/lib/edit/*"], loginRequired, bibliothekSeite);
+
 router.get("/edit/:owner/*", loginRequired, async (req, res) => {
   const uid = req.params.owner, fid = req.params[0];
   const acc = accessFor(req.session.user, uid, fid);
@@ -397,9 +402,9 @@ router.get("/edit/:fid", loginRequired, (req, res) => {
 // zurueckschreiben. Die Bibliothek wird nur gelesen; sie ist ausserdem
 // schreibgeschuetzt eingehaengt, ein Schreibversuch scheiterte also ohnehin.
 //
-// Eigener Pfad (/lib/edit) statt /edit/lib/...: "lib" waere ein zulaessiger
-// Nutzername, die beiden Routen liessen sich dann nicht unterscheiden.
-router.get("/lib/edit/*", loginRequired, (req, res) => {
+// Adresse /edit/~lib/<pfad>, eingetragen weiter oben VOR /edit/:owner/*.
+// Die Tilde, weil "lib" ein zulaessiger Nutzername waere.
+function bibliothekSeite(req, res) {
   const rel = req.params[0];
   if (!library.mayRead(req.session.user, rel)) return res.sendStatus(404);
   const abs = library.absOf(rel);
@@ -459,7 +464,7 @@ router.get("/lib/edit/*", loginRequired, (req, res) => {
     zoom: bedienZoom(req),            // js/edit.js vergroessert damit die Bedienelemente
     theme: editorTheme(req),
   });
-});
+}
 
 
 // --- Arbeitsablage: eine Datei bearbeiten, die Relay nicht gehoert ------

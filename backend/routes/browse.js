@@ -373,7 +373,7 @@ router.get("/", loginRequired, (req, res) => {
     src: isDir ? "" : `${BASE}/lib/media/${encPath(rel)}`,
     download: isDir ? "" : `${BASE}/lib/download/${encPath(rel)}`,
     vorschau: isDir ? "" : vorschauUrl(null, rel, mtime),
-    edit: isDir ? "" : `${BASE}/lib/edit/${encPath(rel)}`,
+    edit: isDir ? "" : `${BASE}/edit/~lib/${encPath(rel)}`,
   });
 
   // Die freigeschalteten Ordner sind zugleich die EINSTIEGE — sie koennen auf
@@ -931,7 +931,7 @@ router.get("/search", loginRequired, (req, res) => {
       // href ist der Weg fuer alles, was kein Video/Bild ist: Dokumente in die
       // Euro-Office-Ansicht, der Rest in den Download.
       return { ...h, src: `${BASE}/lib/media/${lp}`, download: `${BASE}/lib/download/${lp}`,
-        href: h.isDoc ? `${BASE}/lib/edit/${lp}` : `${BASE}/lib/download/${lp}` };
+        href: h.isDoc ? `${BASE}/edit/~lib/${lp}` : `${BASE}/lib/download/${lp}` };
     }
     const p = `${encodeURIComponent(h.owner)}/${encPath(h.relpath)}`;
     if (h.isImage) return { ...h, src: `${BASE}/image/${p}`, download: `${BASE}/download/${p}` };

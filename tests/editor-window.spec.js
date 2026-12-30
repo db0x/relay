@@ -12,12 +12,13 @@
 // iframe auf die richtige Adresse zeigt, das Schliessen speichern laesst und
 // die Berechtigung stimmt. Ob der Editor darin hochkommt, ist Sache des
 // DocumentServers und wird von Hand im echten Stack geprueft.
+const { execFileSync } = require("child_process");
 const { test, expect } = require("@playwright/test");
 const {
   ADMIN, login, logout, loginAsAdmin, createUser, uniqueName, waitAppReady, uploadFile, fileRow,
   openMenuDialog, createNote, openNote, oeffneMenue, zeigeAnsicht,
 } = require("./helpers/relay");
-const { BASE_URL } = require("./test-env");
+const { BASE_URL, CONTAINER, EXTERNAL } = require("./test-env");
 
 // Eine Datei anlegen und in der Dokument-Ansicht oeffnen. Rueckgabe: ihr Name.
 async function oeffneDokument(page) {
@@ -66,6 +67,34 @@ test.describe("PDFs in der Voltage-Runtime", () => {
     await expect(page.locator("#editor-win")).toBeHidden();
     await expect(page.locator("#editor-toggle")).toHaveAttribute("hidden", "");
     expect(page.url()).not.toContain("/edit/");
+  });
+
+  test("ein PDF aus der Bibliothek geht genauso auf wie ein eigenes", async ({ page }) => {
+    test.skip(EXTERNAL, "legt die Bibliothek im eigenen Container an");
+    await stelleVoltageNach(page, true);
+    await loginAsAdmin(page);
+    const user = await createUser(page);
+    await logout(page);
+    const ordner = uniqueName("Heft");
+    execFileSync("docker", ["exec", CONTAINER, "sh", "-c",
+      `mkdir -p /data/library/${ordner} && echo x > "/data/library/${ordner}/Über uns.pdf" && node -e '`
+      + `require("/app/library").setGrants("${user.username}", [{ folder: "${ordner}", label: "" }])'`]);
+    await login(page, user.username, user.password);
+    await page.goto(`/?p=lib:${ordner}`);
+    await waitAppReady(page);
+    await fileRow(page, "Über uns.pdf").locator("a.fname").click();
+
+    // Voltage nimmt nur Adressen unter /edit/ an (mayOpenDocumentWindow)
+    const pfad = `${ordner}/${encodeURIComponent("Über uns.pdf")}`;
+    await expect.poll(() => page.evaluate(() => window.__voltageAufrufe)).toEqual([`${BASE_URL}/edit/~lib/${pfad}`]);
+    await expect(page.locator("#editor-win")).toBeHidden();
+    // neue und fruehere Adresse zeigen das Dokument, ohne Recht keine von beiden
+    for (const weg of ["edit/~lib", "lib/edit"]) {
+      const r = await page.request.get(`/${weg}/${pfad}`);
+      expect(r.status(), weg).toBe(200);
+      expect(await r.text(), weg).toContain('"mode":"view"');
+      expect((await page.request.get(`/${weg}/Fremd/x.pdf`)).status(), weg).toBe(404);
+    }
   });
 
   test("auch ein bearbeitbares Dokument wird der Runtime angeboten", async ({ page }) => {

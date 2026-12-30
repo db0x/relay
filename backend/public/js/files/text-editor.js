@@ -28,12 +28,12 @@ export function istText(name) {
 
 // Adresse einer Datei -> Ziel fuer oeffneText, oder null, wenn es kein Text ist.
 //   /edit/<owner>/<pfad>                   eigene und freigegebene Dateien
-//   /lib/edit/<pfad>, /lib/download/<pfad> Bibliothek
+//   /edit/~lib/<pfad>, /lib/download/<pfad> Bibliothek
 export function textZiel(href) {
   var pfad;
   try { pfad = new URL(href, location.href).pathname; } catch (e) { return null; }
   if (BASE_URL && pfad.indexOf(BASE_URL + "/") === 0) pfad = pfad.slice(BASE_URL.length);
-  var lib = /^\/lib\/(?:edit|download)\/(.+)$/.exec(pfad);
+  var lib = /^\/(?:edit\/~lib|lib\/download)\/(.+)$/.exec(pfad);
   var eigen = lib ? null : /^\/edit\/([^/]+\/.+)$/.exec(pfad);
   if (!lib && !eigen) return null;
   var rest = (lib || eigen)[1];

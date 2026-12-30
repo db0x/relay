@@ -36,7 +36,7 @@ var FORCESAVE_FRIST_MS = 5000;
 
 // Aus einer Editor-Adresse Besitzer und Pfad holen. Zwei Formen:
 //   /edit/<owner>/<pfad>       eigene und freigegebene Dateien
-//   /lib/edit/<pfad>           die geteilte Bibliothek (nur Ansicht)
+//   /edit/~lib/<pfad>          die geteilte Bibliothek (nur Ansicht)
 // Rueckgabe null = keine Adresse, die wir in der Ansicht oeffnen.
 function zerlege(href) {
   var pfad;
@@ -44,7 +44,7 @@ function zerlege(href) {
   if (BASE_URL && pfad.indexOf(BASE_URL) === 0) pfad = pfad.slice(BASE_URL.length);
   // Bibliothek und Notiz-als-PDF: nur Ansicht, es gibt nichts zu speichern.
   // notepdf MUSS vor der allgemeinen Form stehen, sonst hiesse der Besitzer "notepdf".
-  if (pfad.indexOf("/lib/edit/") === 0) return { owner: null, rel: null, lib: true };
+  if (pfad.indexOf("/edit/~lib/") === 0) return { owner: null, rel: null, lib: true };
   // Datei aus dem Chat, nur zum Lesen (oeffneArbeitskopie)
   if (pfad.indexOf("/edit/~chat/") === 0) return { owner: null, rel: null, lib: true };
   if (pfad.indexOf("/edit/notepdf/") === 0) return { owner: null, rel: null, lib: true };

@@ -461,9 +461,9 @@ server** — typically a video collection on a NAS. Set `SHARED_LIB` in the
   closing the dialog also strips the video source. Everything else in the
   library can be downloaded; images open the existing preview dialog.
 - **Documents, spreadsheets, presentations and PDFs open in Euro-Office**, in
-  **view mode**, via `/lib/edit/*` — a separate path, because "lib" would be a
-  valid username and `/edit/lib/...` could not be told apart from a user's
-  files. The config carries `edit:false`, `mode:"view"` and, deliberately, **no
+  **view mode**, via `/edit/~lib/*` — below `/edit/`, because Voltage gives only those
+  addresses a window of their own, and with a tilde, because "lib" would be a
+  valid username. `/lib/edit/*` still works for old links. The config carries `edit:false`, `mode:"view"` and, deliberately, **no
   `callbackUrl`**: without one the DocumentServer has no way to write anything
   back (the mount is read-only anyway, so a write would fail regardless). The
   DocumentServer fetches the file from `/lib/files/*` under its own HMAC
