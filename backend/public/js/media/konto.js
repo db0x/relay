@@ -1,10 +1,29 @@
+// Konto im "Nur Media"-Zugang: Schublade am rechten Rand und Konto-Dialog.
+//
 // Konto-Dialog im "Nur Media"-Zugang: derselbe wie in Relay
 // (js/account/account-dialog.js), hier zusaetzlich per Fernbedienung —
 // hoch/runter durch die Felder, Zurueck schliesst, danach steht die Auswahl
 // wieder auf dem Konto-Knopf.
 import { schliesseDlg } from "../core/dialogs.js";
+import { initProfil } from "../core/seitenmenue.js";
 
 var ZURUECK = ["Backspace", "BrowserBack", "GoBack"]; // Escape: core/dialogs.js
+
+// Knopf und Schublade liegen hier nicht im selben .menu (siehe
+// partials/media-konto.ejs), darum oeffnet sie dieses Modul selbst;
+// geschlossen wird sie wie jedes Menue (closeMenus).
+export function initKontoMenue() {
+  var knopf = document.getElementById("mt-konto");
+  var panel = document.getElementById("mt-konto-panel");
+  if (!knopf || !panel) return;
+  knopf.addEventListener("click", function (e) {
+    e.stopPropagation();       // sonst schliesst der Klick auf die Seite sie gleich wieder
+    panel.hidden = false;
+    knopf.setAttribute("aria-expanded", "true");
+  });
+  panel.addEventListener("click", function (e) { e.stopPropagation(); });
+  initProfil("mt-konto", "mt-konto-panel");
+}
 
 export function initKontoDialog() {
   var dlg = document.getElementById("dlg-account");
@@ -12,7 +31,7 @@ export function initKontoDialog() {
   if (!dlg || !knopf) return;
 
   // show() waehlt das ×; die Einstellungen beginnen beim Profilbild
-  document.querySelector('.mt-konto-panel [data-dialog="dlg-account"]').addEventListener("click", function () {
+  document.querySelector('#mt-konto-panel [data-dialog="dlg-account"]').addEventListener("click", function () {
     dlg.querySelector(".avatar-edit").focus();
   });
   dlg.addEventListener("close", function () { knopf.focus({ preventScroll: true }); });

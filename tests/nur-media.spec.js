@@ -25,8 +25,24 @@ test.describe("Zugang Nur Media", () => {
       await expect(page.locator(weg), weg).toHaveCount(0);
     }
     await page.click("#mt-konto");
-    const eintraege = page.locator(".mt-konto-panel .menu-item");
-    await expect(eintraege).toHaveCount(5);
+    const panel = page.locator("#mt-konto-panel");
+    await expect(panel).toBeVisible();
+    await expect(page.locator("#profil-zu")).toBeFocused();
+    // Schublade: ganze Hoehe am rechten Rand, nicht im Media-Kopf gefangen
+    await expect.poll(async () => {
+      const b = await panel.boundingBox(), v = page.viewportSize();
+      return [Math.round(b.x + b.width) - v.width, Math.round(b.height) - v.height];
+    }).toEqual([0, 0]);
+    // Fernbedienung: rechts durch die Sprachen, Zurueck schliesst
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await expect(panel.locator('[data-sprach-wahl="en"]')).toBeFocused();
+    await page.keyboard.press("Backspace");
+    await expect(panel).toBeHidden();
+    await expect(page.locator("#mt-konto")).toBeFocused();
+    await page.keyboard.press("Enter");
+    const eintraege = panel.locator(".menu-item");
+    await expect(eintraege).toHaveCount(2);
     // Falle gewesen: dunkle Schrift (--ink) auf dem dunklen Panel
     const hell = await eintraege.first().evaluate((e) =>
       Math.min(...getComputedStyle(e).color.match(/\d+/g).slice(0, 3).map(Number)));
@@ -54,7 +70,7 @@ test.describe("Zugang Nur Media", () => {
     const dlg = page.locator("#dlg-account");
     const auf = async () => {
       await page.click("#mt-konto");
-      await page.click('.mt-konto-panel [data-dialog="dlg-account"]');
+      await page.click('#mt-konto-panel [data-dialog="dlg-account"]');
       await expect(dlg).toBeVisible();
     };
     await auf();
@@ -80,7 +96,7 @@ test.describe("Zugang Nur Media", () => {
     await dlg.locator("#acc-display").fill("Wohnzimmer");
     await Promise.all([page.waitForNavigation(), dlg.locator('form[action$="/profile"] button').click()]);
     await waitAppReady(page);
-    await expect(page.locator(".mt-konto-name")).toHaveText("Wohnzimmer");
+    await expect(page.locator("#mt-konto-panel .profil-name")).toHaveText("Wohnzimmer");
 
     // falsches altes Passwort: abgelehnt, Dialog geht am Feld wieder auf
     await postForm(page, "/password", { old: "falsch", new1: "Neues-Passwort-42", new2: "Neues-Passwort-42" });

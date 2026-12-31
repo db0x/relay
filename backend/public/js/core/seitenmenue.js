@@ -7,8 +7,16 @@ import { closeMenus } from "./dialogs.js";
 // Fernbedienung (js/media/media.js) — in den Schubladen gibt es keine Felder.
 var ZU = ["Escape", "Backspace", "BrowserBack", "GoBack"];
 
-// Pfeile hoch/runter wandern durch die Eintraege
+// Pfeile hoch/runter wandern durch die Eintraege, links/rechts innerhalb einer
+// Auswahlleiste (Sprache, Darstellung)
 function pfeile(e, huelle) {
+  var gruppe = document.activeElement.closest("[role=radiogroup]");
+  if (gruppe && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+    var nachbar = document.activeElement[e.key === "ArrowRight" ? "nextElementSibling" : "previousElementSibling"];
+    e.preventDefault();
+    if (nachbar) nachbar.focus();
+    return;
+  }
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   var ziele = Array.prototype.filter.call(huelle.querySelectorAll("button, a[href]"), function (k) {
     return !k.disabled && k.getClientRects().length > 0;
@@ -35,9 +43,10 @@ function tasten(huelle, offen, zu) {
 // Das Profil bleibt in der Mechanik ein Menue (.menu-panel, core/dialogs.js
 // oeffnet und schliesst es), das CSS zeichnet es als Schublade. Hier nur, was
 // eine Schublade mehr braucht: Kreuz, Fokus hinein und wieder zurueck.
-function initProfil() {
-  var knopf = document.getElementById("notif-btn");
-  var panel = document.getElementById("notif-panel");
+// (Auch fuer das Konto eines "Nur Media"-Zugangs: js/media/konto.js.)
+export function initProfil(knopfId, panelId) {
+  var knopf = document.getElementById(knopfId);
+  var panel = document.getElementById(panelId);
   var kreuz = document.getElementById("profil-zu");
   if (!knopf || !panel || !kreuz) return;
   function offen() { return !panel.hidden; }
@@ -55,7 +64,7 @@ function initProfil() {
 }
 
 export function initSeitenmenue() {
-  initProfil();
+  initProfil("notif-btn", "notif-panel");
   var menue = document.getElementById("seitenmenue");
   var grund = document.getElementById("seitenmenue-grund");
   var marke = document.querySelector(".relay-kopf a.navbar-brand");

@@ -2798,10 +2798,14 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
 }
 /* Aus Media geoeffnet ist es immer dunkel (data-bs-theme setzt
    seitenmenue.js). --ink & Co. sind am :root schon aufgeloest, darum hier neu */
-.relay-seitenmenue[data-bs-theme=dark]{
+.relay-seitenmenue[data-bs-theme=dark],.profil-panel[data-bs-theme=dark]{
   --bs-body-bg:#17212b;--bs-secondary-bg:#22303c;--bs-tertiary-bg:#22303c;--bs-border-color:#2c3b48;
   --ink:var(--bs-body-color);--muted:var(--bs-secondary-color);--line:var(--bs-border-color);
   color:var(--bs-body-color);
+}
+/* Auswahl per Fernbedienung: weiss gefuellt wie die Knoepfe in Media */
+.profil-panel[data-bs-theme=dark] :is(.menu-item,.profil-sprache .btn,.profil-zu):focus-visible{
+  outline:none;box-shadow:none;background:#fff;color:#0f171e;
 }
 /* Media rollt in sich selbst (mit OverlayScrollbars, js/media/media.js),
    <main> steht still — so gehoert die Leiste zur dunklen Flaeche */
@@ -2857,11 +2861,6 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
 .mt-ordner-menu .btn img{filter:none}
 .mt-ordner-panel{width:min(92vw,360px);max-height:min(70vh,520px);overflow-y:auto}
 /* Konto-Menue des Zugangs "nur Media" */
-.mt-konto-panel{width:min(80vw,240px)}
-.mt-konto-name{padding:.45rem .65rem .2rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mt-konto-panel .profil-abschnitt{color:var(--bs-secondary-color)}
-.mt-konto-sprache[aria-pressed="true"]::after{content:"✓";margin-left:auto}
-.mt-konto-sprache{display:flex}
 /* .menu-item nimmt --ink vom hellen :root — Media ist aber immer dunkel */
 .ansicht-media .menu-panel .menu-item,.ansicht-media .menu-panel .menu-item:hover{color:var(--bs-body-color)}
 .ansicht-media .menu-panel .menu-item:focus-visible{outline:none;background:#fff;color:#0f171e}

@@ -1,0 +1,31 @@
+<%# Konto eines "Nur Media"-Zugangs: dieselbe Schublade am rechten Rand wie das
+    Profil in Relay (topbar.ejs), nur mit dem, was hier etwas bewirkt. Steht
+    neben der Ansicht statt im Media-Kopf: dessen backdrop-filter hielte eine
+    fixierte Flaeche in sich fest. Geoeffnet von js/media/konto.js. %>
+<div class="profil-menu">
+  <div class="relay-seitenmenue-grund" id="profil-grund"></div>
+  <div class="menu-panel profil-panel" id="mt-konto-panel" data-bs-theme="dark" hidden>
+    <div class="profil-kopf">
+      <span class="chat-av" aria-hidden="true"><span class="chat-av-face">
+        <% if (hasAvatar) { %><img src="<%= base %>/avatar/<%= encodeURIComponent(me) %>" alt="">
+        <% } else { %><span class="chat-av-ini"><%= (user || me).trim().charAt(0).toUpperCase() %></span><% } %>
+      </span></span>
+      <span class="profil-wer"><span class="profil-name"><%= user %></span></span>
+      <button type="button" class="profil-zu" id="profil-zu" aria-label="<%= t("nav.menuClose") %>">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </div>
+    <div class="menu-sep" role="separator"></div>
+    <div class="profil-abschnitt"><%= t("lang.heading") %></div>
+    <div class="btn-leiste profil-sprache" role="radiogroup" aria-label="<%= t("lang.heading") %>">
+      <% sprachen.forEach(function (l) { %>
+      <button type="button" class="btn btn-outline-secondary btn-sm" role="radio" lang="<%= l %>"
+              data-sprach-wahl="<%= l %>" aria-checked="<%= lang === l ? "true" : "false" %>"><%= sprachNamen[l] %></button>
+      <% }); %>
+    </div>
+    <div class="menu-sep" role="separator"></div>
+    <button type="button" class="menu-item" data-dialog="dlg-account"><%= t("profile.account") %></button>
+    <div class="menu-sep" role="separator"></div>
+    <a class="menu-item" href="<%= base %>/logout"><%= t("auth.logout") %></a>
+  </div>
+</div>

@@ -30,25 +30,13 @@
              aria-label="<%= t("media.searchAria") %>">
     </div>
     <% if (locals.nurMedia) { %>
-    <%# Konto-Menue des "Nur Media"-Zugangs. Die Ordnerliste entfaellt: was hier
-        zu sehen ist, bestimmt der Admin. %>
-    <div class="menu mt-ordner-menu">
+    <%# Konto des "Nur Media"-Zugangs: oeffnet partials/media-konto.ejs. Die
+        Ordnerliste entfaellt: was hier zu sehen ist, bestimmt der Admin. %>
+    <div class="mt-ordner-menu">
       <button type="button" class="avatar-btn menu-btn" id="mt-konto" aria-haspopup="true"
               aria-expanded="false" data-tip="<%= user %>" aria-label="<%= t("media.account") %>">
         <img src="<%= base %>/static/img/media.svg" alt="" width="30" height="30">
       </button>
-      <div class="menu-panel mt-konto-panel" hidden>
-        <div class="mt-konto-name"><%= user %></div>
-        <div class="menu-sep" role="separator"></div>
-        <div class="profil-abschnitt"><%= t("lang.heading") %></div>
-        <% sprachen.forEach(function (l) { %>
-        <button type="button" class="menu-item mt-konto-sprache" lang="<%= l %>" data-sprach-wahl="<%= l %>"
-                aria-pressed="<%= lang === l ? "true" : "false" %>"><%= sprachNamen[l] %></button>
-        <% }); %>
-        <div class="menu-sep" role="separator"></div>
-        <button type="button" class="menu-item" data-dialog="dlg-account"><%= t("profile.account") %></button>
-        <a class="menu-item" href="<%= base %>/logout"><%= t("auth.logout") %></a>
-      </div>
     </div>
     <% } else { %>
     <div class="menu mt-ordner-menu">

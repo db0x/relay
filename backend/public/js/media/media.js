@@ -1138,7 +1138,7 @@ function ansichtTasten(e) {
   if (document.body.dataset.ansicht !== "media" || spielt) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   // liegt davor, hat eigene Tasten
-  if (document.querySelector("#seitenmenue.auf, dialog[open]")) return;
+  if (document.querySelector("#seitenmenue.auf, .profil-panel:not([hidden]), dialog[open]")) return;
   var ziel0 = e.target;
   var tippt = tipptIn(ziel0);
   if (ZURUECK.indexOf(e.key) !== -1) {

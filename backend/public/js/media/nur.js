@@ -8,7 +8,7 @@ import { initFlash } from "../core/flash.js";
 import { initFormWatch } from "../core/form-watch.js";
 import { initAccountDialog } from "../account/account-dialog.js";
 import { initMedia } from "./media.js";
-import { initKontoDialog } from "./konto.js";
+import { initKontoMenue, initKontoDialog } from "./konto.js";
 
 window.addEventListener("pageshow", function (e) {
   if (e.persisted) location.reload();
@@ -22,5 +22,6 @@ initFormWatch();
 initAccountDialog();
 initMedia();
 zeige("media");
+initKontoMenue();
 initKontoDialog();
 document.body.classList.add("app-ready");
