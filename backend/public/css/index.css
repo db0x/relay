@@ -2936,18 +2936,21 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
 .mt-reihe-kopf h2{font-size:1.2rem;font-weight:700;margin:.3rem 0 0;color:#fff}
 .mt-alle{border:0;background:none;color:var(--mt-akzent);font-weight:600;font-size:.85rem;padding:0;border-radius:4px}
 .mt-alle:hover{text-decoration:underline}
-.mt-schiene-rahmen{position:relative}
+.mt-schiene-rahmen{position:relative;pointer-events:none}
 .mt-schiene{
   display:grid;grid-auto-flow:column;grid-auto-columns:clamp(118px,13vw,185px);gap:.8rem;
   overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;
   /* Wer seitlich rollt, schneidet auch oben und unten ab: Luft fuer die
-     vergroesserte Karte und ihren Schein, per margin wieder ausgeglichen */
-  padding:3rem var(--mt-rand) 3rem;margin:-2rem 0 -2.4rem;scroll-padding-inline:var(--mt-rand);
+     vergroesserte Karte und ihren Schein (reicht rund 80px weit), per margin
+     wieder ausgeglichen. Die Luft liegt damit ueber der Reihe darueber und
+     darf dort keine Klicks abfangen. */
+  padding:5.2rem var(--mt-rand) 3.6rem;margin:-4.2rem 0 -3rem;pointer-events:none;scroll-padding-inline:var(--mt-rand);
 }
 .mt-schiene::-webkit-scrollbar{display:none}
 .mt-schiene:has(> .mt-weiter){grid-auto-columns:clamp(230px,23vw,330px)}
+.mt-schiene > *,.mt-pfeil{pointer-events:auto}
 .mt-pfeil{
-  position:absolute;top:1rem;bottom:3rem;z-index:4;width:var(--mt-rand);min-width:2.4rem;border:0;
+  position:absolute;top:3.2rem;bottom:3.6rem;z-index:4;width:var(--mt-rand);min-width:2.4rem;border:0;
   color:#fff;opacity:0;transition:opacity .2s;
 }
 .mt-pfeil-l{left:0;background:linear-gradient(90deg,rgba(15,23,30,.95),rgba(15,23,30,0))}
