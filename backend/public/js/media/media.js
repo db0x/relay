@@ -1006,6 +1006,16 @@ function anPlatz(platz, id) {
   return karteIn(schiene, id) || karten[Math.min(platz.nr, karten.length - 1)] || null;
 }
 
+// Schein um die gewaehlte Karte (index.css, .mt-karte::before): ihr eigenes
+// Bild, weichgezeichnet; ohne Bild der Farbton der erzeugten Titelkarte.
+function schein(karte) {
+  var flaeche = karte.querySelector(".mt-bild");
+  var img = flaeche.querySelector("img");
+  karte.style.setProperty("--h", flaeche.style.getPropertyValue("--h"));
+  if (img) karte.style.setProperty("--schein", "url(" + JSON.stringify(img.src) + ")");
+  else karte.style.removeProperty("--schein");
+}
+
 // Naechstes Element INNERHALB einer Zeile (Raster, umbrochene Knoepfe): in der
 // Bewegungsachse der geringste Abstand, bevorzugt was quer dazu ueberlappt.
 function naechstes(von, r, kandidaten) {
@@ -1280,6 +1290,7 @@ export function initMedia() {
   document.addEventListener("keydown", gehalten, true);
   document.addEventListener("keydown", ansichtTasten, true);
   el.inhalt.addEventListener("focusin", function (e) {
+    if (e.target.matches(".mt-karte")) schein(e.target);
     var platz = reihenPlatz(e.target);
     var karte = platz && e.target.closest(".mt-weiter, .mt-karte");
     if (karte) reihenKarte[platz.reihe] = karte.dataset.id || karte.querySelector(".mt-karte").dataset.id;

@@ -2941,13 +2941,13 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
   display:grid;grid-auto-flow:column;grid-auto-columns:clamp(118px,13vw,185px);gap:.8rem;
   overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;
   /* Wer seitlich rollt, schneidet auch oben und unten ab: Luft fuer die
-     vergroesserte Karte und ihren Schatten, per margin wieder ausgeglichen */
-  padding:2rem var(--mt-rand) 2rem;margin:-1rem 0 -1.4rem;scroll-padding-inline:var(--mt-rand);
+     vergroesserte Karte und ihren Schein, per margin wieder ausgeglichen */
+  padding:3rem var(--mt-rand) 3rem;margin:-2rem 0 -2.4rem;scroll-padding-inline:var(--mt-rand);
 }
 .mt-schiene::-webkit-scrollbar{display:none}
 .mt-schiene:has(> .mt-weiter){grid-auto-columns:clamp(230px,23vw,330px)}
 .mt-pfeil{
-  position:absolute;top:0;bottom:2.6rem;z-index:4;width:var(--mt-rand);min-width:2.4rem;border:0;
+  position:absolute;top:1rem;bottom:3rem;z-index:4;width:var(--mt-rand);min-width:2.4rem;border:0;
   color:#fff;opacity:0;transition:opacity .2s;
 }
 .mt-pfeil-l{left:0;background:linear-gradient(90deg,rgba(15,23,30,.95),rgba(15,23,30,0))}
@@ -3147,8 +3147,23 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
 .ansicht-media .mt-karte{transition:transform .22s cubic-bezier(.2,.7,.3,1),opacity .22s ease}
 .ansicht-media .mt-karte:focus-visible{outline:none;transform:scale(1.07);z-index:2}
 .mt-weiter:focus-within{z-index:2}
+/* Der Schein: das Bild der Karte leuchtet weich hinter ihr hervor und atmet
+   langsam. Bewegt wird nur opacity — das Weichzeichnen faellt einmal an, auch
+   der Pi schafft das. --schein und --h setzt media.js beim Auswaehlen. */
+.ansicht-media .mt-karte:focus-visible::before{
+  content:"";position:absolute;z-index:-1;inset:-5px;aspect-ratio:2/3;border-radius:16px;
+  /* heller Schleier darueber: sonst leuchtete ein dunkles Poster gar nicht */
+  background:linear-gradient(rgba(214,228,240,.26),rgba(214,228,240,.26)),
+    var(--schein,linear-gradient(160deg,hsl(var(--h) 52% 62%),hsl(calc(var(--h) + 25) 48% 48%))) center/cover;
+  filter:blur(20px) saturate(1.25) brightness(1.15);will-change:opacity;
+  animation:mt-schein-an .35s ease-out both,mt-schein 4.5s ease-in-out .35s infinite alternate;
+}
+.ansicht-media .mt-karte-breit:focus-visible::before{aspect-ratio:16/9}
+@keyframes mt-schein-an{from{opacity:0}to{opacity:.9}}
+@keyframes mt-schein{from{opacity:.9}to{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.ansicht-media .mt-karte:focus-visible::before{animation:none;opacity:.8}}
 .ansicht-media .mt-karte:focus-visible .mt-bild{
-  box-shadow:0 0 0 1px rgba(255,255,255,.55),0 12px 28px rgba(0,0,0,.6);
+  box-shadow:0 0 0 1px rgba(255,255,255,.4);
 }
 .ansicht-media .mt-karte:focus-visible .mt-karte-info{position:relative}
 .ansicht-media .mt-karte:focus-visible .mt-karte-unter{color:#fff}
