@@ -559,6 +559,8 @@
   "chat.set.notifyOpen": "Eine Mitteilung des Systems, solange Relay im Hintergrund offen ist.",
   "chat.set.preview": "Text in Benachrichtigungen zeigen",
   "chat.set.previewHint": "Aus: nur wer geschrieben hat, nicht was.",
+  "chat.set.pattern": "Hintergrundmuster",
+  "chat.set.patternHint": "Dezente Linien hinter den Nachrichten, passend zu Hell oder Dunkel. Gilt für dieses Gerät.",
   "chat.security": "Sicherheit",
   "chat.securityHint": "Deine Nachrichten werden in deinem Browser verschlüsselt. Dein Schlüssel liegt auf dem Server nur mit deinem Relay-Passwort verpackt – ohne das Passwort kann niemand ihn öffnen.",
   "chat.keepDays": {

@@ -83,6 +83,11 @@ class Store(context: Context) {
         get() = prefs.getBoolean("preview", true)
         set(v) = prefs.edit().putBoolean("preview", v).apply()
 
+    /** Dezentes Muster hinter dem Gespraech. */
+    var pattern: Boolean
+        get() = prefs.getBoolean("pattern", false)
+        set(v) = prefs.edit().putBoolean("pattern", v).apply()
+
     /** Das FCM-Token, das circle zuletzt bekommen hat. */
     var fcmToken: String?
         get() = prefs.getString("fcmToken", null)

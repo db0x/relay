@@ -20,6 +20,7 @@
     <string name="settings_notifications_system">Systemeinstellungen öffnen</string>
     <string name="settings_noPush">Dieser Relay-Server schickt keine Push-Nachrichten an die App. Benachrichtigungen gibt es nur, solange die App offen ist.</string>
     <string name="settings_noPermission">Benachrichtigungen sind für die App ausgeschaltet.</string>
+    <string name="settings_appearance">Darstellung</string>
     <string name="settings_account">Konto</string>
     <string name="settings_server">Angemeldet bei %1$s als %2$s</string>
     <string name="settings_version">App-Version %1$s</string>

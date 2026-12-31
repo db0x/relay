@@ -238,6 +238,8 @@
     <string name="chat_set_notifyOpen">Системне сповіщення, поки Relay відкрито у фоні.</string>
     <string name="chat_set_preview">Показувати текст у сповіщеннях</string>
     <string name="chat_set_previewHint">Вимкнено: лише хто написав, але не що.</string>
+    <string name="chat_set_pattern">Візерунок на тлі</string>
+    <string name="chat_set_patternHint">Ледь помітні лінії за повідомленнями, у світлих або темних тонах. Діє на цьому пристрої.</string>
     <string name="chat_security">Безпека</string>
     <string name="chat_securityHint">Твої повідомлення шифруються у твоєму браузері. Твій ключ зберігається на сервері лише запакованим твоїм паролем Relay – без пароля ніхто не зможе його відкрити.</string>
     <plurals name="chat_keepDays">

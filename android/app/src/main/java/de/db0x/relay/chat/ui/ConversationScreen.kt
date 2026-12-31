@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -62,8 +64,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,6 +94,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -273,12 +278,16 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
+        // Das Muster reicht bis zum Bildschirmrand und bleibt stehen, wenn die Tastatur kommt
+        val dir = LocalLayoutDirection.current
+        Column(Modifier.padding(top = pad.calculateTopPadding()).then(if (repo.store.pattern) Modifier.chatPattern() else Modifier)
+            .padding(start = pad.calculateStartPadding(dir), end = pad.calculateEndPadding(dir), bottom = pad.calculateBottomPadding())
+            .consumeWindowInsets(pad).imePadding().fillMaxSize()) {
             if (!state.connected) ConnectionBanner()
             if (withoutKey.isNotEmpty()) {
                 val names = withoutKey.joinToString(", ") { nameOf(context, state, it) }
                 Text(if (withoutKey.size == 1) context.getString(R.string.chat_noKeyOne, names) else context.getString(R.string.chat_noKeyMany, names),
-                    Modifier.fillMaxWidth().background(Color(0x33F59E0B)).padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).background(Color(0x33F59E0B)).padding(12.dp), style = MaterialTheme.typography.bodySmall)
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, reverseLayout = true,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
@@ -289,7 +298,7 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
                         Item.Start -> Centered {
                             Text("🔒 " + stringResource(R.string.chat_e2eStart), Modifier.clip(RoundedCornerShape(8.dp))
-                                .background(Color(0x22F59E0B)).padding(10.dp), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                                .background(MaterialTheme.colorScheme.surface).background(Color(0x22F59E0B)).padding(10.dp), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                         }
                         Item.Older -> Centered { Text(stringResource(R.string.chat_loadingOlder), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -307,6 +316,8 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                     input = it.take(state.textMax)
                     if (it.isNotBlank()) repo.typing(id)
                 }, Modifier.weight(1f).focusRequester(focus), enabled = !state.locked, maxLines = 6, shape = RoundedCornerShape(22.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface),
                     placeholder = { Text(stringResource(if (state.locked) R.string.chat_inputLocked else R.string.chat_input)) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     leadingIcon = if (state.fileMaxMb > 0 && !state.locked) ({
@@ -336,7 +347,8 @@ fun ConversationScreen(state: ChatState, id: String, go: (Screen) -> Unit, back:
                     val text = input.trim()
                     if (text.isNotEmpty()) { repo.sendText(id, text, quoting); input = "" }
                     quoting = null
-                }, Modifier.size(52.dp), enabled = !state.locked && input.isNotBlank()) {
+                }, Modifier.size(52.dp), enabled = !state.locked && input.isNotBlank(),
+                    colors = IconButtonDefaults.filledIconButtonColors(disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_send))
                 }
             }

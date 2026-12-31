@@ -322,6 +322,10 @@ is the identity. circle has no accounts, login or account tool of its own.
 - **Notifications** come by Web Push through Relay's service worker
   (`BASE/sw.js`, push only: no cache, no request interception). A tap opens
   Relay with that chat. circle's own page under `/circle/` is on its way out.
+- **Optional background pattern** behind the conversation: a switch in the chat
+  settings, off by default and remembered per device (browser and Android app).
+  `public/img/chat-muster.svg` is only the stencil, the colour comes from the
+  light or dark theme (`.chat-muster` in `css/index.css`, `chatPattern()` in the app).
 - **Accounts come from Relay.** Every Relay user is in the chat and has a
   **handle** (6 characters, `users.handle`). On the wire only handles appear,
   never login names. Names and avatars come from Relay too; locking or deleting

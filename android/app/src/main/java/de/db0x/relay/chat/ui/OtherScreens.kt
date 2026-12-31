@@ -212,6 +212,7 @@ fun SettingsScreen(state: ChatState, back: () -> Unit, signedOut: () -> Unit) {
     val repo = remember { RelayApp.repo(context) }
     val scope = rememberCoroutineScope()
     var preview by remember { mutableStateOf(repo.store.preview) }
+    var pattern by remember { mutableStateOf(repo.store.pattern) }
     var askOut by remember { mutableStateOf(false) }
     val me = state.me
     val status = when { me?.dnd == true -> "dnd"; me?.away == true -> "away"; else -> "online" }
@@ -257,6 +258,16 @@ fun SettingsScreen(state: ChatState, back: () -> Unit, signedOut: () -> Unit) {
             TextButton({
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             }) { Text(stringResource(R.string.settings_notifications_system)) }
+
+            Label(stringResource(R.string.settings_appearance))
+            Row(Modifier.fillMaxWidth().clickable { pattern = !pattern; repo.store.pattern = pattern }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.chat_set_pattern))
+                    Text(stringResource(R.string.chat_set_patternHint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(pattern, { pattern = it; repo.store.pattern = it })
+            }
 
             Label(stringResource(R.string.chat_security))
             Text(stringResource(R.string.app_securityHint), style = MaterialTheme.typography.bodySmall)

@@ -15,7 +15,7 @@ import { loadKey, unwrapKey, setupKey, dropKey, storeKey } from "./crypto.js";
 import { initListe } from "./liste.js";
 import { initGespraech, zeigeChat, schliesseChat, markRead } from "./gespraech.js";
 import { initDialoge, neuerChat, chatInfo, einstellungen, dialogAuffrischen, dialogSchliessen } from "./dialoge.js";
-import { angekommen, zaehlerMalen, initWorker, pushAbgleichen, beimAntippen } from "./hinweise.js";
+import { angekommen, zaehlerMalen, initWorker, pushAbgleichen, beimAntippen, musterAnwenden } from "./hinweise.js";
 import { initAblage } from "./ablage.js";
 import { vergiss } from "./dateien.js";
 import { t } from "../core/i18n.js";
@@ -39,6 +39,7 @@ export function initChat(config) {
   initAnwesenheit(net);
   beimAntippen(oeffneChatFenster);
   initWorker();
+  musterAnwenden();
 
   $("#chat-new").addEventListener("click", neuerChat);
   // Chat-Einstellungen: Eintrag im Profilmenue (js/core/status.js)

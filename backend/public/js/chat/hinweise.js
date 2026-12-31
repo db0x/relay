@@ -13,7 +13,7 @@ import { versteckt } from "./bausteine.js";
 import { t, LANG } from "../core/i18n.js";
 
 const PREFS_KEY = "relay-chat-prefs";
-const defaults = { sound: true, notify: false, preview: true };
+const defaults = { sound: true, notify: false, preview: true, muster: false };
 
 export function prefs() {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") }; }
@@ -24,6 +24,11 @@ export function setPref(name, value) {
   const p = { ...prefs(), [name]: value };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* privates Fenster */ }
   return p;
+}
+
+/** Dezentes Muster hinter dem Gespraech (index.css, .chat-muster) — nach Wunsch dieses Geraets. */
+export function musterAnwenden() {
+  document.getElementById("chat")?.classList.toggle("chat-muster", prefs().muster);
 }
 
 export const canNotify = () => "Notification" in globalThis;

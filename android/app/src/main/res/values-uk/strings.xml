@@ -19,6 +19,7 @@
     <string name="settings_notifications_system">Відкрити налаштування системи</string>
     <string name="settings_noPush">Цей сервер Relay не надсилає push-повідомлень застосунку. Сповіщення приходять, лише поки застосунок відкритий.</string>
     <string name="settings_noPermission">Сповіщення для застосунку вимкнено.</string>
+    <string name="settings_appearance">Вигляд</string>
     <string name="settings_account">Обліковий запис</string>
     <string name="settings_server">Вхід на %1$s як %2$s</string>
     <string name="settings_version">Версія застосунку %1$s</string>

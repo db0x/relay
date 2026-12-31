@@ -19,6 +19,7 @@
     <string name="settings_notifications_system">Open system settings</string>
     <string name="settings_noPush">This Relay server does not send push messages to the app. You only get notifications while the app is open.</string>
     <string name="settings_noPermission">Notifications are turned off for the app.</string>
+    <string name="settings_appearance">Appearance</string>
     <string name="settings_account">Account</string>
     <string name="settings_server">Signed in at %1$s as %2$s</string>
     <string name="settings_version">App version %1$s</string>

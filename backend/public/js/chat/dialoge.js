@@ -5,7 +5,7 @@
 import { state, net, on, member, nameOf, chatTitle, partnerOf } from "./zustand.js";
 import { h, avatar, statusText, hinweis } from "./bausteine.js";
 import { safetyCode } from "./crypto.js";
-import { prefs, setPref, askPermission, canNotify, canPush, pushAbgleichen } from "./hinweise.js";
+import { prefs, setPref, askPermission, canNotify, canPush, pushAbgleichen, musterAnwenden } from "./hinweise.js";
 import { openDlg } from "../core/dialogs.js";
 import { frage } from "../core/confirm.js";
 import { t } from "../core/i18n.js";
@@ -194,6 +194,7 @@ function einstellungenInhalt() {
       }
       setPref(name, box.checked);
       if (name === "notify" || name === "preview") pushAbgleichen();
+      if (name === "muster") musterAnwenden();
     };
     return h("div.chat-setting",
       h("label.switch-label", box, h("span.switch-ui", { "aria-hidden": "true" }), h("span.switch-text", label)),
@@ -206,7 +207,8 @@ function einstellungenInhalt() {
       canNotify() ? schalter("notify", t("chat.set.notify"),
         canPush() ? t("chat.set.notifyPush") : t("chat.set.notifyOpen"),
         askPermission) : null,
-      schalter("preview", t("chat.set.preview"), t("chat.set.previewHint"))),
+      schalter("preview", t("chat.set.preview"), t("chat.set.previewHint")),
+      schalter("muster", t("chat.set.pattern"), t("chat.set.patternHint"))),
     h("section.chat-dlg-block", h("h3", t("chat.security")),
       h("p.muted", t("chat.securityHint")),
       h("p.muted", tage ? t("chat.keepDays", { n: tage }) : t("chat.keepForever")),

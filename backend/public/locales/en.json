@@ -562,6 +562,8 @@
   "chat.set.notifyOpen": "A system notification while Relay is open in the background.",
   "chat.set.preview": "Show text in notifications",
   "chat.set.previewHint": "Off: only who wrote, not what.",
+  "chat.set.pattern": "Background pattern",
+  "chat.set.patternHint": "Subtle lines behind the messages, matching light or dark mode. Applies to this device.",
   "chat.security": "Security",
   "chat.securityHint": "Your messages are encrypted in your browser. Your key is stored on the server only wrapped with your Relay password – without the password nobody can open it.",
   "chat.keepDays": {

@@ -22,7 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -71,6 +74,12 @@ fun RelayTheme(content: @Composable () -> Unit) {
     )
     MaterialTheme(colorScheme = scheme, content = content)
 }
+
+/** Dezentes Linienmuster als Hintergrund: das Bild ist nur die Schablone, die Farbe kommt aus dem Theme. */
+@Composable
+fun Modifier.chatPattern(): Modifier = clipToBounds().paint(painterResource(R.drawable.chat_pattern), sizeToIntrinsics = false,
+    alignment = Alignment.TopCenter, contentScale = ContentScale.Crop, alpha = if (isSystemInDarkTheme()) .11f else .08f,
+    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary))
 
 /** Farbton aus dem Handle — dieselbe Formel wie hueOf() im Browser. */
 fun hueOf(handle: String): Float {

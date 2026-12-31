@@ -216,6 +216,8 @@
     <string name="chat_set_notifyOpen">A system notification while Relay is open in the background.</string>
     <string name="chat_set_preview">Show text in notifications</string>
     <string name="chat_set_previewHint">Off: only who wrote, not what.</string>
+    <string name="chat_set_pattern">Background pattern</string>
+    <string name="chat_set_patternHint">Subtle lines behind the messages, matching light or dark mode. Applies to this device.</string>
     <string name="chat_security">Security</string>
     <string name="chat_securityHint">Your messages are encrypted in your browser. Your key is stored on the server only wrapped with your Relay password – without the password nobody can open it.</string>
     <plurals name="chat_keepDays">
