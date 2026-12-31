@@ -329,6 +329,58 @@ test.describe("Media-Ansicht", () => {
     await expect(page.locator("#media .mt-hero")).toBeVisible();
   });
 
+  test("Fernbedienung: Zeilen merken sich ihre Karte, gehaltenes OK wirkt nur einmal", async ({ page }) => {
+    const ordner = uniqueName("Zeilen");
+    await neuerOrdner(page, ordner);
+    await hinein(page, ordner);
+    for (const n of ["Film A", "Film B", "Film C"]) await uploadFile(page, `${n}.mp4`, "v");
+    await page.goto("/");
+    await waitAppReady(page);
+    await markiere(page, ordner, "filme");
+    await zeigeAnsicht(page, "media");
+    await expect(page.locator("#media .mt-hero")).toBeVisible();
+    await page.evaluate(() => document.activeElement.blur());
+
+    const play = page.locator("#media .mt-hero-folie.aktiv .mt-knopf-play");
+    const reihe = (n) => page.locator("#mt-inhalt .mt-schiene").nth(n).locator(".mt-karte");
+    // das erste OK waehlt nur aus, es loest nichts aus
+    await page.keyboard.press("Enter");
+    await expect(play).toBeFocused();
+    await expect(page.locator("#mt-player")).toBeHidden();
+
+    // Reihe 1, dritte Karte -> Reihe 2 beginnt vorn -> zurueck auf die dritte
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(reihe(0).nth(2)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(reihe(1).nth(0)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(reihe(0).nth(2)).toBeFocused();
+    // hoch: Titelbild, dann Kopf, dort ist Schluss
+    await page.keyboard.press("ArrowUp");
+    await expect(play).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    const start = page.locator('#media .mt-tab[data-mt-tab="start"]');
+    await expect(start).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(start).toBeFocused();
+
+    // OK halten (keydown wiederholt sich) oeffnet das Detail, startet aber nicht
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(reihe(0).nth(2)).toBeFocused();
+    for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(page.locator("#media .mt-detail-kopf .mt-knopf-play")).toBeFocused();
+    await expect(page.locator("#mt-player")).toBeHidden();
+    // Zurueck: Karte, dann Anfang der Startseite
+    await page.keyboard.press("Backspace");
+    await expect(reihe(0).nth(2)).toBeFocused();
+    await page.keyboard.press("Backspace");
+    await expect(play).toBeFocused();
+  });
+
   test("Player per Taste: eigene Anzeige statt Browser-Leiste, Zurueck schliesst", async ({ page }) => {
     const ordner = uniqueName("Play");
     await neuerOrdner(page, ordner);

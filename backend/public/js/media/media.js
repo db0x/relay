@@ -188,10 +188,14 @@ function weiterKarte(w) {
 }
 
 // --- Reihen -----------------------------------------------------------------
+// Rollstand und zuletzt gewaehlte Karte je Reihe (Schluessel: ihr Titel). Beides
+// ueberlebt das Neuzeichnen: man kommt dorthin zurueck, wo man stand.
+var reihenRolle = {}, reihenKarte = {};
+
 function reihe(titel, karten, alle) {
   karten = karten.filter(Boolean);
   if (!karten.length) return null;
-  var schiene = h("div", { class: "mt-schiene" }, karten);
+  var schiene = h("div", { class: "mt-schiene", "data-reihe": titel }, karten);
   function rolle(richtung) {
     schiene.scrollBy({ left: richtung * schiene.clientWidth * 0.85, behavior: "smooth" });
   }
@@ -203,7 +207,10 @@ function reihe(titel, karten, alle) {
     zurueck.hidden = schiene.scrollLeft < 8;
     vor.hidden = schiene.scrollLeft + schiene.clientWidth > schiene.scrollWidth - 8;
   }
-  schiene.addEventListener("scroll", pfeile, { passive: true });
+  schiene.addEventListener("scroll", function () {
+    pfeile();
+    if (schiene.isConnected) reihenRolle[titel] = schiene.scrollLeft;
+  }, { passive: true });
   requestAnimationFrame(pfeile);
   return h("section", { class: "mt-reihe" }, [
     h("div", { class: "mt-reihe-kopf" }, [
@@ -452,6 +459,7 @@ function male(ohneFokus) {
   var vorher = document.activeElement;
   var warDrin = vorher && el.inhalt.contains(vorher);
   var navKey = warDrin ? navSchluessel(vorher) : null;
+  var platz = warDrin ? reihenPlatz(vorher) : null;
   var teile;
   var nichts = !daten.filme.length && !daten.serien.length;
   if (zustand.detail) {
@@ -471,6 +479,9 @@ function male(ohneFokus) {
     teile = startSeite();
   }
   el.inhalt.replaceChildren.apply(el.inhalt, teile.filter(Boolean));
+  el.inhalt.querySelectorAll(".mt-schiene").forEach(function (s) {
+    if (reihenRolle[s.dataset.reihe]) s.scrollLeft = reihenRolle[s.dataset.reihe];
+  });
   el.inhalt.classList.toggle("mt-mit-detail", !!zustand.detail);
   document.querySelectorAll("#media .mt-tab").forEach(function (tab) {
     var an = !zustand.detail && !zustand.suche && tab.dataset.mtTab === zustand.bereich;
@@ -478,7 +489,7 @@ function male(ohneFokus) {
   });
   ordnerMalen();
   if (warDrin && !ohneFokus) {
-    fokus(findeNav(navKey) || startElement());
+    fokus(anPlatz(platz, navKey) || findeNav(navKey) || startElement());
   }
   document.dispatchEvent(new CustomEvent("relay:media"));
 }
@@ -828,6 +839,7 @@ function spiele(id, ab) {
   // wohin nach dem Schliessen? (die Ansicht wird dann neu gezeichnet)
   if (!spielt) vorPlayer = navSchluessel(document.activeElement);
   clearInterval(naechsteTakt);
+  sprungVerwerfen();
   el.naechste.hidden = true;
   el.fehler.hidden = true;
   spielt = tr;
@@ -854,15 +866,18 @@ function schliessePlayer() {
   if (!spielt) return;
   standMelden(true);
   clearInterval(naechsteTakt);
+  sprungVerwerfen();
   if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
   el.video.pause();
   el.video.removeAttribute("src");
   el.video.load();
   el.player.hidden = true;
   document.body.classList.remove("mt-spielt");
+  // Aus einer Karte oder Folge gestartet: zur zuletzt gesehenen (nach
+  // "naechste Folge" ist das eine andere), sonst zurueck auf "Abspielen"
+  var key = vorPlayer === "play" ? vorPlayer : spielt.id;
   spielt = null;
   // Weiterschauen neu ordnen: der gerade gesehene Titel kommt nach vorn
-  var key = vorPlayer;
   lade(true).then(function () { fokus(findeNav(key) || startElement()); });
 }
 
@@ -885,19 +900,29 @@ function amEnde() {
 // Ziel: alles mit Pfeilen, OK und Zurueck bedienbar — eine TV-Fernbedienung
 // (HDMI-CEC) liefert genau diese Tasten, dazu Mediatasten. Keine Maus noetig.
 //
-//   Pfeile   raeumlich zum naechsten Bedienelement in der Richtung (Kopf,
-//            Titelbild, Karten, Staffeln, Folgen, offene Menues)
+//   Pfeile   hoch/runter von Zeile zu Zeile (ZEILEN: Kopf, Titelbild, Reihen,
+//            Staffeln, Folgen ...), links/rechts innerhalb der Zeile. Jede Reihe
+//            merkt sich ihre Karte. Am Rand des Titelbilds blaettern links/rechts.
 //   OK       = Enter, loest den Knopf aus (Browser-Standard)
+//   gehalten Pfeile laufen weiter; OK und Zurueck wirken nur einmal
 //   Zurueck  Escape, Backspace (ausser beim Tippen), BrowserBack/GoBack:
-//            Player -> Menue -> Detail -> Suche -> Startseite
+//            Player -> Menue -> Detail -> Suche -> Startseite -> deren Anfang
 //   Player   OK/Leertaste/Play-Pause, links/rechts 10 s, Spultasten 30 s,
 //            hoch/runter zeigt die Anzeige, Stopp schliesst, "Weiter" = naechste Folge
 // Zuletzt per Taste bedient? Dann startet der Player gleich mit der eigenen
 // Anzeige statt der Maus-Leiste des Browsers.
 var perTaste = false;
-document.addEventListener("keydown", function () { perTaste = true; }, true);
-document.addEventListener("pointerdown", function () { perTaste = false; }, true);
-document.addEventListener("mousemove", function () { perTaste = false; }, { capture: true, passive: true });
+function setzePerTaste(an) {
+  if (perTaste === an) return;
+  perTaste = an;
+  document.body.classList.toggle("mt-fern", an);   // Mauszeiger weg (index.css)
+}
+// Rollt der Inhalt unter dem ruhenden Zeiger, meldet Chrome ein mousemove ohne
+// Bewegung — das ist keine Maus-Bedienung
+function mausRuht(e) { return e.type === "mousemove" && !e.movementX && !e.movementY; }
+document.addEventListener("keydown", function () { setzePerTaste(true); }, true);
+document.addEventListener("pointerdown", function () { setzePerTaste(false); }, true);
+document.addEventListener("mousemove", function (e) { if (!mausRuht(e)) setzePerTaste(false); }, { capture: true, passive: true });
 
 var RICHTUNG = { ArrowLeft: "l", ArrowRight: "r", ArrowUp: "o", ArrowDown: "u" };
 var ZURUECK = ["Escape", "Backspace", "BrowserBack", "GoBack"];
@@ -914,10 +939,11 @@ function navSchluessel(e) {
   return e.dataset.nav || e.dataset.id || null;
 }
 
-function fokus(e, wie) {
+// sofort: ohne weiches Rollen — bei gehaltener Taste kaeme es nicht hinterher
+function fokus(e, wie, sofort) {
   if (!e) return;
   e.focus({ preventScroll: true });
-  e.scrollIntoView({ block: wie || "nearest", inline: "nearest", behavior: "smooth" });
+  e.scrollIntoView({ block: wie || "nearest", inline: "nearest", behavior: sofort ? "auto" : "smooth" });
 }
 
 // Womit faengt man an? Abspielen im Titelbild/Detail, sonst die erste Karte
@@ -933,46 +959,116 @@ function sichtbar(e) {
   return e.getClientRects().length > 0;
 }
 
-// Alle Ziele: Kopf der Ansicht, Inhalt, offenes Menue
-function ziele() {
-  var sec = document.getElementById("media");
-  return Array.prototype.filter.call(
-    sec.querySelectorAll(".mt-kopf button, .mt-kopf input, #mt-inhalt button, .menu-panel:not([hidden]) button"),
-    sichtbar);
+// Die Zeilen der Ansicht, in der Reihenfolge des Dokuments. Hoch/runter geht
+// immer zur Nachbarzeile — nicht nach Pixeln: waehrend des weichen Rollens und
+// unter dem klebenden Kopf stimmen die Abstaende nicht. "Alle anzeigen" ist
+// keine Zeile: es fuehrt dorthin, wohin auch die Bereiche im Kopf fuehren.
+var ZEILEN = ".mt-kopf, .mt-hero-folie.aktiv .mt-hero-knoepfe, .mt-detail-kopf .mt-hero-knoepfe, .mt-zurueck, "
+  + ".mt-schiene, .mt-sort, .mt-raster, .mt-staffeln, .mt-folgen, .mt-wahl-suche, .mt-leer";
+
+function liste(wurzel, q) { return Array.prototype.filter.call(wurzel.querySelectorAll(q), sichtbar); }
+
+function elemente(zeile) {
+  if (zeile.matches("button")) return sichtbar(zeile) ? [zeile] : [];
+  return liste(zeile, "button, input").filter(function (e) { return !e.closest(".menu-panel"); });
 }
 
-// Naechstes Ziel in Richtung r ausgehend von Rechteck a. Bevorzugt wird, was
-// in der Bewegungsachse ueberlappt (gleiche Zeile/Spalte), dann der Abstand.
+// Womit betritt man eine Zeile?
+function einstieg(zeile) {
+  if (zeile.matches(".mt-schiene")) return karteIn(zeile, reihenKarte[zeile.dataset.reihe]) || zeile.querySelector(".mt-karte");
+  if (zeile.matches(".mt-kopf")) {
+    return zeile.querySelector(".mt-tab[aria-current]")
+      || zeile.querySelector('.mt-tab[data-mt-tab="' + zustand.bereich + '"]');
+  }
+  return zeile.querySelector('[aria-selected="true"], [aria-pressed="true"].mt-chip, .mt-folge-weiter') || elemente(zeile)[0];
+}
+
+function karteIn(schiene, id) {
+  return id ? schiene.querySelector('.mt-karte[data-id="' + CSS.escape(id) + '"]') : null;
+}
+
+// Wo in welcher Reihe steht e? Nach dem Neuzeichnen fuehrt anPlatz dorthin
+// zurueck — ist die Karte weg ("Entfernen"), auf die, die nachgerueckt ist.
+function reihenPlatz(e) {
+  var schiene = e.closest(".mt-schiene");
+  if (!schiene) return null;
+  return {
+    reihe: schiene.dataset.reihe,
+    nr: Array.prototype.findIndex.call(schiene.children, function (k) { return k.contains(e); }),
+  };
+}
+function anPlatz(platz, id) {
+  var schiene = platz && el.inhalt.querySelector('.mt-schiene[data-reihe="' + CSS.escape(platz.reihe) + '"]');
+  if (!schiene) return null;
+  var karten = schiene.querySelectorAll(".mt-karte");
+  return karteIn(schiene, id) || karten[Math.min(platz.nr, karten.length - 1)] || null;
+}
+
+// Naechstes Element INNERHALB einer Zeile (Raster, umbrochene Knoepfe): in der
+// Bewegungsachse der geringste Abstand, bevorzugt was quer dazu ueberlappt.
 function naechstes(von, r, kandidaten) {
   var a = von.getBoundingClientRect();
   var beste = null, wert = Infinity;
+  var quer = r === "o" || r === "u";
   kandidaten.forEach(function (k) {
     if (k === von) return;
     var b = k.getBoundingClientRect();
-    var haupt, quer, ueberlappt;
-    if (r === "r" || r === "l") {
-      var bx = b.left + b.width / 2, ax = a.left + a.width / 2;
-      if (r === "r" ? bx <= ax + 2 : bx >= ax - 2) return;
-      haupt = r === "r" ? b.left - a.right : a.left - b.right;
-      // waagerecht nur innerhalb derselben Zeile — nie schraeg in den Kopf
-      // oder in eine andere Reihe springen
-      ueberlappt = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) * 0.3;
-      if (!ueberlappt) return;
-      quer = Math.abs((b.top + b.height / 2) - (a.top + a.height / 2));
-    } else {
-      if (r === "u" ? (b.top + b.height / 2) <= (a.top + a.height / 2) + 2 : (b.top + b.height / 2) >= (a.top + a.height / 2) - 2) return;
-      haupt = r === "u" ? b.top - a.bottom : a.top - b.bottom;
-      ueberlappt = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0;
-      // Abstand zur LINKEN Kante zaehlt: aus dem Titelbild nach unten landet
-      // man so auf der ersten Karte der Reihe, nicht irgendwo in der Mitte
-      quer = Math.abs(b.left - a.left);
-      // Karten ausserhalb des sichtbaren Teils einer Reihe sind schlechtere Ziele
-      if (b.right < 0 || b.left > window.innerWidth) quer += window.innerWidth;
-    }
-    var w = Math.max(0, haupt) + quer * (ueberlappt ? 0.5 : 2.5) + (ueberlappt ? 0 : 400);
+    var weg = r === "r" ? b.left - a.right : r === "l" ? a.left - b.right : r === "u" ? b.top - a.bottom : a.top - b.bottom;
+    // die gewaehlte Karte ist vergroessert und ragt etwas ueber die Nachbarn
+    if (weg < -0.5 * (quer ? Math.min(a.height, b.height) : Math.min(a.width, b.width))) return;
+    var ueberlappt = quer ? Math.min(a.right, b.right) - Math.max(a.left, b.left)
+      : Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (!quer && ueberlappt <= 0) return;    // seitlich nie in eine andere Zeile
+    var versatz = quer ? Math.abs((b.left + b.right) - (a.left + a.right)) / 2 : 0;
+    // erst die naechste Zeile, darin die naechste Spalte
+    var w = Math.max(0, weg) * (quer ? 10 : 1) + versatz;
     if (w < wert) { wert = w; beste = k; }
   });
   return beste;
+}
+
+// Am Rand der Knoepfe im Titelbild: zur Nachbarfolie
+function heroBlaettern(schritt) {
+  var punkte = Array.prototype.slice.call(el.inhalt.querySelectorAll(".mt-hero-punkt"));
+  if (!punkte.length) return null;
+  var i = punkte.findIndex(function (p) { return p.getAttribute("aria-current") === "true"; });
+  punkte[(i + schritt + punkte.length) % punkte.length].click();
+  return startElement();
+}
+
+// Wohin fuehrt Richtung r von diesem Element aus? null = stehen bleiben
+function zielVon(von, r, gehalten) {
+  var schritt = r === "r" || r === "u" ? 1 : -1;
+  var senkrecht = r === "o" || r === "u";
+  var panel = document.querySelector("#media .menu-panel:not([hidden])");
+  if (panel) {
+    var knopf = panel.parentElement.querySelector(".menu-btn");
+    var punkte = liste(panel, "button");
+    if (panel.contains(von)) return senkrecht ? punkte[punkte.indexOf(von) + schritt] || (r === "o" ? knopf : null) : null;
+    if (von === knopf && r === "u") return punkte[0] || null;
+    closeMenus();
+  }
+  var zeile = von.closest(ZEILEN);
+  if (!zeile) return startElement();
+  if (zeile.matches(".mt-schiene")) {
+    // Weiterschauen: unter der Karte sitzen "Details" und "Entfernen"
+    var aktionen = von.closest(".mt-weiter-aktionen");
+    if (!senkrecht) {
+      var reiheVon = liste(aktionen || zeile, aktionen ? "button" : ".mt-karte");
+      return reiheVon[reiheVon.indexOf(von) + schritt] || null;
+    }
+    if (aktionen && r === "o") return aktionen.parentElement.querySelector(".mt-karte");
+    if (!aktionen && r === "u" && von.parentElement.matches(".mt-weiter")) return von.parentElement.querySelector(".mt-mini");
+  } else {
+    var drin = naechstes(von, r, elemente(zeile));
+    if (drin) return drin;
+    if (!senkrecht) return zeile.closest(".mt-hero") && !gehalten ? heroBlaettern(schritt) : null;
+  }
+  var zeilen = Array.prototype.filter.call(document.querySelectorAll("#media :is(" + ZEILEN + ")"), function (z) {
+    return z === zeile || elemente(z).length > 0;
+  });
+  var nach = zeilen[zeilen.indexOf(zeile) + schritt];
+  return nach ? einstieg(nach) : null;
 }
 
 function zurueck() {
@@ -989,54 +1085,65 @@ function zurueck() {
     el.suche.value = ""; zustand.suche = ""; male(); fokus(startElement()); return true;
   }
   if (zustand.bereich !== "start") { wechsle("start"); fokus(startElement()); return true; }
-  return false;
+  // schon auf der Startseite: an ihren Anfang
+  var anfang = startElement();
+  if (!anfang || anfang === document.activeElement) return false;
+  fokus(anfang);
+  rollbereich().scrollTo({ top: 0, behavior: "smooth" });
+  return true;
+}
+
+function tipptIn(e) { return !!e && (e.tagName === "INPUT" || e.tagName === "TEXTAREA"); }
+
+// Gehaltenes OK/Zurueck wirkt nur einmal: sonst oeffnet ein etwas laengerer
+// Druck das Detail und startet dort gleich den Film, weil "Abspielen" den
+// Fokus bekommt. Gilt auch fuer Player und Seitenmenue.
+function gehalten(e) {
+  if (!e.repeat || document.body.dataset.ansicht !== "media" || tipptIn(e.target)) return;
+  if (e.key !== "Enter" && e.key !== " " && ZURUECK.indexOf(e.key) === -1) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
 }
 
 function ansichtTasten(e) {
   if (document.body.dataset.ansicht !== "media" || spielt) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
-  if (document.querySelector("#seitenmenue.auf")) return; // liegt davor, hat eigene Tasten
+  // liegt davor, hat eigene Tasten
+  if (document.querySelector("#seitenmenue.auf, dialog[open]")) return;
   var ziel0 = e.target;
-  var tippt = ziel0 && (ziel0.tagName === "INPUT" || ziel0.tagName === "TEXTAREA");
+  var tippt = tipptIn(ziel0);
   if (ZURUECK.indexOf(e.key) !== -1) {
-    if (tippt && e.key === "Backspace") return;
+    // Backspace loescht; erst im leeren Feld (und neu gedrueckt) geht es zurueck
+    if (tippt && e.key === "Backspace" && (ziel0.value || e.repeat)) return;
     if (document.fullscreenElement) return;
     if (zurueck()) { e.preventDefault(); e.stopPropagation(); }
     return;
   }
   var r = RICHTUNG[e.key];
-  if (!r) {
-    // Felder mit eigener Enter-Bedeutung (TMDB-Suche) behalten sie
-    if (tippt && ziel0.dataset.eigenEnter) return;
-    // OK im Suchfeld: zum ersten Treffer
-    if (tippt && e.key === "Enter") { e.preventDefault(); fokus(el.inhalt.querySelector(".mt-karte")); }
-    return;
-  }
-  // im Suchfeld bewegen links/rechts den Cursor — erst am Rand geht es hinaus
-  if (tippt && r === "r" && ziel0.selectionStart < ziel0.value.length) return;
-  if (tippt && r === "l" && (ziel0.selectionStart > 0 || ziel0.selectionEnd > 0)) return;
+  if (!r && e.key !== "Enter") return;
   var sec = document.getElementById("media");
-  if (!sec.contains(ziel0) || ziel0 === sec) {
+  if (!sec.contains(ziel0) || !ziel0.matches("button, input")) {
     // noch nichts gewaehlt (Fokus auf der Seite): erst einmal ankommen
     e.preventDefault();
     fokus(startElement());
     return;
   }
-  var ziel = naechstes(ziel0, r, ziele());
+  if (!r) {
+    // OK im Suchfeld: zum ersten Treffer. Felder mit eigener Enter-Bedeutung
+    // (TMDB-Suche) behalten sie, Knoepfe loest der Browser aus.
+    if (tippt && !ziel0.dataset.eigenEnter) { e.preventDefault(); fokus(el.inhalt.querySelector(".mt-karte")); }
+    return;
+  }
+  // im Suchfeld bewegen links/rechts den Cursor — erst am Rand geht es hinaus
+  if (tippt && r === "r" && ziel0.selectionStart < ziel0.value.length) return;
+  if (tippt && r === "l" && (ziel0.selectionStart > 0 || ziel0.selectionEnd > 0)) return;
   e.preventDefault();
+  var ziel = zielVon(ziel0, r, e.repeat);
   if (!ziel) return;
-  // In eine Auswahlgruppe (Staffeln, Sortierung, Bereiche) kommt man auf dem
-  // gewaehlten Eintrag an, nicht auf dem geometrisch naechsten
-  var gruppe = ziel.closest(".mt-staffeln, .mt-sort, .mt-tabs");
-  if (gruppe && !gruppe.contains(ziel0)) {
-    ziel = gruppe.querySelector('[aria-selected="true"], [aria-pressed="true"], [aria-current]') || ziel;
-  }
   // senkrecht: die neue Reihe moeglichst mittig; waagerecht: nur nachziehen
-  fokus(ziel, (r === "o" || r === "u") && el.inhalt.contains(ziel) && !ziel.closest(".mt-hero") ? "center" : "nearest");
-  if (ziel.closest(".mt-hero, .mt-kopf")) {
-    var main = rollbereich();
-    if (main && ziel.closest(".mt-hero")) main.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  var oben = ziel.closest(".mt-hero, .mt-detail-kopf, .mt-sort");
+  fokus(ziel, (r === "o" || r === "u") && el.inhalt.contains(ziel) && !oben ? "center" : "nearest", e.repeat);
+  if (oben) rollbereich().scrollTo({ top: 0, behavior: e.repeat ? "auto" : "smooth" });
 }
 
 // --- Player per Taste -------------------------------------------------------
@@ -1056,6 +1163,9 @@ function osdMalen() {
 }
 
 var springZiel = null, springTakt = null;
+// sonst traefe ein noch wartender Sprung das naechste Video
+function sprungVerwerfen() { clearTimeout(springTakt); springZiel = null; }
+
 function springe(sek) {
   var v = el.video;
   if (!v.duration) return;
@@ -1082,6 +1192,11 @@ function playerTasten(e, wach) {
   el.player.classList.add("mt-tasten");
   el.video.controls = false;
   wach();
+  if (naechsteOffen && (k === "MediaPlay" || k === "MediaPlayPause" || k === "MediaTrackNext")) {
+    e.preventDefault(); e.stopPropagation();
+    el.naechsteLos.click();
+    return;
+  }
   if (naechsteOffen && (RICHTUNG[k] || k === "Enter" || k === " ")) {
     if (k === "ArrowLeft" || k === "ArrowRight") {
       e.preventDefault();
@@ -1132,7 +1247,7 @@ export function initMedia() {
     if (e.detail && e.detail.id === "media") {
       // per Taste hereingekommen (Alt+Ziffer, Fernbedienung): gleich etwas waehlen
       lade(!!daten).then(function () {
-        if (perTaste && !sec.contains(document.activeElement)) fokus(startElement());
+        if ((perTaste || "kiosk" in document.documentElement.dataset) && !sec.contains(document.activeElement)) fokus(startElement());
       });
     }
     else { clearInterval(heroTakt); if (spielt) schliessePlayer(); }
@@ -1153,11 +1268,18 @@ export function initMedia() {
   });
 
   // Capture: vor Relays globalen Tasten (Escape schliesst sonst Menues/Dialoge)
+  document.addEventListener("keydown", gehalten, true);
   document.addEventListener("keydown", ansichtTasten, true);
+  el.inhalt.addEventListener("focusin", function (e) {
+    var platz = reihenPlatz(e.target);
+    var karte = platz && e.target.closest(".mt-weiter, .mt-karte");
+    if (karte) reihenKarte[platz.reihe] = karte.dataset.id || karte.querySelector(".mt-karte").dataset.id;
+  });
 
   document.getElementById("mt-player-zu").addEventListener("click", schliessePlayer);
   document.getElementById("mt-naechste-nein").addEventListener("click", function () {
     clearInterval(naechsteTakt); el.naechste.hidden = true;
+    el.player.focus({ preventScroll: true });
   });
   el.naechsteLos.addEventListener("click", function () {
     clearInterval(naechsteTakt);
@@ -1177,7 +1299,8 @@ export function initMedia() {
   }
   // Maus/Touch: die Leiste des Browsers; Tasten: die eigene Anzeige (playerTasten)
   ["mousemove", "touchstart"].forEach(function (n) {
-    el.player.addEventListener(n, function () {
+    el.player.addEventListener(n, function (e) {
+      if (mausRuht(e)) return;
       if (el.player.classList.contains("mt-tasten")) {
         el.player.classList.remove("mt-tasten");
         el.video.controls = true;

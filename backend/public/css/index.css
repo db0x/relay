@@ -3146,6 +3146,12 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
 .ansicht-media .mt-folge:focus-visible{outline:none;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 2px #fff}
 .ansicht-media .mt-knopf-zweit:focus-visible,.ansicht-media .mt-chip:focus-visible{background:rgba(255,255,255,.28)}
 .ansicht-media .mt-knopf-play:focus-visible{background:#fff;box-shadow:0 0 0 6px rgba(255,255,255,.25)}
+/* Zuletzt per Taste bedient (media.js): kein Mauszeiger, und die Karte unter
+   dem ruhenden Zeiger sieht nicht wie eine zweite Auswahl aus */
+body.mt-fern .ansicht-media,body.mt-fern .ansicht-media *{cursor:none}
+body.mt-fern .mt-karte:hover:not(:focus-visible){transform:none}
+body.mt-fern .mt-karte:hover:not(:focus-visible) .mt-bild{box-shadow:0 4px 14px rgba(0,0,0,.35)}
+body.mt-fern .mt-karte:hover:not(:focus-visible) .mt-play-rund{opacity:0}
 /* nicht unter den klebenden Kopf rollen */
 #mt-inhalt :is(button,input){scroll-margin-top:5rem;scroll-margin-bottom:1.5rem}
 
