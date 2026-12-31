@@ -89,6 +89,8 @@ test.describe("Zugang Nur Media", () => {
     await waitAppReady(page);
     await expect(page.locator("#flash-tray .flash.ok")).toBeVisible();
     await expect(page.locator("#dlg-account img.avatar-preview")).toHaveCount(1);
+    // durchsichtige Stellen bleiben durchsichtig: keine Initialen-Farbe dahinter
+    await expect(page.locator("#mt-konto-panel .chat-av-face")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     // der Knopf bleibt das Media-Symbol, auch mit Profilbild
     await expect(page.locator("#mt-konto img")).toHaveAttribute("src", /media\.svg/);
 
