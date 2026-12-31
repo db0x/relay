@@ -2,7 +2,7 @@
   <header class="dialog-head">
     <% if (hasAvatar) { %>
     <img class="avatar" src="<%= base %>/avatar/<%= encodeURIComponent(me) %>" alt="" width="22" height="22">
-    <% } else { %>
+    <% } else if (!locals.nurMedia) { %>
     <img src="<%= base %>/static/img/relay.svg" alt="" width="22" height="22">
     <% } %>
     <%# Kein Name im Titel — der steht direkt darunter im Feld "Anzeigename" %>
@@ -50,6 +50,7 @@
     </form>
   </section>
 
+  <% if (!locals.nurMedia) { %>
   <%# Dokumente: alles, was Euro-Office oeffnet, auf Wunsch gleich in einem
       neuen Tab statt in der Ansicht "Dokument" (users.doc_tab,
       js/core/doktab.js, js/files/editor-view.js). Vorgabe: aus. Kein
@@ -65,6 +66,7 @@
       Text, Tabellen, Präsentationen und PDFs gehen in einem eigenen Browser-Tab auf statt in Relay.
     </p>
   </section>
+  <% } %>
 
   <details class="account-section account-fold"<%- pwError ? " open" : "" %>>
     <summary><h3>Passwort ändern</h3></summary>

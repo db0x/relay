@@ -22,7 +22,8 @@ const LESEN = [
   // die Routen selbst (routes/media.js, routes/images.js).
   /^\/lib\/media\/./, /^\/video\/./, /^\/image\/./,
 ];
-const SCHREIBEN = /^\/(?:login|zwei-faktor|lang|mediathek\/(?:stand|vergessen))$/;
+// avatar, profile, password: der Konto-Dialog (password fragt nach dem alten)
+const SCHREIBEN = /^\/(?:login|zwei-faktor|lang|avatar|profile|password|mediathek\/(?:stand|vergessen))$/;
 
 function erlaubt(methode, pfad, row) {
   // Die Seite fragt nicht nach dem alten Passwort: an einem gemeinsam

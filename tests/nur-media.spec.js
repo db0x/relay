@@ -26,7 +26,7 @@ test.describe("Zugang Nur Media", () => {
     }
     await page.click("#mt-konto");
     const eintraege = page.locator(".mt-konto-panel .menu-item");
-    await expect(eintraege).toHaveCount(4);
+    await expect(eintraege).toHaveCount(5);
     // Falle gewesen: dunkle Schrift (--ink) auf dem dunklen Panel
     const hell = await eintraege.first().evaluate((e) =>
       Math.min(...getComputedStyle(e).color.match(/\d+/g).slice(0, 3).map(Number)));
@@ -41,10 +41,50 @@ test.describe("Zugang Nur Media", () => {
       const res = await page.request.get(url, { headers: { accept: "application/json" }, maxRedirects: 0 });
       expect(res.status(), url).toBe(404);
     }
-    for (const url of ["/mkdir", "/profile", "/password", "/passwort-setzen", "/users/media-only"]) {
+    for (const url of ["/mkdir", "/theme", "/doc-tab", "/passwort-setzen", "/users/media-only"]) {
       expect((await postForm(page, url, { target: user.username, value: "0", name: "x" })).status(), url).toBe(404);
     }
     expect((await page.request.get("/mediathek/katalog")).status()).toBe(200);
+  });
+
+  test("Mein Konto: Profilbild, Name und Passwort, per Fernbedienung zu bedienen", async ({ page }) => {
+    const user = await nurMediaNutzer(page);
+    await login(page, user.username, user.password);
+    await waitAppReady(page);
+    const dlg = page.locator("#dlg-account");
+    const auf = async () => {
+      await page.click("#mt-konto");
+      await page.click('.mt-konto-panel [data-dialog="dlg-account"]');
+      await expect(dlg).toBeVisible();
+    };
+    await auf();
+    await expect(dlg.locator("#acc-doc-tab")).toHaveCount(0);
+    await expect(dlg.locator(".avatar-edit")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(dlg.locator("#acc-display")).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Backspace");
+    await expect(dlg).toBeHidden();
+    await expect(page.locator("#mt-konto")).toBeFocused();
+
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    await Promise.all([page.waitForNavigation(),
+      dlg.locator("input[type=file]").setInputFiles({ name: "ich.png", mimeType: "image/png", buffer: png })]);
+    await waitAppReady(page);
+    await expect(page.locator("#flash-tray .flash.ok")).toBeVisible();
+    await expect(page.locator("#mt-konto img")).toHaveCount(1);
+
+    await auf();
+    await dlg.locator("#acc-display").fill("Wohnzimmer");
+    await Promise.all([page.waitForNavigation(), dlg.locator('form[action$="/profile"] button').click()]);
+    await waitAppReady(page);
+    await expect(page.locator(".mt-konto-name")).toHaveText("Wohnzimmer");
+
+    // falsches altes Passwort: abgelehnt, Dialog geht am Feld wieder auf
+    await postForm(page, "/password", { old: "falsch", new1: "Neues-Passwort-42", new2: "Neues-Passwort-42" });
+    await page.goto("/");
+    await expect(dlg.locator("input[name=old]")).toHaveClass(/field-invalid/);
+    await expect(dlg).toBeVisible();
   });
 
   test("andere sehen das Konto nicht; Zurueckschalten bringt alles wieder", async ({ page }) => {

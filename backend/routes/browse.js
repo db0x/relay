@@ -239,6 +239,14 @@ function redirectDir(req, res) {
   res.redirect(d ? `${BASE}/?p=${encodeURIComponent(d)}` : `${BASE}/`);
 }
 
+// Was der Konto-Dialog braucht. Die Fehlermarken gelten fuer genau einen Aufbau.
+function kontoFelder(req, row) {
+  const { pwError = null, emailError = false } = req.session;
+  delete req.session.pwError;
+  delete req.session.emailError;
+  return { pwError, emailError, email: row.email || "" };
+}
+
 // --- Startseite -------------------------------------------------------
 // ?p=<unterordner> navigiert in den eigenen Unterordner; freigegebene Dateien
 // anderer Nutzer erscheinen nur auf der obersten Ebene.
@@ -250,8 +258,10 @@ router.get("/", loginRequired, (req, res) => {
   const row = users.get(me);
   // Zugang "nur Media": eigene, kleine Seite — und keine der Daten von unten
   if (nurmedia.istNurMedia(row)) {
-    res.holeMeldungen(); // hier zeigt sie niemand, also nicht aufheben
-    return res.render("media-nur", { user: req.session.name, me, hasAvatar: avatars.has(me) });
+    return res.render("media-nur", {
+      user: req.session.name, me, hasAvatar: avatars.has(me),
+      flashes: res.holeMeldungen(), zweiFaktor: null, ...kontoFelder(req, row),
+    });
   }
   const userDir = dirFor(me);
   // Admin-Zugaenge arbeiten ausschliesslich administrativ — sie sind keine
@@ -564,9 +574,7 @@ router.get("/", loginRequired, (req, res) => {
       : [],
     // einmalig: fehlgeschlagene Passwort-Aenderung -> Feld markieren,
     // Dialog + Abschnitt wieder oeffnen (index.ejs/index.js)
-    pwError: (() => { const e = req.session.pwError || null; delete req.session.pwError; return e; })(),
-    email: row.email || "",
-    emailError: (() => { const e = !!req.session.emailError; delete req.session.emailError; return e; })(),
+    ...kontoFelder(req, row),
     isAdmin: !!row.is_admin,
     // Ereignisprotokoll fuer den Admin-Dialog (eventlog.js). Zeit hier schon
     // formatiert, damit die Vorlage nichts rechnen muss.

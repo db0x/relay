@@ -1,5 +1,5 @@
 <%# Startseite eines "Nur Media"-Zugangs (nurmedia.js): nichts als die
-    Media-Ansicht. Eigene Seite statt ausgeblendeter Teile — was der Zugang
+    Media-Ansicht und der Konto-Dialog. Eigene Seite statt ausgeblendeter Teile — was der Zugang
     nicht darf, steht auch nicht im Quelltext. %>
 <%- include('partials/head', { nurMedia: true }) %>
 <body class="relay-seite" data-ansicht="media">
@@ -8,5 +8,8 @@
 <%- include('partials/media', { nurMedia: true }) %>
 </main>
 </div>
+<%- include('partials/flash-tray') %>
+<%- include('partials/dialogs/generic') %>
+<%- include('partials/dialogs/account', { nurMedia: true }) %>
 </body>
 </html>

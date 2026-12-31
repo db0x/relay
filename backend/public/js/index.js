@@ -7,6 +7,7 @@ import { initSeitenmenue } from "./core/seitenmenue.js";
 import { initRollleiste } from "./core/rollleiste.js";
 import { initStatus } from "./core/status.js";
 import { initDialogCore } from "./core/dialogs.js";
+import { initFlash } from "./core/flash.js";
 import { initTooltips } from "./core/tooltips.js";
 import { initBoard } from "./board.js";
 import { initNotifications, highlightFromUrl } from "./notifications.js";
@@ -42,18 +43,7 @@ window.addEventListener("pageshow", function (e) {
   if (e.persisted) location.reload();
 });
 
-// Statusmeldungen unten mittig: nach 2,5s ausblenden und aus dem Layout
-// nehmen (der Fade dauert .4s, danach display:none -> keine Klick-Sperre).
-var flashTray = document.getElementById("flash-tray");
-if (flashTray) {
-  setTimeout(function () {
-    flashTray.classList.add("flash-hide");
-    flashTray.addEventListener("transitionend", function () {
-      flashTray.hidden = true;
-    }, { once: true });
-  }, 2500);
-}
-
+initFlash();
 initDialogCore();
 initTooltips();
 initConfirmDialog();

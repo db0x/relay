@@ -49,6 +49,7 @@
                 aria-pressed="<%= lang === l ? "true" : "false" %>"><%= sprachNamen[l] %></button>
         <% }); %>
         <div class="menu-sep" role="separator"></div>
+        <button type="button" class="menu-item" data-dialog="dlg-account"><%= t("profile.account") %></button>
         <a class="menu-item" href="<%= base %>/logout"><%= t("auth.logout") %></a>
       </div>
     </div>
