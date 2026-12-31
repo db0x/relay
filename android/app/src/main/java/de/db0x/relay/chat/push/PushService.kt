@@ -46,6 +46,8 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val handle = message.data["h"] ?: return
-        runBlocking { RelayApp.repo(this@PushService).handlePush(handle) }
+        val log = PushLog.begin(this, message)
+        val repo = RelayApp.repo(this)
+        try { runBlocking { repo.handlePush(handle) } } finally { log.end(repo.notifiedAt) }
     }
 }

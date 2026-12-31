@@ -66,6 +66,7 @@ import de.db0x.relay.chat.RelayApp
 import de.db0x.relay.chat.data.ChatState
 import de.db0x.relay.chat.data.chatTitle
 import de.db0x.relay.chat.push.Fcm
+import de.db0x.relay.chat.push.PushLog
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -214,6 +215,7 @@ fun SettingsScreen(state: ChatState, back: () -> Unit, signedOut: () -> Unit) {
     var preview by remember { mutableStateOf(repo.store.preview) }
     var pattern by remember { mutableStateOf(repo.store.pattern) }
     var askOut by remember { mutableStateOf(false) }
+    var pushLog by remember { mutableStateOf<List<String>?>(null) }
     val me = state.me
     val status = when { me?.dnd == true -> "dnd"; me?.away == true -> "away"; else -> "online" }
 
@@ -258,6 +260,7 @@ fun SettingsScreen(state: ChatState, back: () -> Unit, signedOut: () -> Unit) {
             TextButton({
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             }) { Text(stringResource(R.string.settings_notifications_system)) }
+            TextButton({ pushLog = PushLog.read(context) }) { Text(stringResource(R.string.pushlog_title)) }
 
             Label(stringResource(R.string.settings_appearance))
             Row(Modifier.fillMaxWidth().clickable { pattern = !pattern; repo.store.pattern = pattern }.padding(vertical = 8.dp),
@@ -280,6 +283,24 @@ fun SettingsScreen(state: ChatState, back: () -> Unit, signedOut: () -> Unit) {
             Text(context.getString(R.string.settings_version, BuildConfig.VERSION_NAME), Modifier.navigationBarsPadding().padding(bottom = 16.dp),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    pushLog?.let { log ->
+        val text = log.joinToString("\n\n")
+        AlertDialog(onDismissRequest = { pushLog = null },
+            title = { Text(stringResource(R.string.pushlog_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.pushlog_hint), Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text.ifEmpty { stringResource(R.string.pushlog_empty) }, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton({ pushLog = null }) { Text(stringResource(R.string.common_close)) } },
+            dismissButton = {
+                if (log.isNotEmpty()) TextButton({
+                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                }) { Text(stringResource(R.string.pushlog_share)) }
+            })
     }
     if (askOut) {
         AlertDialog(onDismissRequest = { askOut = false },

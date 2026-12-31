@@ -23,6 +23,7 @@ import de.db0x.relay.chat.net.SessionLost
 import de.db0x.relay.chat.push.CatchUp
 import de.db0x.relay.chat.push.News
 import de.db0x.relay.chat.push.Notifier
+import de.db0x.relay.chat.push.PushLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -696,6 +697,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
         store.clear()
         api.cookies.clear()
         notifier.cancelAll()
+        PushLog.clear(context)
         openedReactions.clear()
         withContext(Dispatchers.IO) { files.cleanUp(all = true) }
         _state.value = ChatState()
@@ -716,6 +718,7 @@ class ChatRepo(private val context: Context, val store: Store, val api: RelayApi
     }
 
     private val catching = Mutex()
+    val notifiedAt get() = notifier.shownAt
 
     /** Eine FCM-Nachricht: holen, oeffnen, zeigen — auch wenn die App nicht laeuft. Klappt es nicht, spaeter noch einmal. */
     suspend fun handlePush(handle: String) {

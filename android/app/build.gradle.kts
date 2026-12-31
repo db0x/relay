@@ -41,8 +41,8 @@ android {
         applicationId = "de.db0x.relay.chat"
         minSdk = 35
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.8.1"
+        versionCode = 12
+        versionName = "0.8.2"
         buildConfigField("String", "FCM_API_KEY", fb("apiKey"))
         buildConfigField("String", "FCM_APP_ID", fb("appId"))
         buildConfigField("String", "FCM_PROJECT_ID", fb("projectId"))
