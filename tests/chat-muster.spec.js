@@ -41,12 +41,12 @@ test("Muster einschalten, behalten und mit dem Theme faerben", async ({ page }) 
   const url = hell.maske.match(/url\("(.+)"\)/)[1];
   expect((await page.request.get(url)).headers()["content-type"]).toContain("image/svg+xml");
 
-  // Neu geladen: noch an; dunkel: andere Farbe oder Staerke
+  // Neu geladen: noch an; dunkel: andere Farbe
   await page.reload();
   await waitAppReady(page);
   await expect(page.locator("#chat")).toHaveClass(/chat-muster/);
   await page.evaluate(() => { document.documentElement.dataset.bsTheme = "dark"; });
-  expect((await muster(page)).deckkraft).not.toBe(hell.deckkraft);
+  expect((await muster(page)).farbe).not.toBe(hell.farbe);
   await zeigeAnsicht(page, "chat");
   await page.locator(".chat-row").first().click();
   await expect(page.locator(".chat-msg").first()).toBeVisible();

@@ -75,11 +75,11 @@ fun RelayTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
-/** Dezentes Linienmuster als Hintergrund: das Bild ist nur die Schablone, die Farbe kommt aus dem Theme. */
+/** Dezentes Linienmuster als Hintergrund: das Bild ist nur die Schablone, die Farbe kommt aus dem Theme: hell warmes Silber, dunkel Blau. */
 @Composable
 fun Modifier.chatPattern(): Modifier = clipToBounds().paint(painterResource(R.drawable.chat_pattern), sizeToIntrinsics = false,
-    alignment = Alignment.TopCenter, contentScale = ContentScale.Crop, alpha = if (isSystemInDarkTheme()) .11f else .08f,
-    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary))
+    alignment = Alignment.TopCenter, contentScale = ContentScale.Crop, alpha = if (isSystemInDarkTheme()) .11f else .26f,
+    colorFilter = ColorFilter.tint(if (isSystemInDarkTheme()) MaterialTheme.colorScheme.primary else Color(0xFFC1BAB1)))
 
 /** Farbton aus dem Handle — dieselbe Formel wie hueOf() im Browser. */
 fun hueOf(handle: String): Float {

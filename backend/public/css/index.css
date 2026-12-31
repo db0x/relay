@@ -1906,15 +1906,15 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
 .chat-thread .chat-banner{margin:8px 12px 0}
 
 /* Muster hinter dem Gespraech, abschaltbar in den Chat-Einstellungen. Das SVG ist
-   nur die Schablone, die Farbe kommt aus dem Theme. Mindestbreite statt "cover",
+   nur die Schablone, die Farbe kommt aus dem Theme: hell warmes Silber, dunkel Blau. Mindestbreite statt "cover",
    damit es beim Tippen (Tastatur, wachsendes Feld) nicht springt. */
-.chat-muster .chat-thread{position:relative;isolation:isolate;--muster:.09}
+.chat-muster .chat-thread{position:relative;isolation:isolate;--muster:.26;--muster-farbe:linear-gradient(to top right,#cfc9c0,#b3aca2)}
 .chat-muster .chat-thread::before{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:linear-gradient(to top right,transparent -30%,var(--brand));opacity:var(--muster);
+  background:var(--muster-farbe);opacity:var(--muster);
   -webkit-mask:url(../img/chat-muster.svg) top/max(100%,1200px) auto;mask:url(../img/chat-muster.svg) top/max(100%,1200px) auto;
 }
-[data-bs-theme=dark] .chat-muster .chat-thread{--muster:.13}
+[data-bs-theme=dark] .chat-muster .chat-thread{--muster:.13;--muster-farbe:linear-gradient(to top right,transparent -30%,var(--brand))}
 .chat-muster .chat-thread-head{background:var(--bs-body-bg)}
 .chat-muster .chat-day span{background:var(--fl-2)}
 
