@@ -72,7 +72,9 @@ test.describe("Zugang Nur Media", () => {
       dlg.locator("input[type=file]").setInputFiles({ name: "ich.png", mimeType: "image/png", buffer: png })]);
     await waitAppReady(page);
     await expect(page.locator("#flash-tray .flash.ok")).toBeVisible();
-    await expect(page.locator("#mt-konto img")).toHaveCount(1);
+    await expect(page.locator("#dlg-account img.avatar-preview")).toHaveCount(1);
+    // der Knopf bleibt das Media-Symbol, auch mit Profilbild
+    await expect(page.locator("#mt-konto img")).toHaveAttribute("src", /media\.svg/);
 
     await auf();
     await dlg.locator("#acc-display").fill("Wohnzimmer");

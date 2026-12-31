@@ -35,10 +35,7 @@
     <div class="menu mt-ordner-menu">
       <button type="button" class="avatar-btn menu-btn" id="mt-konto" aria-haspopup="true"
               aria-expanded="false" data-tip="<%= user %>" aria-label="<%= t("media.account") %>">
-        <span class="chat-av" aria-hidden="true"><span class="chat-av-face">
-          <% if (hasAvatar) { %><img src="<%= base %>/avatar/<%= encodeURIComponent(me) %>" alt="">
-          <% } else { %><span class="chat-av-ini"><%= (user || me).trim().charAt(0).toUpperCase() %></span><% } %>
-        </span></span>
+        <img src="<%= base %>/static/img/media.svg" alt="" width="30" height="30">
       </button>
       <div class="menu-panel mt-konto-panel" hidden>
         <div class="mt-konto-name"><%= user %></div>
