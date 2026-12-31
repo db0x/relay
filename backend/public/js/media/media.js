@@ -906,7 +906,7 @@ function amEnde() {
 //   OK       = Enter, loest den Knopf aus (Browser-Standard)
 //   gehalten Pfeile laufen weiter; OK und Zurueck wirken nur einmal
 //   Zurueck  Escape, Backspace (ausser beim Tippen), BrowserBack/GoBack:
-//            Player -> Menue -> Detail -> Suche -> Startseite -> deren Anfang
+//            Player -> Menue -> Detail -> Suche -> Bereiche im Kopf -> Startseite
 //   Player   OK/Leertaste/Play-Pause, links/rechts 10 s, Spultasten 30 s,
 //            hoch/runter zeigt die Anzeige, Stopp schliesst, "Weiter" = naechste Folge
 // Zuletzt per Taste bedient? Dann startet der Player gleich mit der eigenen
@@ -973,13 +973,15 @@ function elemente(zeile) {
   return liste(zeile, "button, input").filter(function (e) { return !e.closest(".menu-panel"); });
 }
 
+// Start | Filme | Serien: der Knopf des offenen Bereichs
+function bereichTab() {
+  return document.querySelector('#media .mt-tab[data-mt-tab="' + zustand.bereich + '"]');
+}
+
 // Womit betritt man eine Zeile?
 function einstieg(zeile) {
   if (zeile.matches(".mt-schiene")) return karteIn(zeile, reihenKarte[zeile.dataset.reihe]) || zeile.querySelector(".mt-karte");
-  if (zeile.matches(".mt-kopf")) {
-    return zeile.querySelector(".mt-tab[aria-current]")
-      || zeile.querySelector('.mt-tab[data-mt-tab="' + zustand.bereich + '"]');
-  }
+  if (zeile.matches(".mt-kopf")) return bereichTab();
   return zeile.querySelector('[aria-selected="true"], [aria-pressed="true"].mt-chip, .mt-folge-weiter') || elemente(zeile)[0];
 }
 
@@ -1084,12 +1086,18 @@ function zurueck() {
   if (zustand.suche) {
     el.suche.value = ""; zustand.suche = ""; male(); fokus(startElement()); return true;
   }
-  if (zustand.bereich !== "start") { wechsle("start"); fokus(startElement()); return true; }
-  // schon auf der Startseite: an ihren Anfang
-  var anfang = startElement();
-  if (!anfang || anfang === document.activeElement) return false;
-  fokus(anfang);
-  rollbereich().scrollTo({ top: 0, behavior: "smooth" });
+  // Aus dem Inhalt zuerst zu Start | Filme | Serien im Kopf: in einem langen
+  // Raster waeren es sonst viele Schritte hoch. Von dort auf die Startseite.
+  var sec = document.getElementById("media");
+  var tab = bereichTab();
+  if (sec.contains(document.activeElement) && document.activeElement !== tab) {
+    fokus(tab);
+    rollbereich().scrollTo({ top: 0, behavior: "smooth" });
+    return true;
+  }
+  if (zustand.bereich === "start") return false;
+  wechsle("start");
+  fokus(bereichTab());
   return true;
 }
 
@@ -1125,7 +1133,7 @@ function ansichtTasten(e) {
   if (!sec.contains(ziel0) || !ziel0.matches("button, input")) {
     // noch nichts gewaehlt (Fokus auf der Seite): erst einmal ankommen
     e.preventDefault();
-    fokus(startElement());
+    fokus(r === "o" ? bereichTab() : startElement());
     return;
   }
   if (!r) {
@@ -1246,8 +1254,9 @@ export function initMedia() {
   document.addEventListener("relay:ansicht", function (e) {
     if (e.detail && e.detail.id === "media") {
       // per Taste hereingekommen (Alt+Ziffer, Fernbedienung): gleich etwas waehlen
+      if ("kiosk" in document.documentElement.dataset) setzePerTaste(true);
       lade(!!daten).then(function () {
-        if ((perTaste || "kiosk" in document.documentElement.dataset) && !sec.contains(document.activeElement)) fokus(startElement());
+        if (perTaste && !sec.contains(document.activeElement)) fokus(startElement());
       });
     }
     else { clearInterval(heroTakt); if (spielt) schliessePlayer(); }

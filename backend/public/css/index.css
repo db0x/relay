@@ -2932,7 +2932,7 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
 
 /* Reihen */
 .mt-reihe{position:relative;z-index:1;margin-bottom:1rem}
-.mt-reihe-kopf{display:flex;align-items:baseline;gap:1rem;padding:0 var(--mt-rand)}
+.mt-reihe-kopf{position:relative;z-index:1;display:flex;align-items:baseline;gap:1rem;padding:0 var(--mt-rand)}
 .mt-reihe-kopf h2{font-size:1.2rem;font-weight:700;margin:.3rem 0 0;color:#fff}
 .mt-alle{border:0;background:none;color:var(--mt-akzent);font-weight:600;font-size:.85rem;padding:0;border-radius:4px}
 .mt-alle:hover{text-decoration:underline}
@@ -2940,12 +2940,14 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
 .mt-schiene{
   display:grid;grid-auto-flow:column;grid-auto-columns:clamp(118px,13vw,185px);gap:.8rem;
   overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;
-  padding:.7rem var(--mt-rand) .6rem;scroll-padding-inline:var(--mt-rand);
+  /* Wer seitlich rollt, schneidet auch oben und unten ab: Luft fuer die
+     vergroesserte Karte und ihren Schatten, per margin wieder ausgeglichen */
+  padding:2rem var(--mt-rand) 2rem;margin:-1rem 0 -1.4rem;scroll-padding-inline:var(--mt-rand);
 }
 .mt-schiene::-webkit-scrollbar{display:none}
 .mt-schiene:has(> .mt-weiter){grid-auto-columns:clamp(230px,23vw,330px)}
 .mt-pfeil{
-  position:absolute;top:0;bottom:2.6rem;z-index:3;width:var(--mt-rand);min-width:2.4rem;border:0;
+  position:absolute;top:0;bottom:2.6rem;z-index:4;width:var(--mt-rand);min-width:2.4rem;border:0;
   color:#fff;opacity:0;transition:opacity .2s;
 }
 .mt-pfeil-l{left:0;background:linear-gradient(90deg,rgba(15,23,30,.95),rgba(15,23,30,0))}
@@ -3138,20 +3140,36 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
   padding:1rem 1.4rem;border-radius:12px;background:rgba(20,28,36,.94);color:#fff;text-align:center;
 }
 
-/* Fernbedienung: deutlich sichtbarer Fokus auf alles, auch aus 3 m Abstand.
-   Programmatischer Fokus nach einer Taste zaehlt als :focus-visible. */
-.ansicht-media :is(button,input):focus-visible{outline:3px solid #fff;outline-offset:3px}
-.ansicht-media .mt-karte:focus-visible{outline:none;transform:scale(1.06);z-index:2}
-.ansicht-media .mt-karte:focus-visible .mt-bild{box-shadow:0 0 0 3px #fff,0 14px 34px rgba(0,0,0,.65)}
-.ansicht-media .mt-folge:focus-visible{outline:none;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 2px #fff}
-.ansicht-media .mt-knopf-zweit:focus-visible,.ansicht-media .mt-chip:focus-visible{background:rgba(255,255,255,.28)}
-.ansicht-media .mt-knopf-play:focus-visible{background:#fff;box-shadow:0 0 0 6px rgba(255,255,255,.25)}
+/* Auswahl per Taste/Fernbedienung. Kein dicker Rahmen: die gewaehlte Karte
+   tritt hervor (groesser, feine Kante, Schatten), ihre Nachbarn treten zurueck;
+   gewaehlte Knoepfe sind weiss gefuellt. So traegt es auch aus 3 m Abstand. */
+.ansicht-media :is(button,input):focus-visible{outline:2px solid rgba(255,255,255,.6);outline-offset:2px}
+.ansicht-media .mt-karte{transition:transform .22s cubic-bezier(.2,.7,.3,1),opacity .22s ease}
+.ansicht-media .mt-karte:focus-visible{outline:none;transform:scale(1.07);z-index:2}
+.mt-weiter:focus-within{z-index:2}
+.ansicht-media .mt-karte:focus-visible .mt-bild{
+  box-shadow:0 0 0 1px rgba(255,255,255,.55),0 12px 28px rgba(0,0,0,.6);
+}
+.ansicht-media .mt-karte:focus-visible .mt-karte-info{position:relative}
+.ansicht-media .mt-karte:focus-visible .mt-karte-unter{color:#fff}
+:is(.mt-schiene,.mt-raster):has(.mt-karte:focus-visible) .mt-karte:not(:focus-visible){opacity:.55}
+.ansicht-media .mt-folge:focus-visible{outline:none;background:rgba(255,255,255,.15)}
+.ansicht-media :is(.mt-tab,.mt-chip,.mt-knopf,.mt-zurueck,.mt-mini):focus-visible{
+  outline:none;background:#fff;color:#0f171e;border-color:#fff;
+}
+/* Weiss heisst dann "hier stehst du" — was sonst weiss ist, tritt zurueck */
+body.mt-fern .mt-knopf-play:not(:focus-visible){background:rgba(255,255,255,.16);color:#fff}
+body.mt-fern .mt-chip:is([aria-pressed="true"],[aria-selected="true"]):not(:focus-visible){
+  background:rgba(255,255,255,.2);color:#fff;border-color:transparent;
+}
 /* Zuletzt per Taste bedient (media.js): kein Mauszeiger, und die Karte unter
    dem ruhenden Zeiger sieht nicht wie eine zweite Auswahl aus */
 body.mt-fern .ansicht-media,body.mt-fern .ansicht-media *{cursor:none}
 body.mt-fern .mt-karte:hover:not(:focus-visible){transform:none}
 body.mt-fern .mt-karte:hover:not(:focus-visible) .mt-bild{box-shadow:0 4px 14px rgba(0,0,0,.35)}
 body.mt-fern .mt-karte:hover:not(:focus-visible) .mt-play-rund{opacity:0}
+body.mt-fern .mt-folge:not(.mt-folge-weiter):hover:not(:focus-visible){background:none}
+body.mt-fern .mt-folge:hover:not(:focus-visible) .mt-play-klein{opacity:.55;background:rgba(15,23,30,.6);border-color:rgba(255,255,255,.85)}
 /* nicht unter den klebenden Kopf rollen */
 #mt-inhalt :is(button,input){scroll-margin-top:5rem;scroll-margin-bottom:1.5rem}
 

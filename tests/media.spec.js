@@ -323,9 +323,13 @@ test.describe("Media-Ansicht", () => {
     await page.locator('#media .mt-tab[data-mt-tab="filme"]').focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("#media .mt-raster")).toBeVisible();
-    // Zurueck aus einem Bereich fuehrt auf die Startseite
+    // Zurueck aus dem Raster: erst zum Bereich im Kopf, dann auf die Startseite
     await page.locator("#media .mt-raster .mt-karte").first().focus();
     await page.keyboard.press("Escape");
+    await expect(page.locator('#media .mt-tab[data-mt-tab="filme"]')).toBeFocused();
+    await expect(page.locator("#media .mt-raster")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator('#media .mt-tab[data-mt-tab="start"]')).toBeFocused();
     await expect(page.locator("#media .mt-hero")).toBeVisible();
   });
 
@@ -374,11 +378,11 @@ test.describe("Media-Ansicht", () => {
     await page.keyboard.up("Enter");
     await expect(page.locator("#media .mt-detail-kopf .mt-knopf-play")).toBeFocused();
     await expect(page.locator("#mt-player")).toBeHidden();
-    // Zurueck: Karte, dann Anfang der Startseite
+    // Zurueck: Karte, dann zu Start | Filme | Serien im Kopf
     await page.keyboard.press("Backspace");
     await expect(reihe(0).nth(2)).toBeFocused();
     await page.keyboard.press("Backspace");
-    await expect(play).toBeFocused();
+    await expect(start).toBeFocused();
   });
 
   test("Player per Taste: eigene Anzeige statt Browser-Leiste, Zurueck schliesst", async ({ page }) => {
