@@ -40,6 +40,7 @@ export function initLibraryPicker() {
         var tiefe = tiefeVon(z);
         var box = boxVon(z);
         var alias = z.querySelector(".lib-alias");
+        var art = z.querySelector(".lib-art"); // nur bei Nutzern mit Media
 
         // --- Sichtbarkeit ---
         if (zuAb !== -1 && tiefe <= zuAb) zuAb = -1;   // Zweig verlassen
@@ -54,6 +55,7 @@ export function initLibraryPicker() {
           box.disabled = true;
           z.classList.add("lib-node-abgedeckt");
           alias.disabled = true;
+          if (art) art.disabled = true;
           return;
         }
         if (z.dataset.eigen !== undefined) {
@@ -63,6 +65,7 @@ export function initLibraryPicker() {
         box.disabled = false;
         z.classList.remove("lib-node-abgedeckt");
         alias.disabled = !box.checked;
+        if (art) art.disabled = !box.checked;
         if (box.checked) deckel = tiefe;
       });
 

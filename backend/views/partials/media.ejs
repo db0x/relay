@@ -9,12 +9,15 @@
     <%# Solange Media offen ist, sind Relays Kopf- und Fusszeile weg — das
         Relay-Icon sitzt darum auch hier: es oeffnet dasselbe
         Seitenmenue (js/core/seitenmenue.js). Fuer den spaeteren Kiosk-Betrieb
-        entfaellt es (data-kiosk am <html>). %>
+        entfaellt es (data-kiosk am <html>), ebenso fuer Zugaenge, die nur
+        Media sehen (nurmedia.js). %>
+    <% if (!locals.nurMedia) { %>
     <button type="button" class="mt-raus" aria-expanded="false" aria-controls="seitenmenue"
             data-tip="<%= t("nav.menuOpen") %>" aria-label="<%= t("nav.menuOpen") %>">
       <img src="<%= base %>/static/img/relay.svg" alt="" width="24" height="24">
       <i class="relay-kopf-punkt" aria-hidden="true"></i>
     </button>
+    <% } %>
     <nav class="mt-tabs" aria-label="<%= t("media.areas") %>">
       <button type="button" class="mt-tab" data-mt-tab="start" aria-current="page"><%= t("media.home") %></button>
       <button type="button" class="mt-tab" data-mt-tab="filme"><%= t("media.films") %></button>
@@ -26,6 +29,30 @@
              placeholder="<%= t("media.searchPh") %>" autocomplete="off" spellcheck="false"
              aria-label="<%= t("media.searchAria") %>">
     </div>
+    <% if (locals.nurMedia) { %>
+    <%# Konto-Menue des "Nur Media"-Zugangs. Die Ordnerliste entfaellt: was hier
+        zu sehen ist, bestimmt der Admin. %>
+    <div class="menu mt-ordner-menu">
+      <button type="button" class="avatar-btn menu-btn" id="mt-konto" aria-haspopup="true"
+              aria-expanded="false" data-tip="<%= user %>" aria-label="<%= t("media.account") %>">
+        <span class="chat-av" aria-hidden="true"><span class="chat-av-face">
+          <% if (hasAvatar) { %><img src="<%= base %>/avatar/<%= encodeURIComponent(me) %>" alt="">
+          <% } else { %><span class="chat-av-ini"><%= (user || me).trim().charAt(0).toUpperCase() %></span><% } %>
+        </span></span>
+      </button>
+      <div class="menu-panel mt-konto-panel" hidden>
+        <div class="mt-konto-name"><%= user %></div>
+        <div class="menu-sep" role="separator"></div>
+        <div class="profil-abschnitt"><%= t("lang.heading") %></div>
+        <% sprachen.forEach(function (l) { %>
+        <button type="button" class="menu-item mt-konto-sprache" lang="<%= l %>" data-sprach-wahl="<%= l %>"
+                aria-pressed="<%= lang === l ? "true" : "false" %>"><%= sprachNamen[l] %></button>
+        <% }); %>
+        <div class="menu-sep" role="separator"></div>
+        <a class="menu-item" href="<%= base %>/logout"><%= t("auth.logout") %></a>
+      </div>
+    </div>
+    <% } else { %>
     <div class="menu mt-ordner-menu">
       <button type="button" class="btn btn-outline-secondary btn-sm menu-btn" aria-haspopup="true"
               aria-expanded="false" data-tip="<%= t("media.folders") %>" aria-label="<%= t("media.folders") %>">
@@ -33,6 +60,7 @@
       </button>
       <div class="menu-panel mt-ordner-panel" id="mt-ordner-panel" hidden></div>
     </div>
+    <% } %>
   </div>
 
   <div class="mt-inhalt" id="mt-inhalt">

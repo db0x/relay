@@ -192,6 +192,9 @@ function db() {
   // Vorgabe aus (0)
   if (!cols.includes("media"))
     _db.exec("ALTER TABLE users ADD COLUMN media INTEGER NOT NULL DEFAULT 0");
+  // Zugang sieht NUR die Media-Ansicht (nurmedia.js) — Vorgabe aus (0)
+  if (!cols.includes("media_only"))
+    _db.exec("ALTER TABLE users ADD COLUMN media_only INTEGER NOT NULL DEFAULT 0");
   if (!cols.includes("email"))
     _db.exec("ALTER TABLE users ADD COLUMN email TEXT"); // optional, NULL = nicht gepflegt
   // must_change: Zugang muss erst ein eigenes Passwort bekommen (Bootstrap-Admin).

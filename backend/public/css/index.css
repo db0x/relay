@@ -1110,7 +1110,9 @@ button.fname{background:none;border:0;padding:0;margin:0;font:inherit;text-align
 .lib-alias{
   flex:0 0 auto;width:11rem;padding:.2rem .45rem;font-size:.82rem;
 }
-.lib-alias:disabled{opacity:.45;cursor:not-allowed}
+.lib-alias:disabled,.lib-art:disabled{opacity:.45;cursor:not-allowed}
+/* in Media als Filme/Serien (nur bei Nutzern mit Media) */
+.lib-art{flex:0 0 auto;width:8.6rem;padding:.2rem .45rem;font-size:.82rem}
 /* Ordner, dessen Unterordner nicht mit in der Liste stehen (folderTree hat
    an der Zeilen- oder Tiefengrenze abgeschnitten). Kein Fehler, nur eine
    Auskunft — darum leise, aber vorhanden: unsichtbar abzuschneiden war genau
@@ -2286,6 +2288,7 @@ body > .chat-toast{position:fixed;z-index:1080}
 .users-wrap .user-create{border-top:1px solid var(--line);margin-top:.9rem;padding:.9rem 0 0}
 .user-create-row{display:flex;gap:.5rem;flex-wrap:wrap}
 .user-create-foot{display:flex;align-items:center;justify-content:space-between}
+.user-create-arten{display:flex;gap:1.1rem}
 .check{display:flex;align-items:center;gap:.4em;font-size:.9rem;cursor:pointer}
 .user-actions{display:flex;gap:.35rem;flex:0 0 auto}
 .badge-lock{background:#fdecec;color:#991b1b}
@@ -2853,6 +2856,16 @@ body:has(#chat-toggle .view-badge:not([hidden])) .mt-raus .relay-kopf-punkt{
 .mt-suche-icon{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);opacity:.6;pointer-events:none}
 .mt-ordner-menu .btn img{filter:none}
 .mt-ordner-panel{width:min(92vw,360px);max-height:min(70vh,520px);overflow-y:auto}
+/* Konto-Menue des Zugangs "nur Media" */
+.mt-konto-panel{width:min(80vw,240px)}
+.mt-konto-name{padding:.45rem .65rem .2rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-konto-panel .profil-abschnitt{color:var(--bs-secondary-color)}
+.mt-konto-sprache[aria-pressed="true"]::after{content:"✓";margin-left:auto}
+.mt-konto-sprache{display:flex}
+/* .menu-item nimmt --ink vom hellen :root — Media ist aber immer dunkel */
+.ansicht-media .menu-panel .menu-item,.ansicht-media .menu-panel .menu-item:hover{color:var(--bs-body-color)}
+.ansicht-media .menu-panel .menu-item:focus-visible{outline:none;background:#fff;color:#0f171e}
+#mt-inhalt > .mt-tmdb-hinweis{border:0;padding:1rem var(--mt-rand) 0;color:var(--mt-leise)}
 .mt-ordner-panel .profil-abschnitt{color:var(--bs-secondary-color)}
 .mt-ordner-zeile{display:flex;align-items:center;gap:.5rem;padding:.4rem .65rem;border-radius:8px}
 .mt-ordner-zeile:hover{background:var(--bs-tertiary-bg)}

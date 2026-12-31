@@ -32,13 +32,13 @@
     als die Dateien, haelt index.css die Ansichtsflaeche bis zum Umschalten
     unsichtbar — sonst blitzten bei F5 kurz die Dateien auf, die der Server
     sichtbar ausliefert. initAnsichten() nimmt die Marke wieder weg. %>
-<script nonce="<%= nonce %>">(function () {
+<% if (!locals.nurMedia) { %><script nonce="<%= nonce %>">(function () {
   try {
     var a = sessionStorage.getItem("relay.ansicht");
     if (a && a !== "page" && a !== "editor-win" && /^[a-z-]+$/.test(a))
       document.documentElement.dataset.ansichtVorab = a;
   } catch (e) { /* sessionStorage gesperrt */ }
-})();</script>
+})();</script><% } %>
 <%# OHNE DIESE ZEILE gibt es keine Telefon-Ansicht: ein Telefon legt sonst eine
     980px breite Phantom-Leinwand an und zoomt sie herunter — Bootstraps
     Breakpoints saehen dann 980px und griffen nie.
@@ -68,6 +68,7 @@
     MUSS vor index.css stehen: Relays Ergaenzungen sollen gewinnen. %>
 <link rel="stylesheet" href="<%= base %>/static/vendor/bootstrap.min.css?v=<%= v %>">
 <link rel="stylesheet" href="<%= base %>/static/css/index.css?v=<%= v %>">
+<% if (!locals.nurMedia) { %>
 <link rel="stylesheet" href="<%= base %>/static/vendor/codemirror.min.css?v=<%= v %>">
 <link rel="stylesheet" href="<%= base %>/static/vendor/highlight-github.min.css?v=<%= v %>">
 <link rel="stylesheet" href="<%= base %>/static/vendor/coloris.min.css?v=<%= v %>">
@@ -79,8 +80,9 @@
 <script defer src="<%= base %>/static/vendor/marked.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/purify.min.js?v=<%= v %>"></script>
 <script defer src="<%= base %>/static/vendor/highlight.min.js?v=<%= v %>"></script>
+<% } %>
 <%# Bildlaufleiste der Ansichten (js/core/rollleiste.js): eine schmale
     Overlay-Leiste statt der des Systems %>
 <link rel="stylesheet" href="<%= base %>/static/vendor/overlayscrollbars.min.css?v=<%= v %>">
 <script defer src="<%= base %>/static/vendor/overlayscrollbars.min.js?v=<%= v %>"></script>
-<script type="module" src="<%= base %>/static/js/index.js?v=<%= v %>"></script>
+<script type="module" src="<%= base %>/static/js/<%= locals.nurMedia ? "media/nur" : "index" %>.js?v=<%= v %>"></script>

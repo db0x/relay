@@ -19,6 +19,7 @@ const mimeicons = require("../mimeicons");
 const texttypen = require("../texttypen");
 const library = require("../library");
 const mediathek = require("../mediathek");
+const nurmedia = require("../nurmedia");
 const circle = require("../circle");
 const foldersort = require("../foldersort");
 const vorschau = require("../vorschau");
@@ -247,13 +248,18 @@ router.get("/", loginRequired, (req, res) => {
   res.set("Cache-Control", "no-store");
   const me = req.session.user;
   const row = users.get(me);
+  // Zugang "nur Media": eigene, kleine Seite — und keine der Daten von unten
+  if (nurmedia.istNurMedia(row)) {
+    res.holeMeldungen(); // hier zeigt sie niemand, also nicht aufheben
+    return res.render("media-nur", { user: req.session.name, me, hasAvatar: avatars.has(me) });
+  }
   const userDir = dirFor(me);
   // Admin-Zugaenge arbeiten ausschliesslich administrativ — sie sind keine
   // Empfaenger von Freigaben und tauchen deshalb in keiner Auswahl auf.
   // Dieselbe Regel serverseitig in POST /share (Auswahl allein waere nur eine
   // ausgeblendete Schaltflaeche).
   const otherUsers = users.listUsers()
-    .filter((u) => u.username !== me && !u.is_admin);
+    .filter((u) => u.username !== me && !u.is_admin && !u.media_only);
   const hiddenLangs = settings.get("hidden_langs", []);
 
   // ?p= zeigt entweder in einen eigenen Unterordner oder — mit der Marke
@@ -535,7 +541,7 @@ router.get("/", loginRequired, (req, res) => {
     // Personen-Auswahl im Notiz-Dialog: alle Nutzer AUSSER Admins (die
     // arbeiten nur administrativ) — anders als bei otherUsers ist man selbst
     // hier dabei. hasAvatar fuer die minimalistische Lese-Ansicht.
-    knownUsers: users.listUsers().filter((u) => !u.is_admin).map((u) => (
+    knownUsers: users.listUsers().filter((u) => !u.is_admin && !u.media_only).map((u) => (
       { username: u.username, display_name: u.display_name, hasAvatar: avatars.has(u.username) }
     )),
     // Dateiauswahl beim Hochladen auf die Formate begrenzen, die der Editor
@@ -593,6 +599,9 @@ router.get("/", loginRequired, (req, res) => {
         // Leserechte auf die Bibliothek inkl. Anzeigename ([{folder,label}]) —
         // Nutzerverwaltung, ein Dialog je Nutzer
         libGrants: library.grants(u.username),
+        // als was sie in Media erscheinen: Ordner -> "filme" | "serien"
+        libArten: Object.fromEntries(mediathek.ordner(u.username)
+          .filter((o) => o.src === "lib").map((o) => [o.folder, o.kind])),
       };
     }),
     // Auswahl im Bibliotheks-Dialog: der komplette Ordnerbaum ({rel,name,tiefe}),
@@ -649,6 +658,8 @@ router.post("/share/*", loginRequired, (req, res) => {
     // Nicht "Unbekannter Nutzer": der Absender kennt den Namen ja: er hat ihn
     // eingetragen. Eine klare Auskunft ist hier hilfreicher als Nebel.
     req.flash("err", req.t("share.err.admin"));
+  } else if (users.get(target).media_only) {
+    req.flash("err", req.t("share.err.mediaOnly"));
   } else {
     shares.share(me, fid, target, perm);
     // Empfaenger beim naechsten Laden darueber informieren

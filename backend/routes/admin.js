@@ -11,6 +11,7 @@ const settings = require("../settings");
 const doclang = require("../doclang");
 const maintenance = require("../maintenance");
 const library = require("../library");
+const mediathek = require("../mediathek");
 const { secureName, dirFor } = require("../storage");
 const { darfVonHier } = require("../zone");
 const { BASE, DOCS, STATE_DIR, BACKUP_DIR } = require("../config");
@@ -92,6 +93,13 @@ router.post("/users/library", adminRequired, (req, res) => {
       .filter((f) => gewaehlt.includes(f))
       .map((f) => ({ folder: f, label: req.body[`lbl:${f}`] }));
     library.setGrants(target, ordner);
+    // "In Media als": nur fuer Ordner, deren Feld mitkam. Was der Nutzer
+    // selbst weiter unten im Baum markiert hat, bleibt unberuehrt.
+    for (const { folder } of ordner) {
+      const art = req.body[`art:${folder}`];
+      if (["", "filme", "serien"].includes(art)) mediathek.setzen(target, "lib", folder, art);
+    }
+    mediathek.cacheLeeren(target);
     protokoll.notiere("admin.bibliothek", req, req.session.user,
       // ordner sind Objekte {folder,label} — ohne map staende hier
       // "[object Object]" im Protokoll (genau so passiert)
@@ -111,19 +119,23 @@ router.post("/users/create", adminRequired, async (req, res) => {
   const display = (req.body.display || "").trim() || name;
   const pw = req.body.password || "";
   const isAdmin = req.body.admin === "1";
+  const nurMedia = req.body.media_only === "1";
   // Nutzername wird Ordnername unter documents/ und Teil von URLs und
   // Dokument-Schluesseln -> bewusst nur ASCII (secureName in storage.js)
   if (!name || secureName(name) !== name) {
     req.flash("err", "Ungültiger Nutzername — erlaubt sind Buchstaben, Zahlen, Punkt, _ und -.");
   } else if (users.get(name)) {
     req.flash("err", `Nutzer „${name}“ existiert schon.`);
+  } else if (isAdmin && nurMedia) {
+    req.flash("err", "Ein Zugang ist entweder Admin oder „Nur Media“ — beides zusammen geht nicht.");
   } else if (passwortProblem(pw, name, req.t)) {
     req.flash("err", req.t("admin.users.startPw", { problem: passwortProblem(pw, name, req.t) }));
   } else {
     await users.addUser(name, display, pw, isAdmin);
+    if (nurMedia) users.setMediaOnly(name, true);
     protokoll.notiere("admin.nutzer.anlegen", req, req.session.user,
-      `${name}${isAdmin ? " (Admin)" : ""}`);
-    req.flash("ok", `Nutzer „${display}“ angelegt${isAdmin ? " (Admin)" : ""}.`);
+      `${name}${isAdmin ? " (Admin)" : nurMedia ? " (nur Media)" : ""}`);
+    req.flash("ok", `Nutzer „${display}“ angelegt${isAdmin ? " (Admin)" : nurMedia ? " (nur Media)" : ""}.`);
   }
   res.redirect(`${BASE}/`);
 });
@@ -139,6 +151,8 @@ router.post("/users/admin", adminRequired, (req, res) => {
     req.flash("err", "Die eigenen Admin-Rechte kann man sich nicht selbst entziehen.");
   } else if (give && row.locked) {
     req.flash("err", `${row.display_name} ist gesperrt — erst entsperren, dann Admin machen.`);
+  } else if (give && row.media_only) {
+    req.flash("err", `${row.display_name} sieht nur Media — erst das ausschalten, dann Admin machen.`);
   } else {
     users.setAdmin(target, give);
     protokoll.notiere("admin.rechte", req, req.session.user, `${target} -> ${give ? "Admin" : "kein Admin"}`);
@@ -157,12 +171,34 @@ router.post("/users/media", adminRequired, (req, res) => {
   const row = users.get(target);
   if (!row) {
     req.flash("err", "Unbekannter Nutzer.");
+  } else if (!an && row.media_only) {
+    req.flash("err", `${row.display_name} sieht nur Media — erst „Nur Media“ ausschalten.`);
   } else {
     users.setMedia(target, an);
     protokoll.notiere("admin.media", req, req.session.user, `${target} -> ${an ? "an" : "aus"}`);
     req.flash("ok", an
       ? `${row.display_name} sieht jetzt die Ansicht „Media“.`
       : `Die Ansicht „Media“ ist für ${row.display_name} ausgeschaltet.`);
+  }
+  res.redirect(`${BASE}/`);
+});
+
+// Zugang auf die Media-Ansicht beschraenken (nurmedia.js) oder wieder oeffnen.
+// Wirkt sofort, auch in offenen Sitzungen: das Tor fragt jedes Mal die DB.
+router.post("/users/media-only", adminRequired, (req, res) => {
+  const target = (req.body.target || "").trim();
+  const an = req.body.value === "1";
+  const row = users.get(target);
+  if (!row) {
+    req.flash("err", "Unbekannter Nutzer.");
+  } else if (an && row.is_admin) {
+    req.flash("err", `${row.display_name} ist Admin — erst die Admin-Rechte entziehen.`);
+  } else {
+    users.setMediaOnly(target, an);
+    protokoll.notiere("admin.media", req, req.session.user, `${target} -> ${an ? "nur Media" : "alle Ansichten"}`);
+    req.flash("ok", an
+      ? `${row.display_name} sieht jetzt nur noch Media.`
+      : `${row.display_name} sieht wieder alle Ansichten.`);
   }
   res.redirect(`${BASE}/`);
 });

@@ -33,6 +33,8 @@ function setAdmin(username, isAdmin) {
   if (!row) throw new Error(`Unbekannter Nutzer: ${username}`);
   if (isAdmin && row.locked)
     throw new Error(`'${username}' ist gesperrt — erst entsperren, dann Admin machen.`);
+  if (isAdmin && row.media_only)
+    throw new Error(`'${username}' ist ein Zugang „Nur Media“ — erst das ausschalten, dann Admin machen.`);
   db().prepare("UPDATE users SET is_admin=? WHERE username=?")
     .run(isAdmin ? 1 : 0, username);
   gemeldet(); // Admins sind im Chat unsichtbar (internal.js)
@@ -134,6 +136,20 @@ function setMedia(username, an) {
   if (r.changes === 0) throw new Error(`Unbekannter Nutzer: ${username}`);
 }
 
+// Zugang auf die Media-Ansicht beschraenken (nurmedia.js) oder wieder oeffnen.
+// Eingeschaltet gehoert die Ansicht selbst dazu; beim Ausschalten bleibt sie an.
+// Dateien, Freigaben und Chat-Verlauf bleiben liegen und sind danach wieder da.
+function setMediaOnly(username, an) {
+  const row = get(username);
+  if (!row) throw new Error(`Unbekannter Nutzer: ${username}`);
+  if (an && row.is_admin)
+    throw new Error(`'${username}' ist Admin — erst die Admin-Rechte entziehen.`);
+  db().prepare("UPDATE users SET media_only=?, media=MAX(media, ?) WHERE username=?")
+    .run(an ? 1 : 0, an ? 1 : 0, username);
+  if (an) require("./circle").trenneNutzer(username); // offener Chat endet sofort
+  gemeldet(); // im Chat unsichtbar (internal.js)
+}
+
 // optionale E-Mail-Adresse; null loescht sie wieder
 function setEmail(username, email) {
   const r = db().prepare("UPDATE users SET email=? WHERE username=?")
@@ -162,7 +178,7 @@ function del(username) {
 
 function listUsers() {
   return db().prepare(
-    "SELECT username, display_name, is_admin, locked, media FROM users ORDER BY display_name").all();
+    "SELECT username, display_name, is_admin, locked, media, media_only FROM users ORDER BY display_name").all();
 }
 
 // Bootstrap: gibt es ueberhaupt keinen Nutzer (Erstinstallation oder alle
@@ -200,5 +216,5 @@ module.exports = {
   schluesselVerwerfen,
   ready,
   addUser, setAdmin, setLocked, verify, get, getByHandle, setPassword, setMustChange,
-  setDisplayName, setEmail, setTheme, setLang, setDocTab, setMedia, del, listUsers,
+  setDisplayName, setEmail, setTheme, setLang, setDocTab, setMedia, setMediaOnly, del, listUsers,
 };

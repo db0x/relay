@@ -80,6 +80,15 @@
                  value="<%= libNamen[f.rel] || "" %>" placeholder="<%= f.name %>"
                  maxlength="80" autocomplete="off" spellcheck="false"
                  aria-label="Anzeigename für <%= f.name %>">
+          <%# Als was der Ordner in Media erscheint. Nutzer mit Dateiansicht
+              koennen es dort auch selbst markieren, "Nur Media" nicht. %>
+          <% if (u.media) { %>
+          <select class="field lib-art" name="art:<%= f.rel %>" aria-label="In Media als, für <%= f.name %>">
+            <% [["", "nicht in Media"], ["filme", "Filme"], ["serien", "Serien"]].forEach(function(a){ %>
+            <option value="<%= a[0] %>"<%= (u.libArten[f.rel] || "") === a[0] ? " selected" : "" %>><%= a[1] %></option>
+            <% }); %>
+          </select>
+          <% } %>
         </div>
         <% }); %>
       </div>
@@ -95,7 +104,9 @@
       Freigegebene Ordner sind zugleich der Einstieg: sie erscheinen bei
       <%= u.display_name %> in der obersten Ebene der Dateiliste — unter dem
       Namen rechts, falls dort einer steht. Der gilt nur für
-      <%= u.display_name %>; im Dateisystem ändert sich nichts.</p>
+      <%= u.display_name %>; im Dateisystem ändert sich nichts.<% if (u.media) { %>
+      Die Auswahl ganz rechts bestimmt, ob der Ordner in Media unter Filme oder
+      Serien steht.<% } %></p>
     <button class="btn btn-primary btn-sm dialog-action">Zugriff speichern</button>
   </form>
   <% } %>
@@ -163,7 +174,7 @@
           <td>
             <% if (u.is_admin) { %><span class="badge">Admin</span><% } %>
             <% if (u.locked) { %><span class="badge badge-lock">gesperrt</span><% } %>
-            <% if (u.media) { %><span class="badge badge-soft">Media</span><% } %>
+            <% if (u.media) { %><span class="badge badge-soft"><%= u.media_only ? "Nur Media" : "Media" %></span><% } %>
             <% if (u.libGrants.length) { %><span class="badge badge-soft">Bibliothek · <%= u.libGrants.length %></span><% } %>
           </td>
           <td class="users-actions">
@@ -186,15 +197,27 @@
                   Bibliothek freigeben …
                 </button>
                 <%# Ansicht "Media" (Filme/Serien) — Vorgabe aus, auch fuer sich selbst %>
+                <% if (!u.media_only) { %>
                 <form class="del-form" action="<%= base %>/users/media" method="post">
                   <input type="hidden" name="_csrf" value="<%= csrf %>">
                   <input type="hidden" name="target" value="<%= u.username %>">
                   <input type="hidden" name="value" value="<%= u.media ? 0 : 1 %>">
                   <button class="menu-item"><%= u.media ? "Media ausschalten" : "Media einschalten" %></button>
                 </form>
+                <% } %>
+                <%# "Nur Media" (nurmedia.js): nicht fuer Admins %>
+                <% if (!u.is_admin) { %>
+                <form class="del-form" action="<%= base %>/users/media-only" method="post"
+                      <% if (!u.media_only) { %>data-confirm="<%= u.display_name %> sieht dann nur noch Media: keine Dateien, kein Board, kein Chat. Im Chat ist der Zugang nicht mehr zu finden. Vorhandene Dateien bleiben erhalten."<% } %>>
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <input type="hidden" name="target" value="<%= u.username %>">
+                  <input type="hidden" name="value" value="<%= u.media_only ? 0 : 1 %>">
+                  <button class="menu-item"><%= u.media_only ? "Alle Ansichten erlauben" : "Auf Media beschränken …" %></button>
+                </form>
+                <% } %>
                 <% if (u.username !== me) { %>
                 <%# gesperrte Nutzer koennen keine Admins werden — Eintrag entfaellt %>
-                <% if (u.is_admin || !u.locked) { %>
+                <% if (u.is_admin || (!u.locked && !u.media_only)) { %>
                 <form class="del-form" action="<%= base %>/users/admin" method="post"
                       <% if (u.is_admin) { %>data-confirm="<%= u.display_name %> die Admin-Rechte entziehen?"<% } %>>
                   <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -251,7 +274,10 @@
                autocomplete="new-password" aria-label="Startpasswort">
       </div>
       <div class="user-create-foot">
-        <label class="check"><input type="checkbox" name="admin" value="1"> Admin</label>
+        <span class="user-create-arten">
+          <label class="check"><input type="checkbox" name="admin" value="1"> Admin</label>
+          <label class="check"><input type="checkbox" name="media_only" value="1"> Nur Media</label>
+        </span>
         <button class="btn btn-primary btn-sm">Nutzer anlegen</button>
       </div>
     </form>

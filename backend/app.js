@@ -29,6 +29,7 @@ const scratch = require("./scratch");
 const circle = require("./circle");
 const dsDurchreichen = require("./dsdurchreichen");
 const internal = require("./internal");
+const nurmedia = require("./nurmedia");
 
 const app = express();
 
@@ -237,7 +238,14 @@ app.use(i18n.konto);
 // Messenger: NACH der Session (er braucht den angemeldeten Nutzer), aber VOR
 // dem CSRF-Schutz — circle schuetzt sich selbst: er nimmt nur JSON an, und
 // das kann eine fremde Seite ohne CORS-Freigabe nicht schicken.
-circle.einrichten({ app, sitzung, angemeldet: require("./routes/auth").vollAngemeldet });
+// Zugaenge "nur Media" nehmen am Chat nicht teil; das gilt auch fuer den
+// WebSocket, der nicht durch das Tor unten kommt.
+circle.einrichten({ app, sitzung, angemeldet: (req) => {
+  const row = require("./routes/auth").vollAngemeldet(req);
+  return nurmedia.istNurMedia(row) ? null : row;
+} });
+// Alles, was ein solcher Zugang nicht darf — VOR Chat und allen Routern
+app.use(nurmedia.tor);
 app.use(circle.httpDurchreichen);
 
 // Nachweis gegen faelschende Fremdseiten. NACH der Session (braucht sie) und

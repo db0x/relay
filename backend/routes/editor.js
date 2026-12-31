@@ -204,7 +204,7 @@ function relayLogo(req, ext) {
 function editorNutzer(req, exp) {
   const pub = `${req.protocol}://${req.get("host")}`;
   const avatarUrl = (u) => (avatars.has(u) ? pub + avatars.signedUrl(u, exp) : undefined);
-  const teilnehmer = users.listUsers().filter((u) => !u.is_admin).map((u) => ({
+  const teilnehmer = users.listUsers().filter((u) => !u.is_admin && !u.media_only).map((u) => ({
     id: u.username, name: u.display_name, image: avatarUrl(u.username),
   }));
   return { avatarUrl, teilnehmer };

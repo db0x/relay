@@ -1,0 +1,12 @@
+<%# Startseite eines "Nur Media"-Zugangs (nurmedia.js): nichts als die
+    Media-Ansicht. Eigene Seite statt ausgeblendeter Teile — was der Zugang
+    nicht darf, steht auch nicht im Quelltext. %>
+<%- include('partials/head', { nurMedia: true }) %>
+<body class="relay-seite" data-ansicht="media">
+<div class="relay-mitte">
+<main class="relay-ansichten" id="ansichten">
+<%- include('partials/media', { nurMedia: true }) %>
+</main>
+</div>
+</body>
+</html>

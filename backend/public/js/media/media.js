@@ -300,6 +300,12 @@ function hero() {
 
 // --- Bereiche ---------------------------------------------------------------
 function leer() {
+  // Zugang "nur Media" (keine Ordnerliste): die Ordner legt der Admin fest
+  if (!el.ordnerPanel) return h("div", { class: "mt-leer" }, [
+    h("img", { src: BASE_URL + "/static/img/media.svg", alt: "", width: "72", height: "72" }),
+    h("h2", { text: t("media.empty") }),
+    h("p", { text: t("media.emptyOnly") }),
+  ]);
   var dateien = h("button", { type: "button", class: "mt-knopf mt-knopf-play", "data-nav": "play", text: t("media.toFiles"),
     onclick: function () { zeige("page"); } });
   return h("div", { class: "mt-leer" }, [
@@ -478,6 +484,7 @@ function male(ohneFokus) {
   } else {
     teile = startSeite();
   }
+  if (!el.ordnerPanel) teile.push(tmdbHinweis());
   el.inhalt.replaceChildren.apply(el.inhalt, teile.filter(Boolean));
   el.inhalt.querySelectorAll(".mt-schiene").forEach(function (s) {
     if (reihenRolle[s.dataset.reihe]) s.scrollLeft = reihenRolle[s.dataset.reihe];
@@ -715,13 +722,17 @@ function ordnerMalen() {
       }, [h("img", { src: BASE_URL + "/static/img/delete.svg", alt: "", width: "16", height: "16" })]),
     ]));
   });
-  // TMDB verlangt einen sichtbaren Hinweis, wenn seine Daten genutzt werden
-  if (daten.tmdb && daten.tmdb.aktiv) {
-    kinder.push(h("p", { class: "mt-tmdb-hinweis" }, [
-      h("span", { text: t("media.tmdbNote") }), " ", h("span", { lang: "en", text: t("media.tmdbLegal") }),
-    ]));
-  }
-  p.replaceChildren.apply(p, kinder);
+  kinder.push(tmdbHinweis());
+  p.replaceChildren.apply(p, kinder.filter(Boolean));
+}
+
+// TMDB verlangt einen sichtbaren Hinweis, wenn seine Daten genutzt werden: in
+// der Ordnerliste, ohne sie (Zugang "nur Media") am Ende der Seite
+function tmdbHinweis() {
+  if (!daten.tmdb || !daten.tmdb.aktiv) return null;
+  return h("p", { class: "mt-tmdb-hinweis" }, [
+    h("span", { text: t("media.tmdbNote") }), " ", h("span", { lang: "en", text: t("media.tmdbLegal") }),
+  ]);
 }
 
 // --- Server -----------------------------------------------------------------
@@ -1055,7 +1066,7 @@ function zielVon(von, r, gehalten) {
   var panel = document.querySelector("#media .menu-panel:not([hidden])");
   if (panel) {
     var knopf = panel.parentElement.querySelector(".menu-btn");
-    var punkte = liste(panel, "button");
+    var punkte = liste(panel, "button, a[href]");
     if (panel.contains(von)) return senkrecht ? punkte[punkte.indexOf(von) + schritt] || (r === "o" ? knopf : null) : null;
     if (von === knopf && r === "u") return punkte[0] || null;
     closeMenus();
@@ -1140,7 +1151,7 @@ function ansichtTasten(e) {
   var r = RICHTUNG[e.key];
   if (!r && e.key !== "Enter") return;
   var sec = document.getElementById("media");
-  if (!sec.contains(ziel0) || !ziel0.matches("button, input")) {
+  if (!sec.contains(ziel0) || !ziel0.matches("button, input, a[href]")) {
     // noch nichts gewaehlt (Fokus auf der Seite): erst einmal ankommen
     e.preventDefault();
     fokus(r === "o" ? bereichTab() : startElement());
